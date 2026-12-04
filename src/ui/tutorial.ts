@@ -117,16 +117,19 @@ export class Tutorial {
     if (this.index < 0) return;
     const step = STEPS[this.index];
     const el = step.target ? document.querySelector<HTMLElement>(step.target) : null;
+    // A target inside a scrolling panel (the briefing's Begin button on a short screen) is brought into view first.
+    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const box = el?.getBoundingClientRect();
     // Hidden elements have no size (most panels are fixed-position, so offsetParent can't tell).
-    const rect = box && box.width > 0 && box.height > 0 ? box : null;
+    const onScreen = box && box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth;
+    const rect = box && box.width > 0 && box.height > 0 && onScreen ? box : null;
     this.ring.hidden = !rect;
     this.root.classList.toggle('centred', !rect);
     const h = this.card.offsetHeight;
     const cardW = this.card.offsetWidth || CARD_W;
     if (!rect) {
       this.card.style.left = `${(window.innerWidth - cardW) / 2}px`;
-      this.card.style.top = `${(window.innerHeight - h) / 2}px`;
+      this.card.style.top = `${Math.max(EDGE_PX, (window.innerHeight - h) / 2)}px`;
       return;
     }
     const pad = 6;
@@ -140,6 +143,6 @@ export class Tutorial {
     const top = below ? rect.bottom + GAP_PX : rect.top - GAP_PX - h;
     const left = Math.min(window.innerWidth - cardW - EDGE_PX, Math.max(EDGE_PX, rect.left + rect.width / 2 - cardW / 2));
     this.card.style.left = `${left}px`;
-    this.card.style.top = `${Math.max(EDGE_PX, top)}px`;
+    this.card.style.top = `${Math.max(EDGE_PX, Math.min(window.innerHeight - h - EDGE_PX, top))}px`;
   }
 }
