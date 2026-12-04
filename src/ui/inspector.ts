@@ -129,7 +129,7 @@ export class Inspector {
     const status = s.secured
       ? '<b class="good">Secured</b>'
       : `Securing ${Math.floor(s.securedFor)}/${SECURE_SECONDS} s <span class="progress"><i style="width:${Math.round((s.securedFor / SECURE_SECONDS) * 100)}%"></i></span>
-         <span class="hint">Hold it with 3+ people inside or a squad beside it, with no attack for 10 s.</span>`;
+         <span class="hint">Post a squad beside it and keep it free of attack.</span>`;
     let research = '';
     if (s.kind === 'hospital' && s.secured) {
       const blocker = researchBlocker(w);

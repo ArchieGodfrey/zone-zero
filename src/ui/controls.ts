@@ -21,7 +21,7 @@ import type { TrayKind } from './tray.ts';
 
 /** Tools from the Command tray: a click (or a drawn line or route) on the map. */
 export type CommandTool = 'fireworks' | 'firebreak' | 'closeBridge' | 'vaccinate' | 'fallback' | 'corridor' | 'patrol';
-export type Tool = 'select' | 'barricade' | 'wall' | 'checkpoint' | 'squad' | 'demolish' | StructureKind | VehicleKind | RoleTool | CommandTool;
+export type Tool = 'select' | 'area' | 'barricade' | 'wall' | 'checkpoint' | 'squad' | 'demolish' | StructureKind | VehicleKind | RoleTool | CommandTool;
 export type PendingOrder = 'defend' | 'supply' | 'send-to' | 'army' | 'drive';
 export type CycleKind = 'alerts' | 'zombies' | 'squads' | 'shelters' | 'finds';
 export type InfoSubject = { kind: 'alert'; alert: Hotspot } | { kind: 'find'; find: Find };
@@ -46,6 +46,7 @@ const ROUTE_COLOR = { corridor: 0x7bd88f, patrol: 0x4ea8ff } as const;
 const FALLBACK_TRIGGER_M = 50;
 const TOOL_LABEL: Record<Tool, string> = {
   select: 'Select',
+  area: 'Area',
   barricade: 'Barricade',
   wall: 'Fortified wall',
   militia: 'Militia',
@@ -129,7 +130,7 @@ const PAN_DIRECTION: Record<string, [number, number]> = {
 const TRAY_LABEL: Record<TrayKind, string> = { build: 'Build', units: 'Units', command: 'Command' };
 
 function trayOf(tool: Tool): TrayKind | null {
-  if (tool === 'demolish' || tool === 'select') return null;
+  if (tool === 'demolish' || tool === 'select' || tool === 'area') return null;
   if (BUILD_TOOLS.has(tool)) return 'build';
   if (COMMAND_TOOLS.has(tool)) return 'command';
   return 'units';
@@ -231,6 +232,7 @@ export class Controls {
     canvas.addEventListener('pointerdown', (e) => this.onDown(canvas, e));
     canvas.addEventListener('pointermove', (e) => this.onMove(e));
     canvas.addEventListener('pointerup', (e) => this.onUp(e));
+    canvas.addEventListener('pointercancel', (e) => this.onUp(e));
     canvas.addEventListener(
       'wheel',
       (e) => {
@@ -443,8 +445,55 @@ export class Controls {
     }
   }
 
+  /** Fingers on the map, for pinch and twist. */
+  private readonly touches = new Map<number, { x: number; y: number }>();
+  private gesture: { dist: number; angle: number; x: number; y: number } | null = null;
+
+  private touchState(): { dist: number; angle: number; x: number; y: number } {
+    const [a, b] = [...this.touches.values()];
+    return { dist: Math.hypot(b.x - a.x, b.y - a.y), angle: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  }
+
+  /** Two fingers: pinch zooms, twisting rotates, moving both pans. Returns true while one is going. */
+  private onTouch(e: PointerEvent, kind: 'down' | 'move' | 'up'): boolean {
+    if (e.pointerType !== 'touch') return false;
+    if (kind === 'up') {
+      this.touches.delete(e.pointerId);
+      if (this.gesture) {
+        // Lifting one finger ends the gesture; the other must lift too before anything else starts.
+        if (this.touches.size === 0) this.gesture = null;
+        this.pointer = null;
+        return true;
+      }
+      return false;
+    }
+    if (kind === 'down') this.touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+    else if (this.touches.has(e.pointerId)) this.touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+    if (this.touches.size < 2) return this.gesture !== null;
+    const now = this.touchState();
+    if (kind === 'down' || !this.gesture) {
+      // A second finger cancels whatever the first one started.
+      this.pointer = null;
+      this.lasso = null;
+      this.renderer.clearPreview();
+      this.gesture = now;
+      return true;
+    }
+    const g = this.gesture;
+    if (g.dist > 0) this.renderer.zoomAt(now.x, now.y, now.dist / g.dist);
+    let turn = now.angle - g.angle;
+    if (turn > Math.PI) turn -= Math.PI * 2;
+    if (turn < -Math.PI) turn += Math.PI * 2;
+    this.renderer.rotateBy(turn);
+    this.renderer.pan(now.x - g.x, now.y - g.y);
+    this.gesture = now;
+    this.syncViewLabel();
+    return true;
+  }
+
   private onDown(canvas: HTMLCanvasElement, e: PointerEvent): void {
     canvas.setPointerCapture(e.pointerId);
+    if (this.onTouch(e, 'down')) return;
     const g = this.renderer.screenToGround(e.offsetX, e.offsetY);
     if (e.button === 2) {
       this.pointer = { mode: 'orbit', startX: e.clientX, startY: e.clientY, px: e.clientX, py: e.clientY, moved: false };
@@ -461,6 +510,9 @@ export class Controls {
     switch (this.tool) {
       case 'select':
         this.pointer = { mode: 'press', px: e.clientX, py: e.clientY, lasso: e.shiftKey };
+        break;
+      case 'area':
+        this.pointer = { mode: 'press', px: e.clientX, py: e.clientY, lasso: true };
         break;
       case 'barricade':
       case 'wall':
@@ -501,6 +553,7 @@ export class Controls {
   }
 
   private onMove(e: PointerEvent): void {
+    if (this.onTouch(e, 'move')) return;
     const g = this.renderer.screenToGround(e.offsetX, e.offsetY);
     const p = this.pointer;
     if (p?.mode === 'press' && Math.hypot(e.clientX - p.px, e.clientY - p.py) > DRAG_THRESHOLD_PX) {
@@ -573,6 +626,7 @@ export class Controls {
   }
 
   private onUp(e: PointerEvent): void {
+    if (this.onTouch(e, 'up')) return;
     const p = this.pointer;
     this.pointer = null;
     if (p?.mode === 'press') this.click(e.offsetX, e.offsetY);
@@ -582,6 +636,7 @@ export class Controls {
         this.click(p.x0, p.y0);
       } else {
         this.finishLasso(this.circleOnGround(p));
+        if (this.tool === 'area') this.setTool('select');
       }
     }
     if (p?.mode === 'orbit' && !p.moved) this.releaseAll();
@@ -754,6 +809,16 @@ export class Controls {
     if (this.sim.addPlan({ kind: 'threat', x, y, radius }, { kind: 'barricade', x0, y0, x1, y1, fortified }, label)) {
       this.sim.world.say('info', 'good', `Planned: ${label}. It is built when zombies come within ${FALLBACK_TRIGGER_M} m`, { x, y });
     }
+  }
+
+  /** Drops whatever is in progress: a pending order, a route, the current tool. */
+  cancel(): void {
+    this.pending = null;
+    this.pendingRequest = null;
+    this.route = [];
+    this.routePreview = null;
+    this.renderer.clearPreview();
+    this.setTool('select');
   }
 
   /** Finishes the corridor or patrol route being drawn. */
@@ -1016,6 +1081,9 @@ export class Controls {
         break;
       case 'u':
         this.onTray('units');
+        break;
+      case 'r':
+        this.setTool(this.tool === 'area' ? 'select' : 'area');
         break;
       case 'c':
         this.onTray('command');

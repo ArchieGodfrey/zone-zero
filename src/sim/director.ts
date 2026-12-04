@@ -1,4 +1,5 @@
 import { reportOutbreak } from './outbreaks.ts';
+import { updateSetPieces } from './setpieces.ts';
 import { polygonArea } from '../map/geom.ts';
 import { CELL } from '../map/grid.ts';
 import type { PoiKind } from '../map/types.ts';
@@ -13,7 +14,7 @@ import { homeHeadcount, openDoor, openHomes, populateHomes } from './homes.ts';
 import { briefingFor, headline } from './narrative.ts';
 import { OBJECTIVES, type ObjectiveId } from './objectives.ts';
 import { isDoctrine, PERKS, rollChoices, type Choice } from './perks.ts';
-import { grant, grantForRequest, grantStarting, type UnlockId } from './unlocks.ts';
+import { grant, grantForRequest, grantPending, grantStarting, type UnlockId } from './unlocks.ts';
 import { activateShelters, headcount } from './shelters.ts';
 import { computeVision } from './vision.ts';
 import { mutate, mutationOrder } from './virus.ts';
@@ -92,6 +93,7 @@ export function updateCampaign(w: World): void {
     nightfall(w);
   }
   if (dayIndex(w) > w.stage) review(w);
+  updateSetPieces(w);
 }
 
 function nightfall(w: World): void {
@@ -115,6 +117,7 @@ function nightfall(w: World): void {
 
 function review(w: World): void {
   w.stage = dayIndex(w);
+  grantPending(w);
   const safeShare = safeInZone(w) / Math.max(1, w.startPopulation);
   const objective = w.objective ? OBJECTIVES[w.objective] : null;
   const met = objective !== null && !objective.failed(w);

@@ -289,7 +289,7 @@ export const CAMPAIGN = {
   carrierRadius: 120,
   carrierIncubation: [20, 70],
   /** Each nightfall, this many nests (plus one per day) break out somewhere in the fog. */
-  nestsPerNight: 2,
+  nestsPerNight: 1,
   nestZombies: 6,
   /** Extra zombies per nest for each day that has passed. */
   nestGrowth: 3,
@@ -302,13 +302,21 @@ export const CAMPAIGN = {
 
 /** The cure route: research at a secured hospital, held back by samples, then a city-wide release. */
 export const CURE = {
-  /** Seconds of fully staffed research from nothing to a finished cure (a day and a half). */
-  researchSeconds: 1080,
+  /** Seconds of fully staffed research from nothing to a finished cure (a day and a quarter). */
+  researchSeconds: 900,
   /** Research can't get ahead of the samples: each one is worth this share of the work. */
   samplesNeeded: 12,
   /** At this share of the work, a vaccine for area use is ready. */
   vaccineAt: 0.5,
   releaseCost: { medicine: 40 } as Cost,
+} as const;
+
+/** Scheduled set pieces (hours are clock times on their day). */
+export const SETPIECES = {
+  /** Day 2: survivors arrive at the cordon, a few of them already infected. */
+  convoy: { announceHour: 7, arriveHour: 12, people: 30, carrierShare: 0.1, incubation: [60, 150] as [number, number], spreadM: 12 },
+  /** Day 3: a horde announced at dawn that arrives at dusk; in endless, one every dusk, growing. */
+  horde: { announceHour: 7, arriveHour: 19, size: 60, growth: 20, spreadM: 25 },
 } as const;
 
 export const CLOCK = {

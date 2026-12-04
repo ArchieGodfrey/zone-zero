@@ -1,4 +1,5 @@
 import { sectorClear } from '../sim/plans.ts';
+import { SETPIECES } from '../sim/config.ts';
 import type { PoiKind } from '../map/types.ts';
 import { PRODUCTION, SHELTER } from '../sim/config.ts';
 import { headcount, maxHp } from '../sim/shelters.ts';
@@ -265,6 +266,18 @@ export class Badges {
         tag.innerHTML = `<i>▦</i>${esc(text)}`;
       }
       place(tag, toScreen(sector.x, sector.y, 0), size);
+    }
+    for (const f of w.forecasts) {
+      if (!f.announced || f.done) continue;
+      const tag = (this.orderTags[n++] ??= this.makePin('order-tag'));
+      const text = `${f.kind === 'horde' ? `Horde of ~${f.size}` : `${f.size} survivors`} · ${SETPIECES[f.kind].arriveHour}:00`;
+      const key = `forecast:${text}`;
+      if (tag.dataset.key !== key) {
+        tag.dataset.key = key;
+        tag.className = `order-tag forecast ${f.kind}`;
+        tag.innerHTML = `<i>${f.kind === 'horde' ? '⚠' : '⇲'}</i>${esc(text)}`;
+      }
+      place(tag, toScreen(f.x, f.y, 0), size);
     }
     for (let i = n; i < this.orderTags.length; i++) this.orderTags[i].hidden = true;
   }

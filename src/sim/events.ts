@@ -30,6 +30,7 @@ export type EventKind =
   | 'unlock'
   | 'secured'
   | 'plan'
+  | 'setpiece'
   | 'info';
 
 export interface GameEvent {

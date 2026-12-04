@@ -7,11 +7,13 @@ import { Sim } from './sim/sim.ts';
 import { AgentCard } from './ui/agentcard.ts';
 import { ArmyPanel } from './ui/army.ts';
 import { CapabilitiesPanel } from './ui/capabilities.ts';
+import { Hints } from './ui/hints.ts';
 import { Briefing } from './ui/briefing.ts';
 import { CommendationPanel } from './ui/commendation.ts';
 import { Controls } from './ui/controls.ts';
 import { el } from './ui/dom.ts';
 import { makeDraggable } from './ui/drag.ts';
+import { watchScreen } from './ui/compact.ts';
 import { GameMenu } from './ui/gamemenu.ts';
 import { Tutorial } from './ui/tutorial.ts';
 import { totalCost } from './ui/drafts.ts';
@@ -43,6 +45,7 @@ const OUTBREAK_ZOOM = 2.2;
 const ALERT_REFRESH_MS = 500;
 
 async function main(): Promise<void> {
+  watchScreen();
   const params = new URLSearchParams(location.search);
   const bundled = await fetch('maps/index.json')
     .then((r) => (r.ok ? (r.json() as Promise<MapEntry[]>) : []))
@@ -92,7 +95,9 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const controls = new Controls(renderer.canvas, renderer, sim, () => currentAlerts);
   const topBar = new TopBar();
   const hud = new Hud(sim, loaded.title, loaded.map.attribution, (x, y) => controls.flyTo(x, y));
+  const hints = new Hints(el('hint'), sim);
   const tutorial = new Tutorial(el('tutorial'));
+  tutorial.onStart = () => hints.reset();
   const gameMenu = new GameMenu(el('game-menu'), el('menu-toggle'), controls, { onRetry: retry, onMenu: toMenu, onTutorial: () => tutorial.start() });
   for (const [id, handle] of [
     ['panel', '.brand'],
@@ -140,7 +145,11 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const chipMenu = cycleMenu(el('cycle-menu'), controls);
   const barMenu = topMenus(el('top-menu'), w, renderer, (x, y) => controls.flyTo(x, y));
   const tray = new Tray(el('tray'), sim, controls);
-  controls.onTray = (kind) => tray.toggle(kind ?? tray.current);
+  controls.onTray = (kind) => {
+    if (kind === 'command' && document.querySelector<HTMLElement>('[data-tray="command"]')?.hidden) return;
+    tray.toggle(kind ?? tray.current);
+  };
+  tray.onMore = () => capabilities.toggle(true);
   const agentCard = new AgentCard(el('agent-card'), w, (x, y, z) => renderer.groundToScreen(x, y, z));
   controls.onAgent = (subject) => agentCard.show(subject);
   el('army-toggle').addEventListener('click', () => army.toggle());
@@ -194,6 +203,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     briefing.update(!el('inspector').hidden);
     army.update();
     capabilities.update();
+    hints.update(el('tutorial').hidden === false || el('modal').hidden === false);
     commendation.update();
     situation.update();
     agentCard.update();

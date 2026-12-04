@@ -1,6 +1,6 @@
 import { Previews, type PreviewKind } from '../render/previews.ts';
 import { ABILITY, BARRICADE, COST, CREW, GUN_NEST, SQUAD_ROLES, STRUCTURES, VEHICLES, WATCHTOWER, type VehicleKind } from '../sim/config.ts';
-import { UNLOCKS, type UnlockId } from '../sim/unlocks.ts';
+import { openTier, UNLOCKS, type UnlockId } from '../sim/unlocks.ts';
 import { howToUnlock } from './unlocktext.ts';
 import type { Sim } from '../sim/sim.ts';
 import { STRUCTURE_TEXT } from '../sim/structures.ts';
@@ -280,12 +280,20 @@ export class Tray {
   private open: TrayKind | null = null;
   private canvases: { kind: PreviewKind; canvas: HTMLCanvasElement }[] = [];
   private refreshedAt = 0;
+  private items: Item[] = [];
+  /** Shows the Capabilities panel, for the "more to come" card. */
+  onMore: () => void = () => {};
 
   constructor(root: HTMLElement, sim: Sim, controls: Controls) {
     this.root = root;
     this.sim = sim;
     this.controls = controls;
     root.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('[data-more]')) {
+        this.toggle(null);
+        this.onMore();
+        return;
+      }
       const card = (e.target as HTMLElement).closest<HTMLElement>('[data-item]');
       if (!card) return;
       const item = [...BUILD, ...UNITS, ...COMMAND].find((i) => i.id === card.dataset.item);
@@ -310,6 +318,25 @@ export class Tray {
     });
   }
 
+  /** Held, earnable today, or earned and waiting for dawn. */
+  private inReach(i: Item): boolean {
+    const w = this.sim.world;
+    return !i.unlock || w.unlocks.has(i.unlock) || w.pendingUnlocks.has(i.unlock) || UNLOCKS[i.unlock].tier <= openTier(w);
+  }
+
+  /** The Command tray only appears once there is something in it. */
+  syncDock(): void {
+    const button = document.querySelector<HTMLElement>('[data-tray="command"]');
+    if (!button) return;
+    const any = COMMAND.some((i) => i.unlock && this.sim.unlocked(i.unlock));
+    if (button.hidden === !any) return;
+    button.hidden = !any;
+    if (any) {
+      button.classList.add('fresh');
+      setTimeout(() => button.classList.remove('fresh'), 6000);
+    }
+  }
+
   get current(): TrayKind | null {
     return this.open;
   }
@@ -321,8 +348,16 @@ export class Tray {
     if (!this.open) return;
     // Each time recruiting starts, units default to leaving from the command post.
     if (this.open === 'units') this.controls.spawnFrom = 'hq';
-    const items = ITEMS[this.open];
-    this.root.innerHTML = `<header><h3>${TITLE[this.open]}</h3><span class="hint">Locked cards say how to earn them</span></header>
+    const w = this.sim.world;
+    // Later days' cards stay out of sight until their day: day 1 is simpler for it.
+    const later = ITEMS[this.open].filter((i) => !this.inReach(i));
+    const items = (this.items = ITEMS[this.open].filter((i) => this.inReach(i)));
+    const soonest = Math.min(...later.map((i) => (i.unlock ? UNLOCKS[i.unlock].tier : 3)));
+    const more = later.length
+      ? `<button class="tray-card more" data-more data-tip="See everything, and how to earn it, under Capabilities (K)"><span class="card-glyph">+${later.length}</span>
+          <b>More to come</b><span class="blurb">${later.length} more can be earned from day ${soonest}</span></button>`
+      : '';
+    this.root.innerHTML = `<header><h3>${TITLE[this.open]}</h3><span class="hint">${w.stage === 0 && later.length ? 'More arrive each dawn' : 'Locked cards say how to earn them'}</span></header>
       <div class="cards">${items
         .map(
           (i) => `<button class="tray-card" data-item="${i.id}">
@@ -332,12 +367,13 @@ export class Tray {
           <span class="lock" hidden>🔒</span><i class="cooldown" hidden></i>
         </button>`,
         )
-        .join('')}</div>`;
+        .join('')}${more}</div>`;
     this.canvases = [...this.root.querySelectorAll<HTMLCanvasElement>('canvas[data-preview]')].map((canvas) => ({ kind: canvas.dataset.preview as PreviewKind, canvas }));
     this.refreshedAt = 0;
   }
 
   update(): void {
+    this.syncDock();
     if (!this.open) return;
     this.previews ??= new Previews(PREVIEW_W, PREVIEW_H);
     const seconds = performance.now() / 1000;
@@ -345,8 +381,8 @@ export class Tray {
     const now = performance.now();
     if (now - this.refreshedAt < REFRESH_MS) return;
     this.refreshedAt = now;
-    const items = ITEMS[this.open];
-    const cards = this.root.querySelectorAll<HTMLElement>('.tray-card');
+    const items = this.items;
+    const cards = this.root.querySelectorAll<HTMLElement>('.tray-card:not(.more)');
     const w = this.sim.world;
     items.forEach((item, k) => {
       const cost = item.cost(this.sim);

@@ -15,6 +15,23 @@ function span(minutes: number): string {
   return d > 0 ? `${d} d ${h} h` : `${h} h ${Math.floor(minutes % 60)} min`;
 }
 
+/** One line for the closed drawer on a small screen: the nearest win and anything coming. */
+export function missionMiniHtml(sim: Sim): string {
+  const w = sim.world;
+  const now = elapsedMinutes(w);
+  const parts: string[] = [];
+  const next = w.forecasts.find((f) => f.announced && !f.done);
+  if (next) parts.push(`<span class="${next.kind}">${next.kind === 'horde' ? '⚠ Horde' : '⇲ Survivors'} in ${span(Math.max(0, next.arriveAt - now))}</span>`);
+  if (w.endless) parts.push(`<b>Endless</b> day ${w.stage + 1}`);
+  else {
+    parts.push(`Relief in <b>${span(Math.max(0, (CAMPAIGN.reliefDay - 1) * MINUTES_PER_DAY - now))}</b>`);
+    parts.push(`<b>${w.outbreaks.filter((o) => o.contained).length}/${w.outbreaks.length}</b> contained`);
+    if (w.vaccineResearch > 0) parts.push(`cure <b>${Math.floor(w.vaccineResearch * 100)}%</b>`);
+  }
+  parts.push(`breaches <b>${w.day.breaches}/${CAMPAIGN.breachesAllowed}</b>`);
+  return parts.join(' · ');
+}
+
 /**
  * How the run is going against what ends it: each way to win with how far along it is, and the
  * two ways to lose with how close they are.
@@ -68,5 +85,14 @@ export function missionHtml(sim: Sim): string {
       <b>Breaches today</b> <em>${w.day.breaches}/${CAMPAIGN.breachesAllowed}</em>${bar(breaches, breaches > 0.6 ? 'danger' : 'warn')}</li>
     <li class="danger-row" data-tip="The run is lost if fewer than ${Math.round(floor * 100)}% of the city's people are still safe.">
       <b>City safe</b> <em>${Math.round(safe * 100)}% (lose below ${Math.round(floor * 100)}%)</em>${bar((safe - floor) / (1 - floor), safe - floor < 0.15 ? 'danger' : 'good')}</li>`;
-  return `<ol class="routes">${routes.join('')}</ol><ol class="dangers">${dangers}</ol>`;
+  const now = elapsedMinutes(w);
+  const coming = w.forecasts
+    .filter((f) => f.announced && !f.done)
+    .map(
+      (f) => `<li class="forecast ${f.kind}" data-x="${f.x}" data-y="${f.y}" data-tip="Click to look. It arrives at the ${f.side} edge of the city.">
+        <b>${f.kind === 'horde' ? `⚠ Horde of ~${f.size}` : `⇲ ${f.size} survivors`}</b> <em>${span(Math.max(0, f.arriveAt - now))}</em>
+        <span>From the ${f.side}${f.kind === 'convoy' ? ', some infected: screen them' : ': fortify that side'}.</span></li>`,
+    )
+    .join('');
+  return `${coming ? `<ol class="coming">${coming}</ol>` : ''}<ol class="routes">${routes.join('')}</ol><ol class="dangers">${dangers}</ol>`;
 }

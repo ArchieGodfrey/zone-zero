@@ -63,6 +63,7 @@ const EVENT_STYLE: Partial<Record<EventKind, IncidentStyle>> = {
   unlock: 'good',
   secured: 'shelter',
   plan: 'barricade',
+  setpiece: 'edge',
 };
 
 /** Where an event belongs: an incident at the top, feedback on the player's own action, or just the log. */
@@ -78,7 +79,7 @@ export function channelOf(e: GameEvent): Channel {
   if (e.severity === 'news' || e.severity === 'danger') return 'incident';
   if (e.kind === 'nightfall' || e.kind === 'run-lost' || e.kind === 'run-won') return 'incident';
   // Progress worth celebrating: a new capability, a building secured, a plan going into action.
-  if (e.kind === 'unlock' || e.kind === 'secured' || e.kind === 'plan') return 'incident';
+  if (e.kind === 'unlock' || e.kind === 'secured' || e.kind === 'plan' || e.kind === 'setpiece') return 'incident';
   // "Not enough materials", "can't reach that spot": the answer to something the player just did.
   if (e.kind === 'info' && e.severity === 'warn') return 'feedback';
   return 'log';

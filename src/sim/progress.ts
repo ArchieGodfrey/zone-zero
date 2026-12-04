@@ -1,13 +1,12 @@
 import { CURE } from './config.ts';
 import { headcount } from './shelters.ts';
-import { checkStandingTiers, grant, grantForBuilding, isUnlocked } from './unlocks.ts';
+import { checkStandingTiers, grant, grantForBuilding, isUnlocked, taughtBy } from './unlocks.ts';
 import type { World } from './world.ts';
 
 const STEP_S = 1;
-/** Held safely this long (people inside or a squad close by, not under attack), a building is secured. */
-export const SECURE_SECONDS = 30;
-const SECURE_SQUAD_RADIUS_M = 40;
-const SECURE_MIN_OCCUPANTS = 3;
+/** Held this long by a squad posted beside it, with no attack, a building is secured. */
+export const SECURE_SECONDS = 40;
+export const SECURE_SQUAD_RADIUS_M = 40;
 const SECURE_CALM_S = 10;
 const RESEARCH_FULL_STAFF = 20;
 const RESEARCH_MEDICINE_PER_S = 0.03;
@@ -30,10 +29,9 @@ export function updateProgress(w: World, dt: number): void {
   if (isUnlocked(w, 'tipLine') && Math.floor(w.t) % TIP_EVERY_S === 0) narrowReports(w);
 }
 
-/** Whether a shelter is being held right now: open, quiet, and someone of ours is there. */
+/** Whether a shelter is being held right now: open, quiet, and one of our squads is there. */
 export function holding(w: World, s: World['shelters'][number]): boolean {
   if (!s.active || !s.discovered || s.overrun || w.t - s.lastAttackedAt < SECURE_CALM_S) return false;
-  if (headcount(s) >= SECURE_MIN_OCCUPANTS) return true;
   return w.squads.some((q) => !q.dead && Math.hypot(q.x - s.x, q.y - s.y) < SECURE_SQUAD_RADIUS_M);
 }
 
@@ -43,7 +41,9 @@ function secureBuildings(w: World): void {
     s.securedFor += STEP_S;
     if (s.securedFor < SECURE_SECONDS) continue;
     s.secured = true;
-    w.say('secured', 'good', `${s.name} secured`, s);
+    // Only a building with something new to teach is worth interrupting the player for.
+    const teaches = taughtBy(s.kind).some((id) => !w.unlocks.has(id) && !w.pendingUnlocks.has(id));
+    w.say(teaches ? 'secured' : 'info', 'good', `${s.name} secured`, s);
     grantForBuilding(w, s.kind, s.name);
   }
 }

@@ -526,12 +526,16 @@ gains −40%) · Field hospitals (every shelter treats the infected).
 ## 13. Unlocks: earning new capabilities
 
 Most of the toolkit starts locked and is earned during the run (`sim/unlocks.ts` is the registry;
-each unlock lists every way to earn it, and the first one met grants it). Locked cards stay in the
+each unlock lists every way to earn it, and the first one met grants it). Every unlock has a **tier**,
+the first day it can arrive: anything earned sooner is held and handed over at that dawn ("New at
+dawn: …"). Tier 1 is the simple civil toolkit; tier 2 (day 2) the planning tools, specialist squads
+and research; tier 3 (day 3) the armoured carrier, the helicopter and vaccination. Trays only show
+today's cards plus a "more to come" card; the Command tray appears with its first unlock. Locked cards stay in the
 trays, greyed, saying how to earn them; *Capabilities* (K) lists everything with progress bars.
 
 | Source | How |
 |---|---|
-| Securing a building | Hold a public building for 30 s (3+ people inside, or a squad beside it, no attack for 10 s). Each kind teaches its own: police → K9, curfew, sealing homes; fire station → firebreak, closing bridges, noise traps, fallback lines; hospital → research, field hospital; community centre → radio, tip line, neighbourhood watch, militia; and so on |
+| Securing a building | Post a squad beside a public building for 40 s with no attack (people sheltering inside don't count: securing is a deliberate act). Each kind teaches its own: police → K9, curfew, sealing homes; fire station → firebreak, closing bridges, noise traps, fallback lines; hospital → research, field hospital; community centre → radio, tip line, neighbourhood watch, militia; and so on |
 | Army standing | Total standing ever earned: snipers 40, K9 90, thermal cameras 120, armoured carrier 150, helicopter 220 |
 | Dawn doctrine | The dawn commendation offers two doctrine cards alongside the perks |
 | Equipment finds | Flares → fireworks, generators → floodlit generator, thermal cameras |
@@ -551,6 +555,31 @@ What there is to earn:
   a stance, shown as cleared or not).
 - **Standing**: sealed homes, shelter roles (barracks, workshop, quarantine ward), the public tip
   line (narrows unconfirmed reports), thermal cameras, neighbourhood watch, vaccine research.
+
+## 14. Pacing
+
+The run is shaped so the first hour is learnable and the last day is the climax, not a wind-down.
+
+- **Day 1** is small: one reported outbreak, one nest at the first nightfall, tier-1 unlocks only.
+  The tutorial is six steps; everything else is taught by one-off **hints** (`ui/hints.ts`) the
+  first time it matters (the plan bar, securing, panic, the first unlock, night, the dawn review,
+  forecasts, the Army).
+- **Each dawn** brings a burst of new capabilities and a commendation.
+- **Set pieces** (`sim/setpieces.ts`) are announced hours ahead and marked on the map and in *Coming
+  up*: on day 2, about 30 survivors reach the cordon at 12:00, a few of them carriers (screen them);
+  on day 3 Army intelligence announces a horde of about 60 arriving at dusk from one side. In endless
+  a larger horde comes every dusk. They arrive well inside the cordon, so stragglers don't count as
+  breaches.
+- Nests grow each night (one more nest and more zombies per day).
+
+## 15. Small screens and touch
+
+Below 560 px tall or 900 px wide (a phone held sideways) the UI goes **compact**: the top bar keeps
+only numbers, the story panel becomes a drawer with a one-line summary, the log is hidden, the
+trays scroll sideways, right-hand panels fit between the top bar and the dock, and the area card sits
+above the dock. Panels aren't draggable there. On touch: one finger pans, pinch zooms, twisting two
+fingers rotates, tap selects and commands; the **Area** tool (R) replaces Shift+drag; holding a
+finger on anything shows its tooltip; route and pending orders have on-screen Finish and Cancel.
 
 ## Backlog
 

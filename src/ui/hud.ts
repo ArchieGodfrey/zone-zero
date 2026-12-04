@@ -2,7 +2,7 @@ import { rank } from '../sim/army.ts';
 import { OBJECTIVES, objectiveStatus } from '../sim/objectives.ts';
 import type { Sim } from '../sim/sim.ts';
 import { dayClock, el, esc } from './dom.ts';
-import { missionHtml } from './mission.ts';
+import { missionHtml, missionMiniHtml } from './mission.ts';
 
 const REFRESH_MS = 200;
 
@@ -15,6 +15,7 @@ export class Hud {
   private refreshedAt = 0;
   private logSeq = -1;
   private missionHtml = '';
+  private miniHtml = '';
 
   constructor(sim: Sim, title: string, attribution: string, onFocus: (x: number, y: number) => void) {
     this.sim = sim;
@@ -29,7 +30,19 @@ export class Hud {
       localStorage.setItem(LOG_COLLAPSED_KEY, collapsed ? '1' : '0');
     });
     el('mission-body').addEventListener('click', (e) => {
-      if ((e.target as HTMLElement).closest('[data-mission="cure"]')) sim.releaseCure();
+      const t = e.target as HTMLElement;
+      if (t.closest('[data-mission="cure"]')) sim.releaseCure();
+      const at = t.closest<HTMLElement>('[data-x]');
+      if (at) onFocus(Number(at.dataset.x), Number(at.dataset.y));
+    });
+    // On a small screen the story panel is a drawer, opened from its title.
+    const panel = el('panel');
+    const toggle = () => {
+      if (document.documentElement.classList.contains('compact')) panel.classList.toggle('open');
+    };
+    el('mission-mini').addEventListener('click', toggle);
+    panel.querySelector('.brand')?.addEventListener('click', () => {
+      if (document.documentElement.classList.contains('compact')) panel.classList.toggle('open');
     });
     el('title').textContent = title;
     el('attribution').textContent = attribution;
@@ -41,6 +54,11 @@ export class Hud {
     this.refreshedAt = now;
     const w = this.sim.world;
 
+    const mini = missionMiniHtml(this.sim);
+    if (mini !== this.miniHtml) {
+      this.miniHtml = mini;
+      el('mission-mini').innerHTML = mini;
+    }
     const mission = missionHtml(this.sim);
     if (mission !== this.missionHtml) {
       this.missionHtml = mission;

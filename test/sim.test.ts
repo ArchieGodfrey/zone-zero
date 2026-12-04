@@ -4,6 +4,9 @@ import { buildGrid } from '../src/map/grid.ts';
 import type { Pt } from '../src/map/types.ts';
 import { ARMY, CAMPAIGN, CLOCK, CURE, HOME, SQUAD, TICK, VEHICLES } from '../src/sim/config.ts';
 import { researchBlocker, SECURE_SECONDS } from '../src/sim/progress.ts';
+import { createSquad } from '../src/sim/squads.ts';
+import { grantPending } from '../src/sim/unlocks.ts';
+import { updateSetPieces } from '../src/sim/setpieces.ts';
 import { fire } from '../src/sim/combat.ts';
 import { baseList } from '../src/sim/logistics.ts';
 import { reportOutbreak } from '../src/sim/outbreaks.ts';
@@ -900,6 +903,10 @@ describe('unlocks and progress', () => {
     assert.equal(sim.placeSquad(hq.x, hq.y, undefined, 'sniper'), undefined, 'snipers start locked');
     w.standingEarned = 40;
     run(sim, 2);
+    assert.equal(sim.unlocked('sniper'), false, 'earned on day 1, but held for its dawn');
+    assert.ok(w.pendingUnlocks.has('sniper'));
+    w.stage = 1;
+    grantPending(w);
     assert.ok(sim.unlocked('sniper'));
     const s = sim.placeSquad(hq.x, hq.y, undefined, 'sniper');
     assert.ok(s);
@@ -914,10 +921,14 @@ describe('unlocks and progress', () => {
     const police = shelter(sim, 'police');
     police.discovered = true;
     police.occupants = 10;
-    assert.equal(sim.unlocked('k9'), false);
+    sim.world.squads = [];
+    run(sim, SECURE_SECONDS + 3);
+    assert.equal(police.secured, false, 'people inside are not enough: it takes a squad');
+    createSquad(sim.world, police.x, police.y).stance = 'hold';
     run(sim, SECURE_SECONDS + 3);
     assert.ok(police.secured);
-    assert.ok(sim.unlocked('k9') && sim.unlocked('curfew'));
+    assert.ok(sim.unlocked('curfew'), 'a day-1 capability arrives at once');
+    assert.ok(!sim.unlocked('k9') && sim.world.pendingUnlocks.has('k9'), 'a day-2 one waits for dawn');
   });
 
   it('researches a cure at a secured hospital, held back by samples, and wins when released', () => {
@@ -925,9 +936,11 @@ describe('unlocks and progress', () => {
     sim.begin();
     const w = sim.world;
     keepDayOpen(sim);
+    w.stage = 2;
     const hospital = shelter(sim, 'hospital');
     hospital.discovered = true;
     hospital.occupants = 30;
+    createSquad(w, hospital.x, hospital.y).stance = 'hold';
     w.stock.medicine = 500;
     run(sim, SECURE_SECONDS + 3);
     assert.ok(sim.unlocked('research'));
@@ -995,6 +1008,7 @@ describe('unlocks and progress', () => {
     const sim = newSim();
     sim.begin();
     const w = sim.world;
+    w.unlocks.add('corridors');
     assert.ok(sim.addCorridor([[w.hq.x, w.hq.y], [w.hq.x + 200, w.hq.y]]));
     assert.ok(w.corridorMask[w.grid.cellAt(w.hq.x + 100, w.hq.y)] === 1);
     sim.removeCorridor(w.corridors[0].id);
@@ -1010,5 +1024,32 @@ describe('unlocks and progress', () => {
     assert.ok(sim.use('radio'));
     assert.ok(w.panic < 50);
     assert.equal(sim.use('radio'), false);
+  });
+});
+
+describe('set pieces', () => {
+  it('forecasts a convoy for day 2 and a horde for day 3, and delivers each on time', () => {
+    const sim = newSim();
+    sim.begin();
+    const w = sim.world;
+    run(sim, 1);
+    const convoy = w.forecasts.find((f) => f.kind === 'convoy');
+    const horde = w.forecasts.find((f) => f.kind === 'horde');
+    assert.ok(convoy && horde);
+    assert.ok(convoy.arriveAt < horde.arriveAt);
+    assert.equal(convoy.announced, false, 'nothing is said on day 1');
+
+    const people = w.civilians.length;
+    w.t += convoy.arriveAt / CLOCK.minutesPerSecond;
+    updateSetPieces(w);
+    assert.ok(convoy.announced && convoy.done);
+    assert.equal(w.civilians.length - people, convoy.size);
+    assert.ok(w.civilians.slice(-convoy.size).some((c) => c.incubation >= 0), 'some survivors are carriers');
+
+    const zombies = w.zombies.length;
+    w.t += (horde.arriveAt - convoy.arriveAt) / CLOCK.minutesPerSecond;
+    updateSetPieces(w);
+    assert.ok(horde.done);
+    assert.equal(w.zombies.length - zombies, horde.size);
   });
 });

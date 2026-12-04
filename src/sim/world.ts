@@ -1,3 +1,4 @@
+import type { UnlockId } from './unlocks.ts';
 import type { Grid } from '../map/grid.ts';
 import type { MapData, PoiKind, Pt } from '../map/types.ts';
 import { CIVILIAN, STARTING_STOCK, VIRUS, ZOMBIE, type StructureKind, type VehicleKind } from './config.ts';
@@ -384,6 +385,20 @@ export interface Bash extends Point {
 
 export type Status = 'preparing' | 'running' | 'won' | 'lost';
 export type WinRoute = 'relief' | 'eradicate' | 'cure';
+export type SetPieceKind = 'convoy' | 'horde';
+
+/** A scheduled event, announced hours before it arrives at one side of the city. */
+export interface Forecast extends Point {
+  id: number;
+  kind: SetPieceKind;
+  side: 'north' | 'east' | 'south' | 'west';
+  size: number;
+  /** Minutes since the run began. */
+  announceAt: number;
+  arriveAt: number;
+  announced: boolean;
+  done: boolean;
+}
 
 export const STANDING_SOURCES = ['sightings', 'kills', 'quarantines', 'survivors', 'review', 'objectives', 'breaches', 'strikes', 'requests'] as const;
 export type StandingSource = (typeof STANDING_SOURCES)[number];
@@ -502,6 +517,10 @@ export class World {
   readonly unlocks = new Set<string>();
   /** Standing ever earned (gains only), which Army tiers are measured against. */
   standingEarned = 0;
+  /** Earned before their day: handed over at the dawn their tier opens, with how they were earned. */
+  pendingUnlocks = new Map<UnlockId, string>();
+  forecasts: Forecast[] = [];
+  setPiecesPlanned = false;
   /** Hospital research: progress 0–1 towards a vaccine. */
   vaccineResearch = 0;
   /** Samples from the infected (quarantined carriers, treated patients, zombies put down): research needs them. */

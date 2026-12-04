@@ -1,6 +1,6 @@
 import { sectorClear } from '../sim/plans.ts';
 import type { Sim } from '../sim/sim.ts';
-import { UNLOCK_IDS, UNLOCKS, type UnlockGroup } from '../sim/unlocks.ts';
+import { openTier, UNLOCK_IDS, UNLOCKS, type UnlockGroup } from '../sim/unlocks.ts';
 import type { Stance } from '../sim/world.ts';
 import { esc } from './dom.ts';
 import { sourceText } from './unlocktext.ts';
@@ -77,18 +77,21 @@ export class CapabilitiesPanel {
 
   private group(group: UnlockGroup): string {
     const w = this.sim.world;
+    const rank = (id: (typeof UNLOCK_IDS)[number]) => (w.unlocks.has(id) ? 2 : w.pendingUnlocks.has(id) ? 1 : 0);
     return UNLOCK_IDS.filter((id) => UNLOCKS[id].group === group)
-      .sort((a, b) => Number(w.unlocks.has(b)) - Number(w.unlocks.has(a)))
+      .sort((a, b) => rank(b) - rank(a) || UNLOCKS[a].tier - UNLOCKS[b].tier)
       .map((id) => {
         const u = UNLOCKS[id];
         if (w.unlocks.has(id)) return `<li class="held"><b>✓ ${esc(u.name)}</b><span>${esc(u.effect)}</span></li>`;
+        if (w.pendingUnlocks.has(id)) return `<li class="pending"><b>◷ ${esc(u.name)}</b><span>${esc(u.effect)}</span><ul class="ways"><li>Earned: arrives at dawn on day ${u.tier}</li></ul></li>`;
+        const later = u.tier > openTier(w) ? ` <small>from day ${u.tier}</small>` : '';
         const ways = u.sources
           .map((s) => {
             const t = sourceText(w, s);
             return `<li>${esc(t.text)}${t.progress !== undefined ? `<span class="progress"><i style="width:${Math.round(t.progress * 100)}%"></i></span>` : ''}</li>`;
           })
           .join('');
-        return `<li class="locked"><b>🔒 ${esc(u.name)}</b><span>${esc(u.effect)}</span><ul class="ways">${ways}</ul></li>`;
+        return `<li class="locked"><b>🔒 ${esc(u.name)}${later}</b><span>${esc(u.effect)}</span><ul class="ways">${ways}</ul></li>`;
       })
       .join('');
   }

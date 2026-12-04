@@ -116,7 +116,7 @@ export function runScenario(opts: RunOptions): RunSummary {
     sim.step(TICK);
     simMs += performance.now() - start;
     for (const e of w.events.since(seen)) {
-      if (['news', 'review', 'nightfall', 'mutation', 'run-won', 'run-lost'].includes(e.kind)) log(`  ${clockText(w)} ${e.text}`);
+      if (['review', 'nightfall', 'mutation', 'run-won', 'run-lost', 'unlock', 'secured'].includes(e.kind)) log(`  ${clockText(w)} ${e.text}`);
     }
     seen = w.events.latestSeq;
     if (w.t >= nextReport) {
@@ -125,7 +125,8 @@ export function runScenario(opts: RunOptions): RunSummary {
       log(
         `day ${w.stage + 1} ${clockText(w)} home=${atHome(w)} street=${w.civilians.length} sheltered=${sheltered(w)} ` +
           `zombies=${w.zombies.length} (seen ${w.zombies.filter((z) => z.visible).length}) panic=${w.panic.toFixed(0)} ` +
-          `breaches=${w.day.breaches} squads=${w.squads.length} standing=${w.standing.toFixed(0)} [${stock}] ${(simMs / w.t).toFixed(1)}ms/s`,
+          `breaches=${w.day.breaches} squads=${w.squads.length} standing=${w.standing.toFixed(0)}/${w.standingEarned.toFixed(0)} ` +
+          `unlocks=${w.unlocks.size} outbreaks=${w.outbreaks.filter((o) => !o.contained).length}/${w.outbreaks.length} samples=${w.samples} research=${Math.round(w.vaccineResearch * 100)}% [${stock}] ${(simMs / w.t).toFixed(1)}ms/s`,
       );
     }
   }

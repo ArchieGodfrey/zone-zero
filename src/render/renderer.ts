@@ -9,7 +9,8 @@ import {
   WebGLRenderer,
 } from 'three';
 import type { Pt } from '../map/types.ts';
-import { GUN_NEST, NIGHT as NIGHT_RULES, SIREN_PREVIEW_M, SUPPORT, SQUAD, VEHICLES, VISION, WATCHTOWER, type StructureKind } from '../sim/config.ts';
+import { approachFrom } from '../sim/setpieces.ts';
+import { GUN_NEST, NIGHT as NIGHT_RULES, SETPIECES, SIREN_PREVIEW_M, SUPPORT, SQUAD, VEHICLES, VISION, WATCHTOWER, type StructureKind } from '../sim/config.ts';
 import type { Hotspot } from '../sim/hotspots.ts';
 import type { Find, Home, Shelter, Squad, Vehicle, World } from '../sim/world.ts';
 import { Agents } from './agents.ts';
@@ -85,6 +86,8 @@ const ROUTE_DASH_MS = 700;
 const ACCENT = 0xe8de34;
 const SEND_TO_COLOUR = 0x4fd1c5;
 const SECTOR_COLOUR = 0xb48cff;
+const HORDE_COLOUR = 0xff3b3b;
+const CONVOY_COLOUR = 0x8fd3ff;
 const CORRIDOR_COLOUR = 0x7bd88f;
 const PLAN_COLOUR = 0xffa040;
 const SUSPECT_COLOUR = 0xff5c7a;
@@ -646,6 +649,14 @@ export class Renderer {
           0.35,
         );
       }
+    }
+    const phase = (this.animMs % (ROUTE_DASH_MS * 2)) / (ROUTE_DASH_MS * 2);
+    for (const f of w.forecasts) {
+      if (!f.announced || f.done) continue;
+      const colour = f.kind === 'horde' ? HORDE_COLOUR : CONVOY_COLOUR;
+      const from = approachFrom(w, f);
+      this.overhead.arc(from.x, from.y, f.x, f.y, 25, 3 * px, 12 * px, colour, 0.8, ROUTE_ARC_SEGMENTS, phase);
+      marks.ring(f.x, f.y, SETPIECES[f.kind].spreadM * 2, 0.3, 3 * px, colour, 0.85, 48);
     }
     for (const h of w.homes) {
       if (!h.active || h.breached) continue;

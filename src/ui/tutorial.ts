@@ -12,41 +12,36 @@ interface Step {
   body: string;
 }
 
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+
+/** Kept short on purpose: everything else is taught by a hint the first time it matters. */
 const STEPS: Step[] = [
   {
     title: 'Welcome, Director',
-    body: "An outbreak has started in this city. There are three ways to win: hold until the Army's relief column arrives at dawn on day 4, wipe out every zombie and carrier, or research a cure and release it. You lose if 12 infected cross the cordon in one day, or the city falls below a quarter of its people.",
+    body: 'An outbreak has started in this city. Day 1 is the calm before it spreads: time is stopped until you begin, so look around and plan.',
   },
-  { target: '#briefing', title: "Today's briefing", body: "What's happened and where. Time is stopped until you begin, so plan first." },
   {
     title: 'Getting around',
-    body: 'Drag to pan and scroll to zoom. Right-drag to rotate, and up or down to tilt between 3D and the flat map. Right-click to let go of whatever is selected.',
-  },
-  {
-    target: '#panel',
-    title: 'Your brief',
-    body: "The Minister's request for today and your standing with the Army. Everything in a yellow-topped panel is the story; the rest is yours to run.",
+    body: TOUCH
+      ? 'Drag to pan, pinch to zoom, twist two fingers to rotate. Tap to select; tap the map again to send what you selected.'
+      : 'Drag to pan and scroll to zoom. Right-drag to rotate and tilt. Click to select; click the map to send what you selected. Right-click lets go.',
   },
   {
     target: '#mission',
     title: 'Ways to win',
-    body: 'How far along each route to victory is, and how close you are to losing. Capabilities (K) shows everything you can still unlock and how: secure buildings, earn standing, research, find equipment.',
+    body: "Hold until the Army's relief column arrives on day 4, wipe out every zombie and carrier, or research a cure. Below: how close you are to losing.",
   },
   {
+    target: '#dock',
+    title: 'Your tools',
+    body: 'Build, Units and, once earned, Command. Everything is planned on the map first and paid for when you confirm. New tools arrive each dawn.',
+  },
+  {
+    target: '[data-tool="area"]',
     title: 'Orders to the public',
-    body: 'Everyone stays at home unless you say otherwise. Shift+drag a circle to move one area to a shelter or out of the zone, or click a home. Keep it local: every order spreads fear.',
+    body: `Everyone stays home unless told otherwise. ${TOUCH ? 'Pick Area and drag' : 'Shift+drag (or pick Area)'} a circle to move people to a shelter or out of the zone. Every order spreads fear: keep it local.`,
   },
-  { target: '[data-tray="build"]', title: 'Build', body: 'Barricades, checkpoints and structures. A work crew walks out to build each one.' },
-  { target: '[data-tray="units"]', title: 'Units', body: 'Squads, work crews and vehicles. Select a unit, then click the map to send it there.' },
-  {
-    target: '[data-tray="command"]',
-    title: 'Command',
-    body: 'Abilities and plans: broadcasts, curfews, fallback lines, corridors and more. Most start locked: each card says how to earn it.',
-  },
-  { target: '#resources', title: 'Supplies', body: 'Everything costs supplies. What you plan shows here before you confirm it with Enter.' },
-  { target: '#cycle', title: "What's happening", body: 'Alerts, hordes, your units, shelters and finds. Hover one for a list; Tab jumps between them.' },
-  { target: '#panic-toggle', title: 'Panic', body: 'Frightened people run, crowd shelters and flee the zone. Hover to see what is driving it.' },
-  { target: '#briefing [data-begin]', title: 'Begin', body: "Press Begin, or Space, when you're ready. Good luck." },
+  { target: '#briefing [data-begin]', title: 'Begin', body: `${TOUCH ? 'Tap Begin' : 'Press Begin, or Space,'} when you're ready. Tips will appear as new things come up.` },
 ];
 
 /** A short guided tour for first-time players, spotlighting one part of the screen at a time. */
@@ -55,6 +50,8 @@ export class Tutorial {
   private readonly ring = document.createElement('div');
   private readonly card = document.createElement('div');
   private index = -1;
+  /** Replaying the tour brings the in-game hints back too. */
+  onStart: () => void = () => {};
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -89,6 +86,7 @@ export class Tutorial {
   }
 
   start(): void {
+    this.onStart();
     this.root.hidden = false;
     this.go(0);
   }
@@ -125,8 +123,9 @@ export class Tutorial {
     this.ring.hidden = !rect;
     this.root.classList.toggle('centred', !rect);
     const h = this.card.offsetHeight;
+    const cardW = this.card.offsetWidth || CARD_W;
     if (!rect) {
-      this.card.style.left = `${(window.innerWidth - CARD_W) / 2}px`;
+      this.card.style.left = `${(window.innerWidth - cardW) / 2}px`;
       this.card.style.top = `${(window.innerHeight - h) / 2}px`;
       return;
     }
@@ -139,7 +138,7 @@ export class Tutorial {
     });
     const below = rect.bottom + GAP_PX + h < window.innerHeight - EDGE_PX;
     const top = below ? rect.bottom + GAP_PX : rect.top - GAP_PX - h;
-    const left = Math.min(window.innerWidth - CARD_W - EDGE_PX, Math.max(EDGE_PX, rect.left + rect.width / 2 - CARD_W / 2));
+    const left = Math.min(window.innerWidth - cardW - EDGE_PX, Math.max(EDGE_PX, rect.left + rect.width / 2 - cardW / 2));
     this.card.style.left = `${left}px`;
     this.card.style.top = `${Math.max(EDGE_PX, top)}px`;
   }

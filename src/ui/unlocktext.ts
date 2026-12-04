@@ -1,5 +1,6 @@
 import type { PoiKind } from '../map/types.ts';
 import { EQUIPMENT_TEXT } from '../sim/exploration.ts';
+import { SECURE_SECONDS } from '../sim/progress.ts';
 import { UNLOCKS, type UnlockId, type UnlockSource } from '../sim/unlocks.ts';
 import type { World } from '../sim/world.ts';
 
@@ -27,7 +28,7 @@ export function sourceText(w: World, s: UnlockSource): { text: string; progress?
     case 'building': {
       const holding = w.shelters.filter((x) => x.kind === s.poi && x.active && !x.secured);
       const best = holding.reduce((m, x) => Math.max(m, x.securedFor), 0);
-      return { text: `Secure ${POI_NAME[s.poi]} (hold it 30 s with people inside or a squad beside it)`, progress: best > 0 ? Math.min(1, best / 30) : undefined };
+      return { text: `Secure ${POI_NAME[s.poi]} (post a squad beside it for ${SECURE_SECONDS} s)`, progress: best > 0 ? Math.min(1, best / SECURE_SECONDS) : undefined };
     }
     case 'equipment':
       return { text: `Find ${EQUIPMENT_TEXT[s.id].name.toLowerCase()} in a building` };

@@ -7,6 +7,7 @@ import type { Sim } from '../sim/sim.ts';
 import { DIRECTIVES, scaleCost, type Directive } from '../sim/types.ts';
 import type { Controls, PendingOrder } from './controls.ts';
 import { costHtml } from './dom.ts';
+import { isCompact } from './compact.ts';
 
 const REFRESH_MS = 300;
 /** A contingency plan on an area trips when zombies come this far beyond its edge. */
@@ -76,7 +77,8 @@ export class OrderBar {
   /** Keeps an area card pinned under its area as the camera moves. */
   private position(): void {
     const sel = this.controls.selection;
-    const area = !this.controls.pending && sel?.kind === 'group' ? sel.area : null;
+    // On a small screen the card sits above the dock: pinned under the area it would cover the map.
+    const area = !this.controls.pending && sel?.kind === 'group' && !isCompact() ? sel.area : null;
     this.root.classList.toggle('anchored', area !== null);
     if (!area || this.root.hidden) {
       this.root.style.left = this.root.style.top = '';
@@ -99,13 +101,14 @@ export class OrderBar {
     const tool = this.controls.tool;
     if (tool === 'patrol' || tool === 'corridor') {
       const stops = this.controls.route.length;
-      return `<div class="hint">Click each stop${stops ? ` (${stops} so far)` : ''} · <kbd>⏎</kbd> or double-click to finish · <kbd>Esc</kbd> to cancel</div>`;
+      return `<div class="hint">Click each stop${stops ? ` (${stops} so far)` : ''}, then finish <span class="hint-actions">${stops ? '<button class="primary" data-order="finish">Finish ⏎</button>' : ''}<button data-order="cancel">Cancel</button></span></div>`;
     }
-    if (tool === 'fallback') return '<div class="hint">Drag the line to fall back to. It is built, and paid for, only when zombies come near</div>';
+    if (tool === 'fallback') return '<div class="hint">Drag the line to fall back to. It is built, and paid for, only when zombies come near <span class="hint-actions"><button data-order="cancel">Cancel</button></span></div>';
+    if (tool === 'area') return '<div class="hint">Drag a circle over the area <span class="hint-actions"><button data-order="cancel">Cancel</button></span></div>';
     if (pending) {
       const carsOnly = pending === 'drive' && sel?.kind === 'group' && sel.vehicles.every((v) => v.kind === 'car');
       const hint = carsOnly ? 'Click where it should patrol: it drives there, then circles the streets around it' : PENDING_HINT[pending];
-      return `<div class="hint">${hint} · <kbd>Esc</kbd> to cancel</div>`;
+      return `<div class="hint">${hint} <span class="hint-actions"><button data-order="cancel">Cancel</button></span></div>`;
     }
     if (sel?.kind !== 'group') return '';
     const w = this.sim.world;
@@ -179,8 +182,10 @@ export class OrderBar {
   private onAction(e: PointerEvent): void {
     const button = (e.target as HTMLElement).closest('button');
     const sel = this.controls.selection;
+    const order = button?.dataset.order;
+    if (order === 'finish') return this.controls.finishRoute();
+    if (order === 'cancel') return this.controls.cancel();
     if (!button || sel?.kind !== 'group') return;
-    const order = button.dataset.order;
     const directive = button.dataset.directive;
     const units = sel.squads.some((s) => !s.dead) || sel.vehicles.some((v) => !v.dead);
     if (order === 'close') {

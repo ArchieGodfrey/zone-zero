@@ -2,7 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <title>Zone Zero</title>
   </head>
   <body>
@@ -56,6 +58,7 @@
 
     <aside id="panel" class="game-ui story">
       <header class="brand drag-handle"><h1>ZONE ZERO</h1><span id="title"></span></header>
+      <div id="mission-mini"></div>
       <section id="mission">
         <h3 data-tip="Any one of these wins the scenario. Below them, how close you are to losing.">Ways to win</h3>
         <div id="mission-body"></div>
@@ -94,6 +97,7 @@
     <div id="cycle-menu" class="game-ui hover-menu" hidden></div>
     <div id="top-menu" class="game-ui hover-menu" hidden></div>
     <div id="tutorial" class="game-ui" hidden></div>
+    <div id="hint" class="game-ui" hidden></div>
     <div id="plan" class="game-ui" hidden></div>
     <div id="orders" class="game-ui" hidden></div>
 
@@ -110,6 +114,7 @@
     <nav id="dock" class="game-ui">
       <div class="group">
         <button data-tool="select" class="active" data-tip="Select (1) · Shift+drag to circle an area"><span class="key">1</span>Select</button>
+        <button data-tool="area" data-tip="Area (R): drag a circle to give everyone in it an order, and select the units inside"><span class="key">R</span>Area</button>
         <button class="tray-button" data-tray="build" data-tip="Build (B)"><span class="key">B</span><span class="tray-label">Build</span><i aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></i></button>
         <button class="tray-button" data-tray="units" data-tip="Units (U)"><span class="key">U</span><span class="tray-label">Units</span><i aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></i></button>
         <button class="tray-button" data-tray="command" data-tip="Command (C): abilities and plans"><span class="key">C</span><span class="tray-label">Command</span><i aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></i></button>

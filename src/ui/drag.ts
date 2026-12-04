@@ -1,3 +1,5 @@
+import { isCompact } from './compact.ts';
+
 const KEY = 'zone-zero:panels';
 const KEEP_ON_SCREEN_PX = 60;
 const DRAG_THRESHOLD_PX = 3;
@@ -20,6 +22,8 @@ const panels = new Map<string, HTMLElement>();
  * a control). The position is remembered between visits.
  */
 export function makeDraggable(root: HTMLElement, handle: string): void {
+  // On a small screen panels have fixed places; a dragged position from a big screen would strand them.
+  if (isCompact()) return;
   const id = root.id;
   panels.set(id, root);
   const saved = positions[id];
