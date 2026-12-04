@@ -19,6 +19,7 @@ export type CivilianLook = Intent | 'symptomatic';
 
 export const INTENT_COLOR: Record<CivilianLook, number> = {
   idle: 0xcfc8b8,
+  errand: 0xd8cfb8,
   home: 0x8fb8ff,
   shelter: 0x4fd1c5,
   evacuate: 0xffc94d,

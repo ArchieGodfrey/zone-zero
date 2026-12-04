@@ -14,8 +14,6 @@ import {
   RGBAFormat,
   ShadowMaterial,
   type Object3D,
-  ShaderMaterial,
-  DoubleSide,
 } from 'three';
 import { BUILDING, CELL, OPEN, PARK, ROAD, WATER } from '../map/grid.ts';
 import type { MapData, Pt, RoadKind } from '../map/types.ts';
@@ -46,6 +44,7 @@ const DIRECTIVE_RGBA: [number, number, number, number][] = [
   [143, 184, 255, 34],
   [79, 209, 197, 60],
   [255, 201, 77, 64],
+  [0, 0, 0, 0],
 ];
 
 /**
@@ -54,12 +53,9 @@ const DIRECTIVE_RGBA: [number, number, number, number][] = [
  */
 const UNEXPLORED: [number, number, number, number] = [5, 7, 11, 238];
 const OUTSIDE: [number, number, number, number] = [4, 5, 8, 190];
-const UNWATCHED_ALPHA = [125, 35] as const;
-/** Hatch stripes every four cells (12 m), two dark and two light. */
-/** Metres between the hatching's diagonal lines. */
-const HATCH_PERIOD_M = 6;
-const HATCH_OPACITY = 0.22;
-const UNWATCHED_RGB = [18, 24, 38] as const;
+/** Remembered but unwatched ground is dark, so what someone can see stands out like headlights. */
+const UNWATCHED_ALPHA = [160, 40] as const;
+const UNWATCHED_RGB = [10, 13, 22] as const;
 const VISION_RIM: [number, number, number, number] = [175, 210, 255, 95];
 const RIM_CELLS = 2;
 const NIGHT_ALPHA = 105;
@@ -92,8 +88,6 @@ export class Ground {
   private directiveVersion = -1;
   private readonly overlay: DataTexture;
   private readonly overlayPixels: Uint8Array;
-  private readonly hatchMask: Uint8Array;
-  private readonly hatch: DataTexture;
   private readonly threat: Uint8Array;
   private readonly barricadeMaterial = new MeshLambertMaterial();
   private readonly barricadeBox = new BoxGeometry(CELL, BARRICADE_HEIGHT_M, CELL).translate(0, BARRICADE_HEIGHT_M / 2, 0);
@@ -121,34 +115,6 @@ export class Ground {
     const overlayMesh = new Mesh(gridQuad(grid.w * CELL, grid.h * CELL, OVERLAY_Z), new MeshBasicMaterial({ map: this.overlay, transparent: true, depthWrite: false }));
     overlayMesh.renderOrder = 2;
     overlayMesh.frustumCulled = false;
-    // Hatching over remembered-but-unseen ground, drawn in world space so it stays crisp at any zoom.
-    // RGBA like the fog overlay: single-channel textures aren't supported everywhere.
-    this.hatchMask = new Uint8Array(grid.w * grid.h * 4);
-    this.hatch = new DataTexture(this.hatchMask, grid.w, grid.h, RGBAFormat);
-    this.hatch.magFilter = LinearFilter;
-    this.hatch.minFilter = LinearFilter;
-    this.hatch.needsUpdate = true;
-    const hatchMesh = new Mesh(
-      gridQuad(grid.w * CELL, grid.h * CELL, OVERLAY_Z + 0.005),
-      new ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        // The ground quad's winding faces down in this camera's view.
-        side: DoubleSide,
-        uniforms: { mask: { value: this.hatch }, period: { value: HATCH_PERIOD_M }, alpha: { value: HATCH_OPACITY } },
-        vertexShader: `varying vec2 vUv; varying vec2 vWorld;
-          void main() { vUv = uv; vWorld = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-        fragmentShader: `uniform sampler2D mask; uniform float period; uniform float alpha; varying vec2 vUv; varying vec2 vWorld;
-          void main() {
-            float m = texture2D(mask, vUv).a;
-            float s = fract((vWorld.x + vWorld.y) / period);
-            float line = smoothstep(0.0, 0.08, s) * (1.0 - smoothstep(0.32, 0.4, s));
-            gl_FragColor = vec4(0.62, 0.7, 0.85, line * m * alpha);
-          }`,
-      }),
-    );
-    hatchMesh.renderOrder = 2;
-    hatchMesh.frustumCulled = false;
 
     const shadows = new Mesh(new PlaneGeometry(w.map.size, w.map.size).rotateX(-Math.PI / 2).translate(w.map.size / 2, 0.02, w.map.size / 2), new ShadowMaterial({ opacity: SHADOW_OPACITY, depthWrite: false }));
     shadows.receiveShadow = true;
@@ -156,7 +122,7 @@ export class Ground {
 
     this.barricades = this.makeBarricades(64);
     this.booths = this.makeBooths(8);
-    parent.add(this.map.mesh, shadows, overlayMesh, hatchMesh, this.border.mesh, this.orders.mesh, this.checkpointPads.mesh, this.marks.mesh, this.preview.mesh);
+    parent.add(this.map.mesh, shadows, overlayMesh, this.border.mesh, this.orders.mesh, this.checkpointPads.mesh, this.marks.mesh, this.preview.mesh);
   }
 
   /** Night darkens the unlit ground the way the lights darken everything standing on it; twilight warms it. */
@@ -193,7 +159,6 @@ export class Ground {
     const { grid } = w;
     const px = this.overlayPixels;
     px.fill(0);
-    this.hatchMask.fill(0);
     if (debug === 'off') this.stampThreat(w);
     const unwatched = Math.round(UNWATCHED_ALPHA[0] + UNWATCHED_ALPHA[1] * w.dark);
     const night = Math.round(NIGHT_ALPHA * w.dark);
@@ -213,12 +178,11 @@ export class Ground {
       } else if (!w.explored[i]) {
         px.set(UNEXPLORED, o);
       } else if (!w.visible[i]) {
-        // Ground you remember but can't see right now: dimmed, and hatched by the hatch layer.
+        // Ground you remember but can't see right now goes dark: only what someone can see is lit.
         // An area order shows through the fog too, as a faint wash.
         const dir = DIRECTIVE_RGBA[w.directiveGrid[i]];
         if (dir[3] > 0) px.set([(UNWATCHED_RGB[0] + dir[0]) >> 1, (UNWATCHED_RGB[1] + dir[1]) >> 1, (UNWATCHED_RGB[2] + dir[2]) >> 1, unwatched], o);
         else px.set([UNWATCHED_RGB[0], UNWATCHED_RGB[1], UNWATCHED_RGB[2], unwatched], o);
-        this.hatchMask[o + 3] = 255;
       } else if (atVisionEdge(w, i)) {
         px.set(VISION_RIM, o);
       } else {
@@ -230,7 +194,6 @@ export class Ground {
       }
     }
     this.overlay.needsUpdate = true;
-    this.hatch.needsUpdate = true;
   }
 
   /** Paints a soft red halo around every zombie so danger reads on the streets themselves. */

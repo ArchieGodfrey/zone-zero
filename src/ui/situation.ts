@@ -71,13 +71,25 @@ export class SituationPanel {
     }
   }
 
+  /** The report in the selection panel's own layout, or '' once it no longer applies. */
+  htmlFor(subject: InfoSubject): string {
+    const report = this.report(subject);
+    if (!report) return '';
+    return `<h2><span class="dot" style="background:${report.colour}"></span>${esc(report.title)}</h2>
+      <div class="sub">${subject.kind === 'find' ? 'Find' : 'Alert'}</div>
+      <p>${report.body}</p>
+      <h3>What you can do</h3>
+      <ul class="advice">${report.advice.map((a) => `<li>${a}</li>`).join('')}</ul>
+      <div class="actions"><button data-focus data-tip="Fly the camera to it">Go there</button></div>`;
+  }
+
   private report(subject: InfoSubject): Report | null {
     const w = this.sim.world;
     if (subject.kind === 'find') {
       const f = subject.find;
       if (f.collected) return null;
       const where = esc(w.places.describe(f.x, f.y));
-      const collect = 'Select a squad and right-click next to the marker. It collects the find when it gets within 10 m.';
+      const collect = 'Select a squad and click next to the marker, or use Gather. It collects the find when it gets within 10 m.';
       if (f.kind === 'equipment' && f.equipment) {
         const eq = EQUIPMENT_TEXT[f.equipment];
         return { title: eq.name, colour: '#7fd0f0', body: `Equipment left ${where}: ${esc(eq.effect)}.`, advice: [collect] };
@@ -97,7 +109,7 @@ export class SituationPanel {
           body: `Attacks reported ${where}. The infected here will spread it to anyone they reach, and some residents nearby may already be carrying it without knowing.`,
           advice: [
             '<b>Shift+drag</b> around the area and choose <b>Go to shelter</b> or <b>Evacuate</b>, so people leave before it spreads.',
-            'Send squads: select them, then <b>right-click</b> here. They hunt anything within their patrol radius.',
+            'Send squads: select them, then <b>click</b> here. They hunt anything within their patrol radius.',
             'A <b>checkpoint</b> on the cordon catches carriers among evacuees.',
           ],
         };

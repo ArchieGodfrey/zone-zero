@@ -4,7 +4,6 @@ import { Renderer } from './render/renderer.ts';
 import { TICK } from './sim/config.ts';
 import { alerts, type Hotspot } from './sim/hotspots.ts';
 import { Sim } from './sim/sim.ts';
-import { AgentCard } from './ui/agentcard.ts';
 import { ArmyPanel } from './ui/army.ts';
 import { CapabilitiesPanel } from './ui/capabilities.ts';
 import { Hints } from './ui/hints.ts';
@@ -12,8 +11,8 @@ import { Briefing } from './ui/briefing.ts';
 import { CommendationPanel } from './ui/commendation.ts';
 import { Controls } from './ui/controls.ts';
 import { el } from './ui/dom.ts';
-import { makeDraggable } from './ui/drag.ts';
 import { PanelFolder, watchScreen } from './ui/compact.ts';
+import { StoryDrawer } from './ui/story.ts';
 import { GroupStrip } from './ui/groups.ts';
 import { Undo, undo } from './ui/undo.ts';
 import { GameMenu } from './ui/gamemenu.ts';
@@ -36,7 +35,6 @@ import { OrderBar } from './ui/orders.ts';
 import { recordScore } from './ui/records.ts';
 import { TopBar } from './ui/topbar.ts';
 import { Toasts } from './ui/toasts.ts';
-import { SituationPanel } from './ui/situation.ts';
 import { installTooltips } from './ui/tooltip.ts';
 import { CycleCounts, cycleMenu } from './ui/cycle.ts';
 import { topMenus } from './ui/topmenus.ts';
@@ -102,35 +100,27 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const tutorial = new Tutorial(el('tutorial'));
   tutorial.onStart = () => hints.reset();
   const gameMenu = new GameMenu(el('game-menu'), el('menu-toggle'), controls, { onRetry: retry, onMenu: toMenu, onTutorial: () => tutorial.start() });
-  for (const [id, handle] of [
-    ['panel', '.brand'],
-    ['logbox', 'header'],
-    ['inspector', 'h2, .sub'],
-    ['briefing', 'header'],
-    ['army', 'header'],
-    ['capabilities', 'header'],
-  ] as const) {
-    makeDraggable(el(id), handle);
-  }
-  const situation = new SituationPanel(el('situation'), sim, (x, y) => controls.flyTo(x, y));
+  // Two kinds of panel: the story drawer on the left, and one selection panel on the right.
+  const drawer = new StoryDrawer(el('panel'));
   const toasts = new Toasts(el('toasts'), el('feedback'), (x, y) => controls.flyTo(x, y));
   const inspector = new Inspector(el('inspector'), sim);
   inspector.onPatrol = () => controls.setTool('patrol');
-  const folder = new PanelFolder(
-    ['inspector', 'army', 'capabilities', 'briefing', 'situation'].map((id) => el(id)),
-    [el('panel')],
-    renderer.canvas,
-  );
+  const folder = new PanelFolder([el('inspector')], [], renderer.canvas);
+  folder.onFoldAll = () => drawer.collapse(true);
+  inspector.onFocus = (x, y) => controls.flyTo(x, y);
   inspector.onNewSubject = () => folder.open(el('inspector'));
   inspector.onBeginRoute = (from, resource) => controls.beginRoute(from, resource);
   inspector.onSelect = (selection) => controls.select(selection);
   el('escort-chip').addEventListener('click', () => controls.escortNow());
   const orders = new OrderBar(el('orders'), sim, controls, (x, y) => renderer.groundToScreen(x, y));
   const briefing = new Briefing(el('briefing'), sim, (x, y) => controls.flyTo(x, y));
+  briefing.onReveal = () => drawer.show('briefing');
+  briefing.onAvailable = (available) => drawer.setBriefing(available);
   const army = new ArmyPanel(el('army'), sim, (id) => controls.targetRequest(id));
   const capabilities = new CapabilitiesPanel(el('capabilities'), sim, (x, y) => controls.flyTo(x, y));
-  controls.onToggleCapabilities = () => capabilities.toggle();
-  el('capabilities-open').addEventListener('click', () => capabilities.toggle());
+  army.onToggle = (open) => (open ? drawer.show('army') : drawer.collapse(true));
+  capabilities.onToggle = (open) => (open ? drawer.show('capabilities') : drawer.collapse(true));
+  controls.onToggleCapabilities = () => drawer.toggle('capabilities');
   const commendation = new CommendationPanel(el('commendation'), sim);
   const modal = new Modal(el('modal'), sim, {
     onRunEnded: (score) => recordScore(loaded.dailyKey, score),
@@ -140,11 +130,11 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   controls.onChange = () => orders.update(true);
   // Dev builds only: lets scripts and the console poke at the running game.
   if (import.meta.env.DEV) Object.assign(window, { __zoneZero: { sim, renderer, controls, gameMenu } });
-  controls.onToggleArmy = () => army.toggle();
+  controls.onToggleArmy = () => drawer.toggle('army');
   controls.onInfo = (subject) => {
     // Before the first day the briefing already covers the reported outbreaks.
     if (w.status === 'preparing' && subject.kind === 'alert' && subject.alert.kind === 'outbreak') briefing.reveal();
-    else situation.show(subject);
+    else inspector.showInfo(subject);
   };
   controls.onMenu = () => gameMenu.open();
   renderer.setIncidentHandlers({
@@ -165,11 +155,10 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     if (kind === 'command' && document.querySelector<HTMLElement>('[data-tray="command"]')?.hidden) return;
     tray.toggle(kind ?? tray.current);
   };
-  tray.onMore = () => capabilities.toggle(true);
-  const agentCard = new AgentCard(el('agent-card'), w, (x, y, z) => renderer.groundToScreen(x, y, z));
-  controls.onAgent = (subject) => agentCard.show(subject);
-  el('army-toggle').addEventListener('click', () => army.toggle());
-  el('army-open').addEventListener('click', () => army.toggle());
+  tray.onMore = () => drawer.show('capabilities');
+  controls.onAgent = (subject) => inspector.showAgent(subject);
+  el('army-toggle').addEventListener('click', () => drawer.toggle('army'));
+  el('mission-mini').addEventListener('click', () => drawer.show('mission'));
 
   // The briefing is a pause: show it as one, and run at 1× once the response begins.
   controls.setSpeed(0);
@@ -218,7 +207,9 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     toasts.update(w);
     inspector.update(controls.selection);
     orders.update();
-    briefing.update(!el('inspector').hidden);
+    briefing.update();
+    army.setOpen(drawer.isOpen('army'));
+    capabilities.setOpen(drawer.isOpen('capabilities'));
     army.update();
     capabilities.update();
     undoBar.update();
@@ -226,8 +217,6 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     compass.style.transform = `rotate(${(-renderer.heading * 180) / Math.PI}deg)`;
     hints.update(el('tutorial').hidden === false || el('modal').hidden === false);
     commendation.update();
-    situation.update();
-    agentCard.update();
     cycleCounts.update(controls);
     chipMenu.update();
     barMenu.update();

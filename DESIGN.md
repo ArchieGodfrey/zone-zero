@@ -36,7 +36,12 @@ a day lasts 12 minutes at 1×), from 06:00 on day 1.
 5. **Win**, by any of three routes, each with its progress shown under *Ways to win* in the story
    panel:
    - **Hold out** until the Army's relief column arrives at 06:00 on day 8 (a week).
-   - **Eradicate**: no zombies and no carriers anywhere, any time from day 4. Progress is the
+   - **Eradicate**: no zombies and no carriers anywhere, any time from day 4. About 0.6% of the
+     population starts out carrying the infection unknowingly, scattered across the city with
+     incubations of one to six days, kept away from the cordon, so eradication means finding them: shelter people in
+     buildings that screen arrivals (screening now detains carriers, each a sample for the lab),
+     sweep with K9 teams and testing tents, and clear buildings. The panel shows carriers found
+     against an estimate of those still hidden. Progress is also the
      outbreaks contained so far (unconfirmed reports included).
    - **Cure**: secure a hospital, gather **samples** (quarantined carriers, cured patients, sealed
      homes that turn, and some zombies put down), and let the staffed hospital research them, using
@@ -210,17 +215,22 @@ walls with a mat outside; that is where people go in and out and where zombies g
   is dark from then on.
 - **Hidden infection.** An infected person who goes indoors turns there later and breaches the home
   from inside.
-- **Leaving.** Under a shelter or evacuate directive, a home sends out one resident every ~0.6 s,
+- **Everyday life.** By default the city carries on: each resident pops out on an errand now and
+  then (less by night, never once people are uneasy), walks to the nearest shop or public building,
+  spends a moment there and walks home again. Every trip out is a chance to be bitten, so *Stay
+  home* is a real choice.
+- **Leaving.** Under a shelter directive, a home sends out one resident every ~0.6 s,
   so a large block drains over a minute or two.
 
 ---
 
 ## 3. Directives (the government layer)
 
-Everyone stays at home unless told otherwise; there is no city-wide order, because the job is to
+The city carries on with everyday life unless told otherwise; there is no city-wide order, because the job is to
 keep calm and contain the threat, not empty the map. **Area directives** are painted by circling an
-area (at most 150 m in radius) or clicking a home, and choosing *Stay home*, *Go to shelter*,
-*Send to …* (a specific shelter), *Evacuate* or *Clear*. Each applies to the homes and street
+area (at most 150 m in radius) or clicking a home, and choosing *Carry on* (everyday life),
+*Stay home*, *Go to shelter*, *Send to …* (a specific shelter) or *Clear*. There is no evacuation
+order: people still leave the city by themselves when panic runs high. Each applies to the homes and street
 civilians inside the area, now and later, and keeps an outline and label on the map.
 
 ## 3a. Outbreak sites
@@ -232,8 +242,8 @@ to 70 m off the real spot). A site is contained once no zombie at all, seen or n
 it for 20 s; the player is told. The sighted count gains a "+" (and "more out there") while any
 zombie is still unseen, without saying how many.
 
-Typical play: set *Go to shelter* or *Evacuate* around the outbreak during the briefing, keep
-everyone else at home, and widen the area as the outbreak moves.
+Typical play: set *Go to shelter* or *Stay home* around the outbreak during the briefing, keep
+the streets near it at home, and widen the area as the outbreak moves.
 
 ## 4. Panic
 
@@ -532,7 +542,7 @@ everything, with progress towards each way of earning it.
 
 | Source | How |
 |---|---|
-| Securing a building | Post a squad beside a public building for 40 s with no attack (people sheltering inside don't count: securing is a deliberate act). Each kind teaches its own: police → K9, curfew, sealing homes; fire station → firebreak, closing bridges, noise traps, fallback lines; hospital → research, field hospital; community centre → radio, tip line, neighbourhood watch, militia; and so on |
+| Securing a building | Select a squad and click the building: it goes in and clears it, taking longer the bigger the building (`clearing.ts`). While inside it finds carriers hiding among the people there; clearing an overrun building reclaims it. Standing beside a building does nothing. Each kind teaches its own: police → K9, curfew, sealing homes; fire station → firebreak, closing bridges, noise traps, fallback lines; hospital → research, field hospital; community centre → radio, tip line, neighbourhood watch, militia; and so on |
 | Army standing | Total standing ever earned: snipers 40, K9 90, thermal cameras 120, armoured carrier 150, helicopter 220 |
 | Dawn doctrine | The dawn commendation offers two doctrine cards alongside the perks |
 | Equipment finds | Flares → fireworks, generators → floodlit generator, thermal cameras |
@@ -576,7 +586,9 @@ The run is shaped so the first hour is learnable and the last day is the climax,
 Selecting units opens their panel on the right and replaces the bottom card with what they can do:
 **Move** (the default: a click sends them), **Escort** (click a person, or the button that appears
 when hovering over people: they follow that group until it reaches its shelter or home),
-**Patrol** (squads walk a loop of stops; cars circle wherever they're sent), **Gather** (collect
+**Patrol** (click to place a circle, drag to size it: squads hunt inside it, cars circle its
+streets; selected units show their circle; a loop of stops is still available as *Patrol route* on a
+squad's panel), **Gather** (collect
 every discovered find, nearest first, then return) and **Scout** (keep heading for the nearest
 unexplored ground). With units selected the cursor is an arrow for Move and a shield for Escort.
 
@@ -598,6 +610,16 @@ for 12 s, and the story drawer closes; a tap opens a folded panel, and a panel o
 whenever it is shown again (a new selection, say). On touch: one finger pans, pinch zooms, twisting two
 fingers rotates, tap selects and commands; the **Area** tool (R) replaces Shift+drag; holding a
 finger on anything shows its tooltip; route and pending orders have on-screen Finish and Cancel.
+
+## 15a. Panels
+
+Two kinds of panel, styled apart. The **story drawer** down the left (yellow) holds the briefing,
+Mission (ways to win, today's request, the Army at a glance), the Army liaison, the capabilities
+tree and the log, as tabs; it folds to a strip of icons. The **selection panel** on the right (blue)
+shows whatever is selected: a unit, a building, a route, a person or zombie, or an alert or find's
+report. While units are selected their orders replace the dock at the bottom; the clock and speed
+sit at the top centre, and every gauge (supplies, people, zombies, panic, breaches, standing) on
+the right of the top bar.
 
 ## 16. Map layers and controls
 

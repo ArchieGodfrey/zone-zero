@@ -48,7 +48,7 @@ const HINTS: Hint[] = [
   },
   {
     id: 'unlock',
-    target: '#capabilities-open',
+    target: '[data-story="capabilities"]',
     title: 'Something new',
     body: 'You have earned a new capability. Capabilities (K) lists everything there is to earn and how.',
     when: (sim) => sim.world.events.entries.some((e) => e.kind === 'unlock'),
@@ -82,7 +82,7 @@ const HINTS: Hint[] = [
   },
   {
     id: 'army',
-    target: '#army-open',
+    target: '[data-story="army"]',
     title: 'The Army',
     body: 'Standing buys help: drones, airdrops, medics, the National Guard and air strikes. Your rank against other districts decides who is served first.',
     when: (sim) => sim.world.standing >= 40,

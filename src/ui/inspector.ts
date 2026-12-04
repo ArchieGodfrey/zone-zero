@@ -1,7 +1,8 @@
 import type { Selection } from '../render/renderer.ts';
-import { ABILITY, CAR_AMMO, CURE, FUEL_TANK, HOME, SQUAD, VEHICLES } from '../sim/config.ts';
+import { ABILITY, CAR_AMMO, CURE, FUEL_TANK, HOME, VEHICLES } from '../sim/config.ts';
 import { SPECIALITY_TEXT } from '../sim/abilities.ts';
-import { researchBlocker, SECURE_SECONDS } from '../sim/progress.ts';
+import { researchBlocker } from '../sim/progress.ts';
+import { clearSeconds } from '../sim/clearing.ts';
 import { UNLOCKS, UNLOCK_IDS } from '../sim/unlocks.ts';
 import type { Speciality } from '../sim/world.ts';
 import { DIRECTIVE_LABEL, directiveAtCell } from '../sim/directives.ts';
@@ -18,6 +19,9 @@ import { recordUndo } from './undo.ts';
 import { peopleHtml, ROUTE_KEEP_STEP, routeHtml, storeSummary, suppliesHtml, tabsHtml, type BuildingTab } from './buildingpanel.ts';
 import { dutyTargets, spareHands } from '../sim/duties.ts';
 import { isHqShelter, nodeByRef } from '../sim/supplies.ts';
+import { SituationPanel } from './situation.ts';
+import { AgentCard, type AgentSubject } from './agentcard.ts';
+import type { InfoSubject } from './controls.ts';
 import type { Resource } from '../sim/types.ts';
 
 const REFRESH_MS = 150;
@@ -62,6 +66,29 @@ export class Inspector {
   onPatrol: () => void = () => {};
   /** Home orders also cover the neighbours around it. */
   private neighbours = false;
+  /** A report on an alert or find, or a card on a person, shown in place of a selection. */
+  private extra: { kind: 'info'; subject: InfoSubject } | { kind: 'agent'; subject: AgentSubject } | null = null;
+  private lastSelection: Selection = null;
+  private readonly reports: SituationPanel;
+  private readonly people: AgentCard;
+  /** Flies the camera to a report's subject. */
+  onFocus: (x: number, y: number) => void = () => {};
+
+  showInfo(subject: InfoSubject): void {
+    this.extra = { kind: 'info', subject };
+    this.refreshedAt = 0;
+    this.onNewSubject();
+  }
+
+  showAgent(subject: AgentSubject | null): void {
+    this.extra = subject ? { kind: 'agent', subject } : this.extra?.kind === 'agent' ? null : this.extra;
+    this.refreshedAt = 0;
+    if (subject) this.onNewSubject();
+  }
+
+  private extraHtml(e: NonNullable<Inspector['extra']>): string {
+    return e.kind === 'info' ? this.reports.htmlFor(e.subject) : this.people.htmlFor(e.subject);
+  }
   /** Which tab of a building's panel is showing; kept as the player moves between buildings. */
   private tab: BuildingTab = 'overview';
   /** Starts a supply route from a building; the next click on the map picks its destination. */
@@ -72,6 +99,10 @@ export class Inspector {
   constructor(root: HTMLElement, sim: Sim) {
     this.root = root;
     this.sim = sim;
+    // Their own panels are gone: they render into this one.
+    const detached = document.createElement('div');
+    this.reports = new SituationPanel(detached, sim, () => {});
+    this.people = new AgentCard(detached, sim.world, () => ({ x: 0, y: 0 }));
     // pointerdown rather than click: the panel re-renders often and could swap a button mid-click.
     root.addEventListener('pointerdown', (e) => this.onAction(e));
   }
@@ -86,9 +117,17 @@ export class Inspector {
     const squad = single ? selection.squads[0] : undefined;
     const vehicle = single ? selection.vehicles[0] : undefined;
     const w = this.sim.world;
+    if (selection !== this.lastSelection) {
+      // Selecting something else replaces a report or person card.
+      if (selection) this.extra = null;
+      this.lastSelection = selection;
+    }
+    const extraHtml = this.extra ? this.extraHtml(this.extra) : '';
+    if (this.extra && !extraHtml) this.extra = null;
     const hqHome = selection?.kind === 'home' && w.hqBuilding?.kind === 'home' && w.hqBuilding.id === selection.home.id;
-    const html =
-      selection?.kind === 'route'
+    const html = extraHtml
+      ? extraHtml
+      : selection?.kind === 'route'
         ? routeHtml(this.sim, selection.route)
         : selection?.kind === 'shelter'
         ? this.shelterHtml(selection.shelter)
@@ -170,10 +209,13 @@ export class Inspector {
     const w = this.sim.world;
     const teaches = UNLOCK_IDS.filter((id) => UNLOCKS[id].sources.some((src) => src.kind === 'building' && src.poi === s.kind));
     const names = teaches.map((id) => `${w.unlocks.has(id) ? '✓' : '🔒'} ${UNLOCKS[id].name}`).join(' · ');
+    const inside = w.squads.filter((q) => !q.dead && q.inside && q.mission.kind === 'clear' && q.mission.shelterId === s.id).length;
+    const total = clearSeconds(s);
     const status = s.secured
       ? '<b class="good">Secured</b>'
-      : `Securing ${Math.floor(s.securedFor)}/${SECURE_SECONDS} s <span class="progress"><i style="width:${Math.round((s.securedFor / SECURE_SECONDS) * 100)}%"></i></span>
-         <span class="hint">Post a squad beside it and keep it free of attack.</span>`;
+      : inside
+        ? `Clearing: ${inside} squad${inside > 1 ? 's' : ''} inside, ${Math.round((s.securedFor / total) * 100)}% <span class="progress"><i style="width:${Math.round((s.securedFor / total) * 100)}%"></i></span>`
+        : `<b>Not secured.</b> <span class="hint">Select a squad and click this building: it goes in and clears it (about ${Math.round(total * 2)} min of game time), finding any carriers hiding inside.</span>`;
     let research = '';
     if (s.kind === 'hospital' && s.secured) {
       const blocker = researchBlocker(w);
@@ -252,11 +294,11 @@ export class Inspector {
       <dl>
         <dt>HP</dt><dd>${Math.floor(s.hp)} / ${squadMaxHp(s)}</dd>
         <dt>Ammo</dt><dd>${Math.floor(s.magazine)} + ${s.elite ? '∞' : Math.floor(s.pack)} spare</dd>
-        <dt>Patrol radius</dt><dd>${SQUAD.leash} m</dd>
+        <dt>Patrol circle</dt><dd>${Math.round(s.patrolRadius)} m</dd>
       </dl>
       <h3>Standing orders</h3>
       ${choice('Stance', 'stance', s.stance, [
-        ['hunt', 'Hunt', `Chase zombies within ${SQUAD.leash} m of the post`],
+        ['hunt', 'Hunt', `Chase zombies within ${Math.round(s.patrolRadius)} m of the post`],
         ['hold', 'Hold', 'Stay on the post; shoot only what comes in range'],
       ])}
       ${choice('When badly hurt', 'fallBack', String(s.fallBack), [
@@ -309,7 +351,7 @@ export class Inspector {
         ['false', 'Press on', 'Drives straight through; only fights once it gets there'],
       ])}
       ${choice('On arrival', 'arrival', v.arrival, [
-        ['patrol', 'Patrol', `Circles the streets within ${VEHICLES.car.patrolRadius} m`],
+        ['patrol', 'Patrol', `Circles the streets within ${Math.round(v.patrolRadius)} m`],
         ['hold', 'Hold', 'Parks and watches the spot'],
       ])}`
           : ''
@@ -328,6 +370,11 @@ export class Inspector {
     if (!target || target.disabled) return;
     const sel = this.current;
     const d = target.dataset;
+    if (d.focus !== undefined && this.extra?.kind === 'info') {
+      const s = this.extra.subject;
+      const at = s.kind === 'alert' ? s.alert : s.find;
+      this.onFocus(at.x, at.y);
+    }
     if (d.tab) this.tab = d.tab as BuildingTab;
     if (sel?.kind === 'shelter' && (d.dutyAuto || d.duty)) {
       const s = sel.shelter;

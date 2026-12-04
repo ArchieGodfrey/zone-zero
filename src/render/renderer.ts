@@ -602,7 +602,7 @@ export class Renderer {
         if (s.dead) continue;
         marks.ring(s.x, s.y, 14 * px, 0.2, 2.5 * px, 0xffffff);
         if (s.mission.kind === 'defend') {
-          marks.ring(s.postX, s.postY, SQUAD.leash, 0.2, 1.5 * px, COLOR.squad, 0.35, 96);
+          marks.ring(s.postX, s.postY, s.patrolRadius, 0.2, 2 * px, COLOR.squad, 0.5, 96);
         } else {
           const target = w.shelters[s.mission.shelterId];
           marks.segment(w.hq.x, w.hq.y, target.x, target.y, 0.2, 2 * px, COLOR.hq, 0.6);

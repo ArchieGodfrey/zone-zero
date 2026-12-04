@@ -95,6 +95,12 @@ export function updateHomes(w: World, dt: number): void {
     if (h.sealed) continue;
     const curfew = w.curfew && w.dark > CURFEW_DARK;
     const d = directiveAtCell(w, h.cell);
+    if (d === 'normal') {
+      // An ordinary day: people pop out to the shops, fewer by night and none once they're uneasy.
+      if (curfew || p >= bands.uneasy || nearOutbreak(w, h)) continue;
+      if (w.rng.next() < h.residents * HOME.errandPerSec * (1 - w.dark) * dt) release(w, h, 'errand');
+      continue;
+    }
     if (d !== 'stay') {
       h.releaseTimer -= dt;
       if (h.releaseTimer > 0) continue;
@@ -108,6 +114,11 @@ export function updateHomes(w: World, dt: number): void {
       release(w, h, 'evacuate');
     }
   }
+}
+
+/** Word gets around: nobody near an outbreak still running goes out to the shops. */
+function nearOutbreak(w: World, at: { x: number; y: number }): boolean {
+  return w.outbreaks.some((o) => !o.contained && Math.hypot(o.x - at.x, o.y - at.y) < o.radius + HOME.errandOutbreakClearance);
 }
 
 /** An occupied home this door cell opens into, if any; neighbouring buildings can share a door. */
@@ -189,7 +200,9 @@ function release(w: World, h: Home, intent: Intent): void {
   if (door < 0) return;
   h.residents--;
   const p = w.pointIn(door);
-  w.spawnCivilian(p.x, p.y, intent, intent === 'shelter' ? h.targetShelter : -1);
+  const c = w.spawnCivilian(p.x, p.y, intent, intent === 'shelter' ? h.targetShelter : -1);
+  // An errand's timer is the time spent at the shop: it starts when they get there.
+  if (intent === 'errand') c.timer = 0;
 }
 
 function spawnAtDoors(w: World, h: Home, n: number, spawn: (x: number, y: number) => void): void {

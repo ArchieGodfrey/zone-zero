@@ -51,7 +51,7 @@ function act(w: World, z: Zombie, dt: number): void {
   }
 
   const squad = w.squads.find(
-    (s) => !s.dead && distance(s, z) <= ZOMBIE.lungeRange && clearLine(grid, z.x, z.y, s.x, s.y, true),
+    (s) => !s.dead && !s.inside && distance(s, z) <= ZOMBIE.lungeRange && clearLine(grid, z.x, z.y, s.x, s.y, true),
   );
   if (squad) {
     if (distance(squad, z) <= ZOMBIE.biteRange + 0.5) {

@@ -1,13 +1,9 @@
 import { CURE } from './config.ts';
 import { headcount } from './shelters.ts';
-import { checkStandingTiers, grant, grantForBuilding, isUnlocked, taughtBy } from './unlocks.ts';
+import { checkStandingTiers, grant, isUnlocked } from './unlocks.ts';
 import type { World } from './world.ts';
 
 const STEP_S = 1;
-/** Held this long by a squad posted beside it, with no attack, a building is secured. */
-export const SECURE_SECONDS = 40;
-export const SECURE_SQUAD_RADIUS_M = 40;
-const SECURE_CALM_S = 10;
 const RESEARCH_FULL_STAFF = 20;
 const RESEARCH_MEDICINE_PER_S = 0.03;
 /** Every tip narrows an unconfirmed report: it shrinks by this share and moves towards the truth. */
@@ -24,28 +20,8 @@ export function updateProgress(w: World, dt: number): void {
   if (w.progressTimer > 0) return;
   w.progressTimer = STEP_S;
   checkStandingTiers(w);
-  secureBuildings(w);
   research(w);
   if (isUnlocked(w, 'tipLine') && Math.floor(w.t) % TIP_EVERY_S === 0) narrowReports(w);
-}
-
-/** Whether a shelter is being held right now: open, quiet, and one of our squads is there. */
-export function holding(w: World, s: World['shelters'][number]): boolean {
-  if (!s.active || !s.discovered || s.overrun || w.t - s.lastAttackedAt < SECURE_CALM_S) return false;
-  return w.squads.some((q) => !q.dead && Math.hypot(q.x - s.x, q.y - s.y) < SECURE_SQUAD_RADIUS_M);
-}
-
-function secureBuildings(w: World): void {
-  for (const s of w.shelters) {
-    if (s.secured || !holding(w, s)) continue;
-    s.securedFor += STEP_S;
-    if (s.securedFor < SECURE_SECONDS) continue;
-    s.secured = true;
-    // Only a building with something new to teach is worth interrupting the player for.
-    const teaches = taughtBy(s.kind).some((id) => !w.unlocks.has(id) && !w.pendingUnlocks.has(id));
-    w.say(teaches ? 'secured' : 'info', 'good', `${s.name} secured`, s);
-    grantForBuilding(w, s.kind, s.name);
-  }
 }
 
 function research(w: World): void {

@@ -18,7 +18,7 @@ import {
 } from 'three';
 import { CELL } from '../map/grid.ts';
 import type { Pt } from '../map/types.ts';
-import { VEHICLES, type StructureKind, type VehicleKind } from '../sim/config.ts';
+import type { StructureKind, VehicleKind } from '../sim/config.ts';
 import { workFor } from '../sim/logistics.ts';
 import type { Job, JobKind, Structure, Vehicle, World } from '../sim/world.ts';
 import { COLOR, STRUCTURE_COLOR } from './palette.ts';
@@ -244,7 +244,7 @@ export class Units {
           marks.line(route, 0.2, 2 * px, 0xffffff, 0.5, false, false);
         }
         if (v.pickup) marks.ring(v.pickup.x, v.pickup.y, 60, 0.2, 1.5 * px, COLOR.bus, 0.45);
-        if (v.post) marks.ring(v.post.x, v.post.y, VEHICLES.car.patrolRadius, 0.2, 1.5 * px, COLOR.car, 0.4, 96);
+        if (v.post) marks.ring(v.post.x, v.post.y, v.patrolRadius, 0.2, 2 * px, COLOR.car, 0.55, 96);
       }
       if (v.stranded) marks.disc(v.x, v.y, 3 + 4 * px, 0.25, COLOR.danger, 0.6, 16);
     }

@@ -7,7 +7,7 @@ import { polygonArea, polygonCentroid } from '../map/geom.ts';
 import { CELL, entranceCells } from '../map/grid.ts';
 import type { PoiKind } from '../map/types.ts';
 import { fire } from './combat.ts';
-import { BARRICADE, NIGHT, PANIC, PRODUCTION, SHELTER, SQUAD, UNSTAFFED_OUTPUT, SIREN, SIREN_PREVIEW_M, STRUCTURES } from './config.ts';
+import { BARRICADE, NIGHT, PANIC, PRODUCTION, SHELTER, SQUAD, UNSTAFFED_OUTPUT, SIREN, SIREN_PREVIEW_M, STANDING, STRUCTURES } from './config.ts';
 import { openDoor } from './homes.ts';
 import { headline } from './narrative.ts';
 import { addPanic } from './panic.ts';
@@ -157,9 +157,11 @@ export function admit(w: World, s: Shelter, c: Civilian): boolean {
       w.stats.cured++;
       s.occupants++;
     } else if (s.screening && w.rng.next() >= miss) {
-      // Turned away at the door, they head out of the city instead.
-      c.intent = 'evacuate';
-      c.targetShelter = -1;
+      // Caught at the door: held in isolation, which is also a sample for the lab.
+      c.dead = true;
+      w.stats.quarantined++;
+      w.samples++;
+      w.gainStanding(STANDING.quarantined, 'quarantines');
       return false;
     } else {
       s.incubating.push(c.incubation);

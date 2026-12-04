@@ -20,27 +20,29 @@ export class Briefing {
       if (!button) return;
       if (button.dataset.begin !== undefined) sim.begin();
       else if (button.dataset.x) onFocus(Number(button.dataset.x), Number(button.dataset.y));
-      else if (button.dataset.collapse !== undefined) root.classList.toggle('collapsed');
     });
   }
 
+  /** Brings the briefing to the front of the story drawer. */
+  onReveal: () => void = () => {};
+  /** Tells the drawer whether there is a briefing to show. */
+  onAvailable: (available: boolean) => void = () => {};
+
   reveal(): void {
-    this.root.classList.remove('collapsed');
+    this.onReveal();
   }
 
-  /** `makeRoom`: the inspector wants the top-right corner, so the briefing steps aside until it closes. */
-  update(makeRoom = false): void {
+  update(): void {
     const w = this.sim.world;
     const preparing = w.status === 'preparing';
-    this.root.hidden = !preparing || makeRoom;
+    this.onAvailable(preparing);
     if (!preparing || this.shownFor === w.stage) return;
     this.shownFor = w.stage;
-    this.root.classList.remove('collapsed');
+    this.onReveal();
     const objective = w.objective ? OBJECTIVES[w.objective] : null;
     const sites = w.outbreaks.slice(-(w.stage + 1));
     this.root.innerHTML = `
-      <header><span class="kicker">Civil Contingencies · Briefing</span><h2>Day ${w.stage + 1}</h2>
-        <button class="link" data-collapse title="Hide or show the briefing">▾</button></header>
+      <header><span class="kicker">Civil Contingencies · Briefing</span><h2>Day ${w.stage + 1}</h2></header>
       <div class="body">
         ${w.briefing.map((p) => `<p>${esc(p)}</p>`).join('')}
         <div class="sites">${sites

@@ -5,6 +5,7 @@ import { updateOutbreaks } from './outbreaks.ts';
 import { addRoute, topUpUnits, updateSupplies } from './supplies.ts';
 import { updateTraffic } from './traffic.ts';
 import { updateDuties } from './duties.ts';
+import { orderClear, updateClearing } from './clearing.ts';
 import { clearMission, startEscort, startGather, startScout, updateMissions } from './missions.ts';
 import type { Resource } from './types.ts';
 import { updateProgress } from './progress.ts';
@@ -35,6 +36,8 @@ import { updateLure } from './virus.ts';
 import { World, type SupplyRoute, type Behaviour, type Home, type PlanAction, type PlanTrigger, type Point, type Shelter, type Speciality, type Squad, type SquadRole, type Stance, type Vehicle } from './world.ts';
 
 const BUILD_SNAP_CELLS = 2;
+/** The smallest and largest patrol circle. */
+export const PATROL_RADIUS = [30, 200] as const;
 const VAN_AT_BASE_M = 25;
 import { updateZombies } from './zombies.ts';
 
@@ -83,6 +86,8 @@ export type Action =
   | { kind: 'gather'; squads: number[]; vehicles: number[] }
   | { kind: 'scout'; squads: number[]; vehicles: number[] }
   | { kind: 'duties'; shelter: number; auto: boolean; scavenge: number; protect: number }
+  | { kind: 'clear'; squads: number[]; shelter: number }
+  | { kind: 'patrol-area'; squads: number[]; vehicles: number[]; x: number; y: number; radius: number }
   | { kind: 'cure' }
   | { kind: 'endless' };
 
@@ -138,6 +143,7 @@ export class Sim {
     updateVehicles(w, dt);
     updateSupplies(w, dt);
     updateMissions(w, dt);
+    updateClearing(w, dt);
     updateTraffic(w, dt);
     updateDuties(w, dt);
     topUpUnits(w);
@@ -260,6 +266,16 @@ export class Sim {
 
   setDuties(shelter: Shelter, duties: { auto: boolean; scavenge: number; protect: number }): void {
     this.apply({ kind: 'duties', shelter: shelter.id, ...duties });
+  }
+
+  /** Sends squads into a building to clear and secure it. */
+  clearBuilding(squads: Squad[], shelter: Shelter): number {
+    return this.apply({ kind: 'clear', squads: squads.map((s) => s.id), shelter: shelter.id }) as number;
+  }
+
+  /** Squads hunt within a circle around a point; patrol cars circle its streets. */
+  patrolArea(squads: Squad[], vehicles: Vehicle[], x: number, y: number, radius: number): number {
+    return this.apply({ kind: 'patrol-area', squads: squads.map((s) => s.id), vehicles: vehicles.map((v) => v.id), x, y, radius }) as number;
   }
 
   releaseCure(): boolean {
@@ -574,6 +590,41 @@ export class Sim {
         if (!s) return false;
         s.duties = { auto: a.auto, scavenge: Math.max(0, Math.round(a.scavenge)), protect: Math.max(0, Math.round(a.protect)) };
         return true;
+      }
+      case 'clear': {
+        const shelter = w.shelters[a.shelter];
+        if (!shelter) return 0;
+        const ok = squads(a.squads).filter((s) => {
+          clearMission(s);
+          return orderClear(w, s, shelter);
+        }).length;
+        if (ok === 0) w.say('info', 'warn', shelter.secured ? `${shelter.name} is already secured` : `No way in to ${shelter.name}`);
+        return ok;
+      }
+      case 'patrol-area': {
+        const r = Math.max(PATROL_RADIUS[0], Math.min(PATROL_RADIUS[1], a.radius));
+        let ok = 0;
+        for (const s of squads(a.squads)) {
+          clearMission(s);
+          s.route = null;
+          s.queue = [];
+          s.returnTo = null;
+          s.stance = 'hunt';
+          s.patrolRadius = r;
+          if (orderDefend(w, s, a.x, a.y)) ok++;
+        }
+        for (const v of vehicles(a.vehicles)) {
+          if (v.kind === 'bus' || v.kind === 'lorry') continue;
+          clearMission(v);
+          v.queue = [];
+          v.patrolRadius = r;
+          v.arrival = 'patrol';
+          if (orderVehicle(w, v, a.x, a.y)) {
+            v.post = { x: a.x, y: a.y };
+            ok++;
+          }
+        }
+        return ok;
       }
       case 'cure':
         return releaseCure(w);

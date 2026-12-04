@@ -2,13 +2,13 @@ import { pointInPolygon } from '../map/geom.ts';
 import type { Pt } from '../map/types.ts';
 import type { DebugOverlay, MapLayer, Renderer, Selection } from '../render/renderer.ts';
 import { isHqShelter, nodes } from '../sim/supplies.ts';
+import { PATROL_RADIUS } from '../sim/sim.ts';
 import type { Resource } from '../sim/types.ts';
 import type { RequestId } from '../sim/army.ts';
 import {
   ARMY,
   COST,
   CREW,
-  PRODUCTION,
   SUPPORT,
   DEMOLISH_RADIUS,
   GUN_NEST,
@@ -198,6 +198,7 @@ const DOUBLE_TAP_ZOOM = 2;
 const TWO_FINGER_TAP_MS = 250;
 const GROUP_DOUBLE_MS = 400;
 const CURSOR_CHECK_MS = 60;
+const PATROL_COLOUR = 0x4ea8ff;
 /** Cursors that say what the next click does with units selected. */
 const svgCursor = (svg: string, x: number, y: number, fallback: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${x} ${y}, ${fallback}`;
 const CURSOR = {
@@ -206,6 +207,12 @@ const CURSOR = {
     3,
     3,
     'crosshair',
+  ),
+  clear: svgCursor(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="M6 25V5h12l4 3v17z" fill="#7fd39a" stroke="#111" stroke-width="1.6"/><path d="M12 9h4v16h-4z" fill="#111" opacity=".55"/></svg>',
+    14,
+    14,
+    'pointer',
   ),
   escort: svgCursor(
     '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="M14 3l9 3.5v6.5c0 5.5-3.8 9.3-9 11.5-5.2-2.2-9-6-9-11.5V6.5z" fill="#4ea8ff" stroke="#111" stroke-width="1.6"/></svg>',
@@ -254,7 +261,9 @@ type Pointer =
       fortified: boolean;
       plan: boolean;
     }
-  | { mode: 'demolish' };
+  | { mode: 'demolish' }
+  /** Placing a patrol circle: a click gives the default size, a drag sizes it. */
+  | { mode: 'patrol'; x: number; y: number };
 
 export interface Target {
   x: number;
@@ -702,6 +711,11 @@ export class Controls {
       this.executePending(e.offsetX, e.offsetY);
       return;
     }
+    if (this.tool === 'select' && this.unitMode === 'patrol' && e.button === 0) {
+      const g0 = this.renderer.screenToGround(e.offsetX, e.offsetY);
+      this.pointer = { mode: 'patrol', x: g0.x, y: g0.y };
+      return;
+    }
     switch (this.tool) {
       case 'select':
         this.pointer = {
@@ -834,6 +848,13 @@ export class Controls {
       this.syncViewLabel();
       return;
     }
+    if (p?.mode === 'patrol') {
+      this.renderer.previewRadius(p.x, p.y, this.patrolRadiusFor(p, g), PATROL_COLOUR);
+      return;
+    }
+    if (!p && this.tool === 'select' && this.unitMode === 'patrol') {
+      this.renderer.previewRadius(g.x, g.y, this.defaultPatrolRadius(), PATROL_COLOUR);
+    }
     if (p?.mode === 'barricade') {
       const cost = this.sim.barricadeCost(p.x, p.y, g.x, g.y) * (p.fortified ? 2 : 1);
       this.hoverCost = p.plan ? null : { materials: cost };
@@ -893,6 +914,14 @@ export class Controls {
         this.finishLasso(this.circleOnGround(p));
         if (this.tool === 'area') this.setTool('select');
       }
+    }
+    if (p?.mode === 'patrol') {
+      const g = this.renderer.screenToGround(e.offsetX, e.offsetY);
+      const { squads, vehicles } = this.selectedUnits();
+      this.sim.patrolArea(squads, vehicles, p.x, p.y, this.patrolRadiusFor(p, g));
+      this.renderer.clearPreview();
+      this.unitMode = 'move';
+      this.onChange();
     }
     if (p?.mode === 'orbit' && !p.moved) this.releaseAll();
     if (p?.mode === 'orbit' && p.moved) this.renderer.snapRotation();
@@ -985,7 +1014,8 @@ export class Controls {
     if (vehicles.length && this.sim.drive(vehicles, g.x, g.y, append) > 0 && !append) this.follow(vehicles[0], g);
     if (squads.length === 0) return;
     const shelter = append ? undefined : this.renderer.shelterAtScreen(px, py);
-    if (shelter && PRODUCTION[shelter.kind] && this.sim.orderSupplyRun(squads, shelter) > 0) return;
+    // A building not yet ours: the squads go in and clear it.
+    if (shelter && !shelter.secured && this.sim.clearBuilding(squads, shelter) > 0) return;
     this.sim.orderDefend(squads, g.x, g.y, append);
   }
 
@@ -996,6 +1026,17 @@ export class Controls {
     return { squads: sel.squads.filter((s) => !s.dead), vehicles: sel.vehicles.filter((v) => !v.dead) };
   }
 
+  /** The patrol circle's size: dragged out, or the selected units' current one for a click. */
+  private patrolRadiusFor(p: { x: number; y: number }, g: { x: number; y: number }): number {
+    const dragged = Math.hypot(g.x - p.x, g.y - p.y);
+    return dragged < PATROL_RADIUS[0] ? this.defaultPatrolRadius() : Math.min(PATROL_RADIUS[1], dragged);
+  }
+
+  private defaultPatrolRadius(): number {
+    const { squads, vehicles } = this.selectedUnits();
+    return squads[0]?.patrolRadius ?? vehicles[0]?.patrolRadius ?? SQUAD.leash;
+  }
+
   /** The order bar's job buttons: some act at once, some change what the next click does. */
   setUnitMode(mode: UnitMode): void {
     const { squads, vehicles } = this.selectedUnits();
@@ -1004,12 +1045,6 @@ export class Controls {
       mode = 'move';
     } else if (mode === 'scout') {
       this.sim.scout(squads, vehicles);
-      mode = 'move';
-    } else if (mode === 'patrol') {
-      if (squads.length) return this.setTool('patrol');
-      // Patrol cars circle the streets around wherever they are sent next.
-      this.sim.setBehaviour([], vehicles, { arrival: 'patrol' });
-      this.beginPending('drive');
       mode = 'move';
     }
     this.unitMode = mode;
@@ -1210,7 +1245,7 @@ export class Controls {
     if (units) {
       if (this.unitMode === 'escort') return this.civilianAtScreen(px, py, AGENT_PICK_PX * 2.5) >= 0 ? CURSOR.escort : 'not-allowed';
       const shelter = this.renderer.shelterAtScreen(px, py);
-      if (shelter && PRODUCTION[shelter.kind] && sel.squads.some((s) => !s.dead)) return 'copy';
+      if (shelter && !shelter.secured && sel.squads.some((s) => !s.dead)) return CURSOR.clear;
       const g = this.renderer.screenToGround(px, py);
       const cell = this.sim.world.grid.cellAt(g.x, g.y);
       return cell >= 0 && this.sim.world.grid.nearestOpen(cell, 4) >= 0 ? CURSOR.move : 'not-allowed';
@@ -1546,7 +1581,7 @@ export class Controls {
   }
 
   private squadAtScreen(px: number, py: number): Squad | undefined {
-    return this.nearestOnScreen(this.sim.world.squads, px, py);
+    return this.nearestOnScreen(this.sim.world.squads.filter((s) => !s.inside), px, py);
   }
 
   /** The visible person, zombie or work crew nearest a screen point, picked at chest height. */

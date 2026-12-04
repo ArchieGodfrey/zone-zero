@@ -63,6 +63,7 @@ export function createVehicle(w: World, kind: VehicleKind, at: Point): Vehicle {
     escort: -1,
     scouting: false,
     escortTimer: 0,
+    patrolRadius: VEHICLES.car.patrolRadius,
     pause: 0,
     engage: true,
     arrival: 'patrol',
@@ -348,7 +349,7 @@ function patrol(w: World, v: Vehicle, dt: number): void {
   }
   v.pause -= dt;
   if (v.pause > 0) return;
-  const r = VEHICLES.car.patrolRadius;
+  const r = v.patrolRadius;
   for (let k = 0; k < PATROL_TRIES; k++) {
     const a = w.rng.next() * Math.PI * 2;
     const d = r * (0.4 + 0.6 * w.rng.next());

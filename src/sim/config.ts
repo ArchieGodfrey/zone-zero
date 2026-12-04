@@ -58,6 +58,12 @@ export const HOME = {
   hpPerLevel: 5,
   maxHp: 50,
   releaseInterval: 0.6,
+  /** On an ordinary day, each resident sets out on an errand at this rate (per second), less by night. */
+  errandPerSec: 0.0004,
+  /** How long an errand keeps someone at the shop before they head home. */
+  errandStay: [4, 14] as [number, number],
+  /** Homes this far beyond a running outbreak's edge keep their people in. */
+  errandOutbreakClearance: 200,
   breachZombieShare: 0.35,
   maxBreachZombies: 8,
   maxBreachSurvivors: 20,
@@ -341,6 +347,13 @@ export const CAMPAIGN = {
   visibleZombies: 2,
   /** Residents near the first site already carrying the infection, unseen until they turn. */
   hiddenCarriers: 5,
+  /**
+   * Share of the whole population already carrying the infection when the run begins, scattered
+   * across the city with long incubations (turning from day 3 to day 7). They surface as outbreaks
+   * through the week, and eradication means finding every one: screening, sheltering, sweeping.
+   */
+  dormantShare: 0.005,
+  dormantIncubation: [1440, 5040] as [number, number],
   carrierRadius: 120,
   carrierIncubation: [20, 70],
   /** Each nightfall, this many nests (plus one per day) break out somewhere in the fog. */
@@ -426,6 +439,19 @@ export const DUTIES = {
   shieldPerProtector: 0.04,
   maxShield: 0.5,
   protectorsPerGuard: 4,
+} as const;
+
+/** Clearing a building: a squad goes in and searches it before it counts as secured. */
+export const CLEAR = {
+  baseSeconds: 20,
+  /** More per place of capacity: a superstore takes far longer than a corner shop. */
+  perPlace: 0.1,
+  /** Chance per second of finding each hidden carrier inside. */
+  findPerSec: 0.08,
+  /** Close enough to the door to go in. */
+  doorReach: 6,
+  /** An overrun building comes back with this share of its strength. */
+  reclaimHp: 0.5,
 } as const;
 
 export const CLOCK = {

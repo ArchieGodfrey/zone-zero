@@ -8,12 +8,14 @@ import { DIRECTIVES, directiveCode, type Directive, type Intent } from './types.
 import type { AreaOrder, Civilian, World } from './world.ts';
 
 export const DIRECTIVE_LABEL: Record<Directive, string> = {
+  normal: 'Life as usual',
   stay: 'Stay at home',
   shelter: 'Go to shelter',
   evacuate: 'Evacuate',
 };
 
 const DIRECTIVE_PHRASE: Record<Directive, string> = {
+  normal: 'carry on as usual',
   stay: 'stay at home',
   shelter: 'go to a shelter',
   evacuate: 'evacuate through the cordon',
@@ -26,10 +28,12 @@ export function directiveAtCell(w: World, cell: number): Directive {
 
 export const directiveAt = (w: World, x: number, y: number) => directiveAtCell(w, w.grid.cellAt(x, y));
 
-export const intentFor = (d: Directive): Intent => (d === 'stay' ? 'home' : d);
+export const intentFor = (d: Directive): Intent => (d === 'stay' || d === 'normal' ? 'home' : d);
 
 /** Makes a street civilian act on whatever directive covers where they're standing. */
 export function redirect(w: World, c: Civilian): void {
+  // On an ordinary day, anyone done with the street (or shaken by a scare) heads home; errands
+  // start only from home.
   c.intent = intentFor(directiveAt(w, c.x, c.y));
   if (c.intent !== 'shelter') c.targetShelter = -1;
 }

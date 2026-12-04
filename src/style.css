@@ -4399,3 +4399,250 @@ html.compact #hint {
   top: calc(var(--top) + 46px);
   bottom: auto;
 }
+
+#mission li > span.how {
+  color: var(--faint);
+  font-style: italic;
+}
+
+/* =====================================================================================
+   Layout: story on the left (one tabbed drawer), selection on the right (one panel),
+   the dock at the bottom, swapped for the order card while units are selected.
+   ===================================================================================== */
+
+/* --- Top bar: the clock in the middle, everything you watch on the right --- */
+
+#topbar {
+  justify-content: flex-end;
+}
+
+#topbar .cluster.time {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+}
+
+#topbar #resources {
+  display: flex;
+  align-items: center;
+}
+
+/* --- The story drawer --- */
+
+#panel {
+  top: var(--top);
+  left: 10px;
+  bottom: auto;
+  width: 340px;
+  padding: 0;
+  max-height: calc(100vh - var(--top) - 24px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 4;
+}
+
+#panel[data-tab='capabilities']:not(.collapsed) {
+  width: min(600px, calc(100vw - 380px));
+}
+
+#panel .story-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 6px 0;
+  border-bottom: 1px solid rgba(var(--accent-rgb), 0.3);
+  flex: 0 0 auto;
+}
+
+#panel .story-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border: none;
+  border-radius: 6px 6px 0 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#panel .story-tabs button i {
+  font-style: normal;
+  color: var(--accent);
+}
+
+#panel .story-tabs button.active {
+  color: var(--text);
+  background: rgba(var(--accent-rgb), 0.12);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+#panel .story-tabs .collapse {
+  margin-left: auto;
+}
+
+#panel > .story-body {
+  position: static !important;
+  inset: auto !important;
+  width: auto !important;
+  max-height: none !important;
+  margin: 0;
+  padding: 12px 16px 16px;
+  overflow: auto;
+  flex: 1 1 auto;
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  clip-path: none !important;
+  backdrop-filter: none !important;
+}
+
+#panel > .story-body[hidden] {
+  display: none;
+}
+
+#panel .story-body #log {
+  margin: 0;
+  max-height: none;
+}
+
+#mission-mini {
+  display: none !important;
+}
+
+/* Folded: a strip of tab icons down the left edge. */
+#panel.collapsed {
+  width: 46px;
+}
+
+#panel.collapsed .story-tabs {
+  flex-direction: column;
+  padding: 6px 4px;
+  border-bottom: none;
+}
+
+#panel.collapsed .story-tabs button {
+  justify-content: center;
+  border-radius: 6px;
+  padding: 8px 0;
+}
+
+#panel.collapsed .story-tabs button span {
+  display: none;
+}
+
+#panel.collapsed .story-tabs button i {
+  font-size: 16px;
+}
+
+#panel.collapsed .story-tabs .collapse {
+  margin: 4px 0 0;
+  transform: rotate(180deg);
+}
+
+/* --- One look for everything you select and command --- */
+
+#inspector,
+#orders {
+  background: var(--panel-solid);
+  border: 1px solid rgba(78, 168, 255, 0.35);
+  border-top: 3px solid #4ea8ff;
+}
+
+#inspector h2 .dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 8px;
+}
+
+#inspector .advice {
+  padding-left: 18px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* --- Units selected: their orders replace the dock --- */
+
+body.units-mode #dock,
+body.units-mode #cycle,
+body.units-mode #tray {
+  display: none;
+}
+
+body.units-mode #orders:not(.anchored) {
+  bottom: 12px;
+}
+
+#orders .units {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#orders .units .close {
+  margin-left: auto;
+}
+
+html.compact body.units-mode #orders:not(.anchored) {
+  bottom: max(4px, env(safe-area-inset-bottom));
+}
+
+html.compact #panel {
+  left: max(4px, env(safe-area-inset-left));
+  width: min(320px, 46vw);
+  max-height: calc(100vh - var(--top) - 56px);
+}
+
+html.compact #panel.collapsed {
+  width: 40px;
+}
+
+html.compact #panel .brand::after {
+  content: none;
+}
+
+html.compact #topbar .cluster.time {
+  top: max(4px, env(safe-area-inset-top));
+}
+
+#panel .story-tabs {
+  gap: 0;
+  padding: 6px 4px 0;
+}
+
+#panel .story-tabs button {
+  padding: 6px 7px;
+  font-size: 11.5px;
+}
+
+#panel:not(.collapsed) .story-tabs .collapse {
+  padding: 6px 5px;
+}
+
+html.compact #panel .story-tabs button span {
+  display: none;
+}
+
+html.compact #panel .story-tabs button i {
+  font-size: 15px;
+}
+
+html.compact #hint {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  top: calc(var(--top) + 4px);
+  width: min(300px, 50vw);
+}
+
+.directive-grid .d-normal {
+  border-left-color: #7fd39a;
+}
+
+html.compact .directive-grid .d-normal {
+  border-bottom-color: #7fd39a;
+}

@@ -1,6 +1,6 @@
 import { reportOutbreak, seenAt } from './outbreaks.ts';
 import { civilianWalkFactor } from './clock.ts';
-import { CIVILIAN, CHECKPOINT, PANIC, STANDING, VIRUS } from './config.ts';
+import { CIVILIAN, CHECKPOINT, HOME, PANIC, STANDING, VIRUS } from './config.ts';
 import { redirect } from './directives.ts';
 import { targetField } from './fields.ts';
 import type { FlowField } from './flowfield.ts';
@@ -84,6 +84,18 @@ function act(w: World, c: Civilian, cell: number, dt: number): void {
         wander(w, c, speedOf(w, c) * 0.5 * dt, cell);
       }
       if (c.timer <= 0) redirect(w, c);
+      return;
+    }
+
+    case 'errand': {
+      // At a shop or public building's door: a moment inside, then home.
+      if (w.doorOf[cell] >= 0 && c.timer <= 0) c.timer = w.rng.range(...HOME.errandStay);
+      if (c.timer > 0) {
+        c.timer -= dt;
+        if (c.timer <= 0) c.intent = 'home';
+        return;
+      }
+      follow(w, c, w.shelterField, cell, dt);
       return;
     }
 

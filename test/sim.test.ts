@@ -4,9 +4,10 @@ import { buildGrid } from '../src/map/grid.ts';
 import type { Pt } from '../src/map/types.ts';
 import { ARMY, CAMPAIGN, CLOCK, CURE, FUEL_TANK, HOME, SQUAD, TICK, VEHICLES } from '../src/sim/config.ts';
 import { isHqShelter, storeOf } from '../src/sim/supplies.ts';
-import { researchBlocker, SECURE_SECONDS } from '../src/sim/progress.ts';
+import { researchBlocker } from '../src/sim/progress.ts';
+import { clearSeconds } from '../src/sim/clearing.ts';
 import { createSquad } from '../src/sim/squads.ts';
-import { grantPending } from '../src/sim/unlocks.ts';
+import { grantForBuilding, grantPending } from '../src/sim/unlocks.ts';
 import { updateSetPieces } from '../src/sim/setpieces.ts';
 import { fire } from '../src/sim/combat.ts';
 import { baseList } from '../src/sim/logistics.ts';
@@ -69,6 +70,13 @@ const square = (x: number, y: number, r: number): Pt[] => [
   [x - r, y + r],
 ];
 
+/** A squad standing on the street outside one of a building's doors. */
+const squadAtDoor = (sim: Sim, s: Shelter) => {
+  const w = sim.world;
+  const door = s.doors.find((d) => w.grid.open(d)) ?? s.doors[0];
+  return createSquad(w, w.grid.centreX(door), w.grid.centreY(door));
+};
+
 const occupiedHome = (sim: Sim): Home => {
   const h = sim.world.homes.find((x) => x.active && x.residents > 3 && x.incubating.length === 0);
   assert.ok(h);
@@ -83,7 +91,8 @@ describe('campaign', () => {
     assert.ok(atHome(w) > 0);
     assert.equal(w.zombies.length, CAMPAIGN.visibleZombies);
     const carriers = w.homes.reduce((n, h) => n + h.incubating.length, 0);
-    assert.ok(carriers > 0 && carriers <= CAMPAIGN.hiddenCarriers);
+    const dormant = Math.round(w.startPopulation * CAMPAIGN.dormantShare);
+    assert.ok(carriers > 0 && carriers <= CAMPAIGN.hiddenCarriers + dormant, 'carriers near the outbreak, and some scattered across the city');
     assert.ok(w.briefing.join(' ').includes(w.outbreaks[0].place));
     const explored = w.explored.reduce((n, v) => n + v, 0);
     assert.ok(explored > 0 && explored < w.explored.length / 2, 'most of the map starts unexplored');
@@ -432,9 +441,11 @@ describe('shelters', () => {
     assert.ok(admitVia(sim, market, civ(5)), 'unscreened shelters let carriers in unnoticed');
     assert.equal(market.incubating.length, 1);
     market.screening = true;
-    const turnedAway = civ(5);
-    assert.equal(admitVia(sim, market, turnedAway), false);
-    assert.equal(turnedAway.intent, 'evacuate');
+    const caught = civ(5);
+    const samples = w.samples;
+    assert.equal(admitVia(sim, market, caught), false);
+    assert.ok(caught.dead, 'screening detains a carrier at the door');
+    assert.equal(w.samples, samples + 1, 'and isolating them gives the lab a sample');
   });
 
   it('deploys the stationed squad when a police station opens', () => {
@@ -988,24 +999,36 @@ describe('unlocks and progress', () => {
     assert.equal(s.stance, 'hold');
   });
 
-  it('secures a held building and unlocks what it teaches', () => {
+  it('secures a building only when a squad goes in and clears it, finding carriers inside', () => {
     const sim = newSim();
     sim.begin();
     clearOutbreak(sim);
-    const police = shelter(sim, 'police');
-    police.discovered = true;
-    police.occupants = 10;
-    sim.world.squads = [];
-    run(sim, SECURE_SECONDS + 3);
-    assert.equal(police.secured, false, 'people inside are not enough: it takes a squad');
-    createSquad(sim.world, police.x, police.y).stance = 'hold';
-    run(sim, SECURE_SECONDS + 3);
-    assert.ok(police.secured);
-    assert.ok(sim.unlocked('sealHome'), 'a day-1 capability arrives at once');
-    assert.ok(!sim.unlocked('curfew') && sim.world.pendingUnlocks.has('curfew'), 'one that builds on something not yet held waits for it');
-    sim.world.unlocks.add('radio');
-    grantPending(sim.world);
-    assert.ok(sim.unlocked('curfew'), 'and arrives once it is');
+    const market = shelter(sim, 'supermarket');
+    market.occupants = 10;
+    market.incubating.push(1e9);
+    const squad = squadAtDoor(sim, market);
+    run(sim, 30);
+    assert.equal(market.secured, false, 'standing beside it is not enough');
+    assert.ok(sim.clearBuilding([squad], market) > 0);
+    run(sim, 20);
+    assert.ok(squad.inside, 'the squad goes in');
+    run(sim, clearSeconds(market) + 5);
+    assert.ok(market.secured);
+    assert.equal(squad.inside, false, 'and comes out when done');
+    assert.equal(market.incubating.length, 0, 'the hidden carrier was found');
+    assert.ok(sim.unlocked('foodPoint'), 'what the building teaches is unlocked');
+  });
+
+  it('holds a capability until what it builds on is held', () => {
+    const sim = newSim();
+    sim.begin();
+    const w = sim.world;
+    grantForBuilding(w, 'police', 'the station');
+    assert.ok(sim.unlocked('sealHome'));
+    assert.ok(!sim.unlocked('curfew') && w.pendingUnlocks.has('curfew'), 'curfew builds on the radio');
+    w.unlocks.add('radio');
+    grantPending(w);
+    assert.ok(sim.unlocked('curfew'), 'and arrives once it is held');
     assert.ok(sim.unlocked('k9'), 'K9 builds on sealing homes, taught by the same building');
   });
 
@@ -1018,9 +1041,9 @@ describe('unlocks and progress', () => {
     const hospital = shelter(sim, 'hospital');
     hospital.discovered = true;
     hospital.occupants = 30;
-    createSquad(w, hospital.x, hospital.y).stance = 'hold';
+    sim.clearBuilding([squadAtDoor(sim, hospital)], hospital);
     w.stock.medicine = 500;
-    run(sim, SECURE_SECONDS + 3);
+    run(sim, clearSeconds(hospital) + 30);
     assert.ok(sim.unlocked('research'));
     w.samples = 0;
     run(sim, 30);
@@ -1232,5 +1255,39 @@ describe('building duties', () => {
     sim.setDuties(s, { auto: false, scavenge: 0, protect: 0 });
     run(sim, 2);
     assert.equal(s.scavenging.out, 0);
+  });
+});
+
+describe('everyday life and patrols', () => {
+  it('sends people out on errands on an ordinary day, and keeps them in under stay-home', () => {
+    const sim = newSim();
+    sim.begin();
+    const w = sim.world;
+    clearOutbreak(sim);
+    w.civilians = [];
+    run(sim, 30);
+    const out = w.civilians.filter((c) => c.intent === 'errand' || c.intent === 'home').length;
+    assert.ok(out > 0, 'people come and go');
+    const everywhere: Pt[] = [
+      [-10, -10],
+      [10000, -10],
+      [10000, 10000],
+      [-10, 10000],
+    ];
+    sim.setAreaDirective(everywhere, 'stay');
+    w.civilians = [];
+    run(sim, 30);
+    assert.equal(w.civilians.filter((c) => c.intent === 'errand').length, 0, 'nobody sets out under stay-home');
+  });
+
+  it('patrols a circle of the size given', () => {
+    const sim = newSim();
+    sim.begin();
+    const w = sim.world;
+    clearOutbreak(sim);
+    const s = w.squads[0];
+    assert.equal(sim.patrolArea([s], [], w.hq.x + 40, w.hq.y, 70), 1);
+    assert.equal(s.patrolRadius, 70);
+    assert.equal(s.stance, 'hunt');
   });
 });

@@ -1,6 +1,6 @@
 import { elapsedMinutes } from '../sim/clock.ts';
 import { CAMPAIGN, CURE } from '../sim/config.ts';
-import { safeInZone } from '../sim/director.ts';
+import { hiddenCarriers, safeInZone } from '../sim/director.ts';
 import { researchBlocker } from '../sim/progress.ts';
 import type { Sim } from '../sim/sim.ts';
 import { esc } from './dom.ts';
@@ -47,17 +47,23 @@ export function missionHtml(sim: Sim): string {
     routes.push(
       `<li class="route" data-tip="Survive until the Army's relief column arrives at dawn on day ${CAMPAIGN.reliefDay}.">
         <b>Hold out</b> <em>${span(Math.max(0, relief - elapsed))} left</em>${bar(elapsed / relief)}
-        <span>The relief column arrives at dawn on day ${CAMPAIGN.reliefDay}.</span></li>`,
+        <span>The relief column arrives at dawn on day ${CAMPAIGN.reliefDay}.</span>
+        <span class="how">How: fortify the edges, keep breaches low, stand firm when the hordes come.</span></li>`,
     );
 
     const total = w.outbreaks.length;
     const contained = w.outbreaks.filter((o) => o.contained).length;
     const unconfirmed = w.outbreaks.filter((o) => !o.contained && !o.precise).length;
     const early = w.stage + 1 < CAMPAIGN.eradicationFromDay;
+    const found = w.stats.quarantined + w.stats.cured;
+    const hidden = hiddenCarriers(w);
+    // Intelligence only has a rough idea: the exact number stays secret.
+    const estimate = hidden === 0 ? 'none known' : `about ${Math.max(5, Math.round(hidden / 5) * 5)}`;
     routes.push(
-      `<li class="route" data-tip="Win early by leaving no zombie and no carrier anywhere in the city${early ? `, from day ${CAMPAIGN.eradicationFromDay}` : ''}.">
-        <b>Eradicate</b> <em>${contained}/${total} outbreaks contained</em>${bar(total ? contained / total : 0)}
-        <span>${early ? `Counts from day ${CAMPAIGN.eradicationFromDay}. ` : ''}${total - contained - unconfirmed} active${unconfirmed ? `, ${unconfirmed} unconfirmed` : ''}. Hidden carriers count too.</span></li>`,
+      `<li class="route" data-tip="Win by leaving no zombie and no carrier anywhere in the city, from day ${CAMPAIGN.eradicationFromDay}. Carriers hide among the people: shelters that screen arrivals, K9 teams, testing tents and squads clearing buildings find them.">
+        <b>Eradicate</b> <em>${found} carriers found · ${estimate} hidden</em>${bar(found / Math.max(1, found + hidden))}
+        <span>${early ? `Counts from day ${CAMPAIGN.eradicationFromDay}. ` : ''}${contained}/${total} outbreaks contained${unconfirmed ? `, ${unconfirmed} unconfirmed` : ''}.</span>
+        <span class="how">How: shelter the city in screened buildings, sweep with K9 and testing tents, clear outbreaks.</span></li>`,
     );
 
     const hospital = w.shelters.some((s) => s.kind === 'hospital' && s.secured);
@@ -72,6 +78,7 @@ export function missionHtml(sim: Sim): string {
       `<li class="route" data-tip="Samples come from quarantined carriers, cured patients and zombies put down. A secured, staffed hospital turns them into a cure, using medicine.">
         <b>Cure</b> <em>${ready ? 'ready' : `${Math.floor(w.vaccineResearch * 100)}%`}</em>${bar(w.vaccineResearch, 'cure')}
         <span class="steps">${steps}</span>
+        <span class="how">How: clear and staff a hospital, keep it in medicine, feed it samples from carriers caught and zombies put down.</span>
         ${blocker ? `<span class="blocker">${esc(blocker)}</span>` : ''}
         ${ready ? `<button class="primary" data-mission="cure">Release the cure (${CURE.releaseCost.medicine} medicine)</button>` : ''}</li>`,
     );

@@ -58,6 +58,8 @@ export type SquadMode = 'hold' | 'hunt' | 'move' | 'return' | 'supply';
 
 export type Mission =
   | { kind: 'defend' }
+  /** Walking to a building to clear it, then searching it from inside (see clearing.ts). */
+  | { kind: 'clear'; shelterId: number }
   | {
       kind: 'supply';
       shelterId: number;
@@ -100,6 +102,10 @@ export interface Squad extends Point {
   queue: Point[];
   /** Spare ammo beyond the magazine. */
   pack: number;
+  /** Inside a building, clearing it: out of sight and out of reach. */
+  inside: boolean;
+  /** How far from its post it hunts: the patrol circle. */
+  patrolRadius: number;
   /** Escorting this civilian's group, or -1. */
   escort: number;
   /** Heading for unexplored ground, one stretch after another. */
@@ -168,7 +174,7 @@ export interface Shelter extends Point {
   crewTimer: number;
   /** When the building's siren can sound again. */
   sirenReadyAt: number;
-  /** Seconds held safely so far; at SECURE_SECONDS it is secured and unlocks what it can teach. */
+  /** Seconds of clearing done so far; at clearSeconds it is secured and unlocks what it can teach. */
   securedFor: number;
   /** What the building holds (the command post's is World.stock). */
   store: Stock;
@@ -348,6 +354,8 @@ export interface Vehicle extends Point {
   escort: number;
   scouting: boolean;
   escortTimer: number;
+  /** Patrol cars circle the streets within this of their post. */
+  patrolRadius: number;
 }
 
 /** A lorry's trip: collect from one building, deliver to another. Refs are node refs (see supplies.ts). */
@@ -641,7 +649,7 @@ export class World {
   mutationOrder: MutationId[] = [];
   status: Status = 'preparing';
   readonly stock: Stock = { ...STARTING_STOCK };
-  zoneDirective: Directive = 'stay';
+  zoneDirective: Directive = 'normal';
   panic = 0;
   lastIncidentAt = -Infinity;
   lastStayOrderAt = -Infinity;

@@ -62,8 +62,12 @@ export class PanelFolder {
     this.lastTouched.set(p, performance.now());
   }
 
+  /** Also run when the map is touched on a small screen, e.g. to fold the story drawer. */
+  onFoldAll: () => void = () => {};
+
   private foldAll(): void {
     if (!isCompact()) return;
+    this.onFoldAll();
     for (const p of this.panels) if (!p.hidden) p.classList.add('folded');
     for (const d of this.drawers) d.classList.remove('open');
   }

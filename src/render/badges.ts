@@ -26,8 +26,8 @@ const EDGE_MARGIN_PX = 30;
 const BASE_PIN_LIFT_M = 6;
 const BASE_PIN_W_PX = 170;
 const BASE_PIN_H_PX = 44;
-const ORDER_TEXT: Record<Directive, string> = { stay: 'Staying home', shelter: 'To the nearest shelter', evacuate: 'Evacuating' };
-const ORDER_ICON: Record<Directive, string> = { stay: '⌂', shelter: '⛨', evacuate: '⇱' };
+const ORDER_TEXT: Record<Directive, string> = { stay: 'Staying home', shelter: 'To the nearest shelter', evacuate: 'Evacuating', normal: 'Life as usual' };
+const ORDER_ICON: Record<Directive, string> = { stay: '⌂', shelter: '⛨', evacuate: '⇱', normal: '☼' };
 
 /** What a find holds and how to get it, for its hover tip. */
 function findTip(f: Find): string {

@@ -40,6 +40,8 @@ export function createSquad(w: World, x: number, y: number, role: SquadRole = 'r
     routeIndex: 0,
     queue: [],
     pack: SQUAD.pack,
+    inside: false,
+    patrolRadius: SQUAD.leash,
     escort: -1,
     scouting: false,
     escortTimer: 0,
@@ -89,7 +91,7 @@ export function damageSquad(w: World, s: Squad): void {
 
 export function updateSquads(w: World, dt: number): void {
   for (const s of w.squads) {
-    if (s.dead) continue;
+    if (s.dead || s.inside) continue;
     const ox = s.x;
     const oy = s.y;
     reload(s, dt);
@@ -216,7 +218,7 @@ function strafe(w: World, s: Squad, target: Zombie, dt: number): void {
   const [ux, uy] = d < SQUAD.strafeMinRange ? [dx / d, dy / d] : [(-dy / d) * side, (dx / d) * side];
   const nx = s.x + ux * step;
   const ny = s.y + uy * step;
-  if (Math.hypot(nx - s.postX, ny - s.postY) > SQUAD.leash) {
+  if (Math.hypot(nx - s.postX, ny - s.postY) > s.patrolRadius) {
     s.strafeSide = -side;
     return;
   }
@@ -242,7 +244,7 @@ function defend(w: World, s: Squad, dt: number): void {
   const hunt = s.stance === 'hold' || s.returnTo ? UNREACHED : w.huntField.dist[cell];
   // Road cells cost 10 per CELL metres, so this over-estimates the walk to the nearest zombie.
   const huntMetres = hunt === UNREACHED ? Infinity : (hunt / 10) * CELL;
-  if (fromPost + huntMetres <= SQUAD.leash + SQUAD.range) {
+  if (fromPost + huntMetres <= s.patrolRadius + SQUAD.range) {
     const next = w.huntField.next(cell);
     if (next >= 0) {
       s.path = null;

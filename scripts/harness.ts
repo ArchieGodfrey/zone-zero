@@ -42,6 +42,8 @@ class Autopilot {
   private readonly sim: Sim;
   private nextSteer = 0;
   private nextScout = 30;
+  /** Outbreaks already answered with a stay-home order. */
+  private readonly answered = new Set<object>();
 
   constructor(sim: Sim) {
     this.sim = sim;
@@ -64,6 +66,12 @@ class Autopilot {
     if (w.t < this.nextSteer) return;
     this.nextSteer = w.t + 5;
     if (w.perkChoices.length > 0) sim.choosePerk(w.perkChoices[0]);
+    // A sensible first response: keep the streets around every known outbreak indoors.
+    for (const o of w.outbreaks) {
+      if (o.contained || this.answered.has(o)) continue;
+      this.answered.add(o);
+      sim.setAreaDirective(circle(o.x, o.y, Math.min(150, o.radius + 90)), 'stay');
+    }
 
     const clusters = zombieClusters(w, true);
     const free = w.squads.filter((s) => s.mission.kind === 'defend' && !s.elite);

@@ -69,6 +69,7 @@ export function startCampaign(w: World): void {
     w.spawnZombie(p.x, p.y);
   }
   seedCarriers(w, at, CAMPAIGN.hiddenCarriers);
+  seedDormant(w);
   const place = w.places.describe(at.x, at.y);
   reportOutbreak(w, at, true);
   deployStartingUnits(w, at);
@@ -239,6 +240,16 @@ export function goEndless(w: World): boolean {
   return true;
 }
 
+/** Everyone carrying the infection without showing it, wherever they are. The player sees only an estimate. */
+export function hiddenCarriers(w: World): number {
+  let n = 0;
+  for (const c of w.civilians) if (!c.dead && c.incubation >= 0) n++;
+  for (const h of w.homes) n += h.incubating.length;
+  for (const s of w.shelters) n += s.incubating.length;
+  for (const v of w.vehicles) n += v.carriers.length;
+  return n;
+}
+
 export function isEradicated(w: World): boolean {
   return (
     w.zombies.length === 0 &&
@@ -315,6 +326,8 @@ function setHq(w: World, kind: 'shelter' | 'home', id: number, at: { x: number; 
     Math.hypot(w.grid.centreX(a) - at.x, w.grid.centreY(a) - at.y) <= Math.hypot(w.grid.centreX(b) - at.x, w.grid.centreY(b) - at.y) ? a : b,
   );
   w.hqBuilding = { kind, id };
+  // The command post is ours from the start.
+  if (kind === 'shelter') w.shelters[id].secured = true;
   w.hq = { x: w.grid.centreX(door), y: w.grid.centreY(door) };
 }
 
@@ -354,6 +367,19 @@ const usableSite = (w: World, cell: number) => {
   const y = Math.floor(cell / w.grid.w);
   return Math.min(x, w.grid.w - 1 - x, y, w.grid.h - 1 - y) * CELL >= CAMPAIGN.minSiteEdgeMetres;
 };
+
+/** Carriers scattered across the whole city, unaware, who will turn at any time through the week. */
+function seedDormant(w: World): void {
+  // Not right by the cordon: a carrier turning there would be a breach before anyone could act.
+  const homes = w.homes.filter((h) => h.active && h.residents > 1 && usableSite(w, h.cell));
+  const n = Math.round(w.startPopulation * CAMPAIGN.dormantShare);
+  for (let i = 0; i < n && homes.length > 0; i++) {
+    const h = w.rng.pick(homes);
+    if (h.residents <= 1) continue;
+    h.residents--;
+    h.incubating.push(w.rng.range(...CAMPAIGN.dormantIncubation));
+  }
+}
 
 /** Day 1 begins at a hospital within reach of the command post, if there is one. */
 function firstOutbreakSite(w: World): number {

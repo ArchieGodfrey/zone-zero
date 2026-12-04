@@ -70,7 +70,16 @@ export class CapabilitiesPanel {
     });
   }
 
+  /** The story drawer decides which tab shows; this asks it to open or fold this one. */
+  onToggle: (open: boolean) => void = () => {};
+
   toggle(open = !this.open): void {
+    this.onToggle(open);
+  }
+
+  /** Called by the drawer as its tab opens or closes. */
+  setOpen(open: boolean): void {
+    if (open === this.open) return;
     this.open = open;
     // Lines are measured from the laid-out tiles, so draw afresh once the panel is showing.
     this.html = '';
@@ -79,7 +88,6 @@ export class CapabilitiesPanel {
   }
 
   update(): void {
-    this.root.hidden = !this.open;
     if (!this.open) return;
     const now = performance.now();
     if (now - this.refreshedAt < REFRESH_MS) return;
@@ -98,7 +106,7 @@ export class CapabilitiesPanel {
     const tabs = `<nav class="tabs"><button data-view="tree" class="${this.view === 'tree' ? 'active' : ''}">Capabilities</button><button data-view="plans" class="${this.view === 'plans' ? 'active' : ''}">Plans in force (${w.plans.length + w.sectors.length + w.corridors.length})</button></nav>`;
     const body = this.view === 'plans' ? this.plans() : `${this.tree()}${this.detail()}`;
     return `<header><div><span class="kicker">Capabilities</span><h2>${held} of ${UNLOCK_IDS.length} earned</h2></div>
-        <button class="link" data-close data-tip="Close (K)">✕</button></header>${tabs}${body}`;
+</header>${tabs}${body}`;
   }
 
   /** Roots on the left, what builds on them to the right; kinds of capability down. */

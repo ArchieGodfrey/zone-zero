@@ -7,7 +7,6 @@ import { missionHtml, missionMiniHtml } from './mission.ts';
 const REFRESH_MS = 200;
 
 const LOG_LINES = 14;
-const LOG_COLLAPSED_KEY = 'zone-zero:log-collapsed';
 
 /** The story panel (today's Minister's request, the Army) and the log box. */
 export class Hud {
@@ -23,26 +22,11 @@ export class Hud {
       const item = (e.target as HTMLElement).closest<HTMLElement>('li[data-x]');
       if (item) onFocus(Number(item.dataset.x), Number(item.dataset.y));
     });
-    const logbox = el('logbox');
-    logbox.classList.toggle('collapsed', localStorage.getItem(LOG_COLLAPSED_KEY) === '1');
-    el('log-toggle').addEventListener('click', () => {
-      const collapsed = logbox.classList.toggle('collapsed');
-      localStorage.setItem(LOG_COLLAPSED_KEY, collapsed ? '1' : '0');
-    });
     el('mission-body').addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
       if (t.closest('[data-mission="cure"]')) sim.releaseCure();
       const at = t.closest<HTMLElement>('[data-x]');
       if (at) onFocus(Number(at.dataset.x), Number(at.dataset.y));
-    });
-    // On a small screen the story panel is a drawer, opened from its title.
-    const panel = el('panel');
-    const toggle = () => {
-      if (document.documentElement.classList.contains('compact')) panel.classList.toggle('open');
-    };
-    el('mission-mini').addEventListener('click', toggle);
-    panel.querySelector('.brand')?.addEventListener('click', () => {
-      if (document.documentElement.classList.contains('compact')) panel.classList.toggle('open');
     });
     el('title').textContent = title;
     el('attribution').textContent = attribution;

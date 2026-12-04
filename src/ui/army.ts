@@ -57,14 +57,22 @@ export class ArmyPanel {
     });
   }
 
+  /** The story drawer decides which tab shows; this asks it to open or fold this one. */
+  onToggle: (open: boolean) => void = () => {};
+
   toggle(open = !this.open): void {
+    this.onToggle(open);
+  }
+
+  /** Called by the drawer as its tab opens or closes. */
+  setOpen(open: boolean): void {
+    if (open === this.open) return;
     this.open = open;
     this.refreshedAt = 0;
     this.update();
   }
 
   update(): void {
-    this.root.hidden = !this.open;
     if (!this.open) return;
     const now = performance.now();
     if (now - this.refreshedAt < REFRESH_MS) return;
@@ -84,7 +92,7 @@ export class ArmyPanel {
     const trend = past ? w.standing - past.you : 0;
     return `
       <header><div><span class="kicker">Army liaison</span><h2>National priority #${you} <small>of ${w.rivals.length + 1}</small></h2></div>
-        <button class="link" data-close data-tip="Close (M)">✕</button></header>
+</header>
       <div class="standing-row">
         <div data-tip="Spend standing on Army requests below. Earn it with evidence and results.">
           <b class="big">${Math.floor(w.standing)}</b><span>standing</span></div>

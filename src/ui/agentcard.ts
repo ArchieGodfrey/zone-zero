@@ -69,6 +69,14 @@ export class AgentCard {
     return w.visible[w.grid.cellAt(s.who.x, s.who.y)] === 1;
   }
 
+  /** The card in the selection panel's own layout. */
+  htmlFor(s: AgentSubject): string {
+    if (s.who.dead) return '';
+    const rows = s.kind === 'civilian' ? this.civilian(s.who) : s.kind === 'zombie' ? this.zombie(s.who) : this.crew(s.who);
+    return `<h2 class="${s.kind}">${rows.title}</h2><div class="sub">${s.kind === 'zombie' ? 'Infected' : s.kind === 'crew' ? 'Your unit' : 'Resident'}</div>
+      <dl>${rows.lines.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+  }
+
   private render(s: AgentSubject): string {
     const rows = s.kind === 'civilian' ? this.civilian(s.who) : s.kind === 'zombie' ? this.zombie(s.who) : this.crew(s.who);
     return `<header><b class="${s.kind}">${rows.title}</b><button class="link" data-close aria-label="Close">✕</button></header>
@@ -80,6 +88,7 @@ export class AgentCard {
     const shelter = c.targetShelter >= 0 ? w.shelters[c.targetShelter]?.name : undefined;
     const doing = {
       idle: 'Out on the street',
+      errand: c.timer > 0 ? 'Inside the shops' : 'Off to the shops',
       home: 'Heading home',
       shelter: `Walking to ${shelter ?? 'the nearest open shelter'}`,
       evacuate: w.checkpoints.length > 0 ? 'Leaving through a checkpoint' : 'Leaving through the cordon',

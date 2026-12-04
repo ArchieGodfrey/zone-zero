@@ -27,9 +27,9 @@ const STEPS: Step[] = [
       : 'Drag to pan and scroll to zoom. Right-drag to rotate and tilt. Click to select; click the map to send what you selected. Right-click lets go.',
   },
   {
-    target: '#mission',
+    target: '[data-story="mission"]',
     title: 'Ways to win',
-    body: "Hold until the Army's relief column arrives on day 8, wipe out every zombie and carrier, or research a cure. Below: how close you are to losing.",
+    body: "Under Mission: hold until the Army's relief column arrives on day 8, find every hidden carrier and zombie, or research a cure. Each asks for a different way of playing; the panel shows how close you are to each, and to losing.",
   },
   {
     target: '#dock',
@@ -39,7 +39,7 @@ const STEPS: Step[] = [
   {
     target: '[data-tool="area"]',
     title: 'Orders to the public',
-    body: `Everyone stays home unless told otherwise. ${TOUCH ? 'Pick Area and drag' : 'Shift+drag (or pick Area)'} a circle to move people to a shelter or out of the zone. Every order spreads fear: keep it local.`,
+    body: `People go about their day, out to the shops and home again, until told otherwise: and every trip out is a chance to be bitten. ${TOUCH ? 'Pick Area and drag' : 'Shift+drag (or pick Area)'} a circle to keep an area at home or send it to a shelter. Every order spreads fear: keep it local.`,
   },
   { target: '#briefing [data-begin]', title: 'Begin', body: `${TOUCH ? 'Tap Begin' : 'Press Begin, or Space,'} when you're ready. Tips will appear as new things come up.` },
 ];

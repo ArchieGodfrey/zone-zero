@@ -202,6 +202,7 @@ export class Agents {
       place(this.zombies, z.x, z.y, z.vx, z.vy, z.id, ZOMBIE_COLOR, z.id * 2.39);
     }
     for (const s of w.squads) {
+      if (s.inside) continue;
       const colour = selected.has(s) ? SELECTED_COLOR : SQUAD_COLOR;
       for (let k = 0; k < 4; k++) {
         const a = s.heading + Math.PI / 4 + (k * Math.PI) / 2;

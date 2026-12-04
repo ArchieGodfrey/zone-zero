@@ -29,10 +29,10 @@ const PENDING_HINT: Record<PendingOrder, string> = {
 
 /** The big directive buttons shared by the area card and the home inspector. */
 export const DIRECTIVE_CHOICES: { id: Directive | 'send-to'; icon: string; label: string; effect: string }[] = [
-  { id: 'stay', icon: '⌂', label: 'Stay home', effect: 'Calm and quiet; homes are weak if attacked' },
+  { id: 'normal', icon: '☼', label: 'Carry on', effect: 'Everyday life: people run errands to the shops and back' },
+  { id: 'stay', icon: '⌂', label: 'Stay home', effect: 'Nobody goes out; homes are weak if attacked' },
   { id: 'shelter', icon: '⛨', label: 'Go to shelter', effect: 'Walk to the nearest open shelter' },
   { id: 'send-to', icon: '➜', label: 'Send to…', effect: 'Then click one shelter for them all' },
-  { id: 'evacuate', icon: '⇱', label: 'Evacuate', effect: 'Leave through your checkpoints; raises panic' },
 ];
 
 export function directiveButtons(current: Directive | null, attribute: string, withSendTo: boolean): string {
@@ -65,6 +65,10 @@ export class OrderBar {
   }
 
   update(force = false): void {
+    // With units selected their orders take the dock's place at the bottom of the screen.
+    const sel = this.controls.selection;
+    const units = sel?.kind === 'group' && !sel.area && (sel.squads.some((s) => !s.dead) || sel.vehicles.some((v) => !v.dead));
+    document.body.classList.toggle('units-mode', !!units && !this.controls.pending);
     const now = performance.now();
     if (force || now - this.refreshedAt >= REFRESH_MS) {
       this.refreshedAt = now;
@@ -159,7 +163,7 @@ export class OrderBar {
     const modes: [string, string, string, string, boolean][] = [
       ['move', '➜', 'Move', 'Click the map to send them there (the default)', true],
       ['escort', '⛨', 'Escort', 'Then click a person: they follow the group until it reaches a shelter or home. Hovering over people also offers it', fighters],
-      ['patrol', '↻', 'Patrol', 'Squads walk a loop of stops you click; cars circle the streets around where you send them', fighters],
+      ['patrol', '↻', 'Patrol', 'Then click to place the circle they patrol (drag to size it): squads hunt inside it, cars circle its streets', fighters],
       ['gather', '⬚', 'Gather', 'Collect every discovered find, nearest first, then come back', pickers],
       ['scout', '◎', 'Scout', 'Keep exploring the nearest unseen ground, turning up supplies and zombies', fighters],
     ];
@@ -173,7 +177,8 @@ export class OrderBar {
       extra.push(`<button data-order="supply" data-tip="Then click a building with supplies: they carry what it can spare to the nearest base until told otherwise.">Supply run…</button>`);
       extra.push(`<button data-order="disband" data-tip="Send them home and get half the cost back.">Disband ${costHtml(refund)}</button>`);
     }
-    return `<div class="units"><span class="label">${label}</span><div class="modes">${buttons}</div>${extra.join('')}</div>`;
+    return `<div class="units"><span class="label">${label}</span><div class="modes">${buttons}</div>${extra.join('')}
+      <button class="link close" data-order="close" data-tip="Done: back to the build and units dock (Esc or right-click)">✕</button></div>`;
   }
 
   /** The area's planning options, for whatever has been unlocked. */
@@ -183,7 +188,7 @@ export class OrderBar {
     if (sim.unlocked('contingency')) {
       buttons.push(
         `<button data-order="plan-shelter" data-tip="A plan that waits: the moment zombies come within ${PLAN_REACH_M} m of this area, everyone in it goes to shelter.">Shelter when zombies near</button>`,
-        `<button data-order="plan-evacuate" data-tip="A plan that waits: the moment zombies come within ${PLAN_REACH_M} m of this area, everyone in it evacuates.">Evacuate when zombies near</button>`,
+        `<button data-order="plan-stay" data-tip="A plan that waits: the moment zombies come within ${PLAN_REACH_M} m of this area, everyone in it goes indoors and stays there.">Stay home when zombies near</button>`,
       );
     }
     if (sim.unlocked('sectors')) buttons.push(`<button data-order="sector" data-tip="Name this area as a sector: set its squads' stance together and watch it get cleared.">Make it a sector</button>`);
@@ -212,11 +217,11 @@ export class OrderBar {
     } else if (order === 'vaccinate' && sel.area) {
       const c = centre(sel.area);
       if (this.sim.use('vaccinate', c.x, c.y)) this.controls.select(null);
-    } else if ((order === 'plan-shelter' || order === 'plan-evacuate') && sel.area) {
+    } else if ((order === 'plan-shelter' || order === 'plan-stay') && sel.area) {
       const c = centre(sel.area);
       const r = Math.max(...sel.area.map(([x, y]) => Math.hypot(x - c.x, y - c.y))) + PLAN_REACH_M;
-      const directive: Directive = order === 'plan-shelter' ? 'shelter' : 'evacuate';
-      const label = `${directive === 'shelter' ? 'Shelter' : 'Evacuate'} ${this.sim.world.places.describe(c.x, c.y)} when zombies come near`;
+      const directive: Directive = order === 'plan-shelter' ? 'shelter' : 'stay';
+      const label = `${directive === 'shelter' ? 'Shelter' : 'Stay home'} ${this.sim.world.places.describe(c.x, c.y)} when zombies come near`;
       if (this.sim.addPlan({ kind: 'threat', x: c.x, y: c.y, radius: r }, { kind: 'directive', polygon: sel.area, directive, target: -1 }, label)) {
         this.sim.world.say('info', 'good', `Planned: ${label}`, c);
         this.controls.select(null);

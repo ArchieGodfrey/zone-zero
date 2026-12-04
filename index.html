@@ -13,8 +13,6 @@
     <div id="loading" hidden></div>
 
     <header id="topbar" class="game-ui">
-      <div class="cluster" id="resources" aria-label="Supplies"></div>
-
       <div class="cluster time">
         <div class="clock" data-tip="In-game time. A day lasts 12 minutes at 1×.&#10;Night (21:00–05:00): zombies are faster and roam; everyone sees less.&#10;Each nightfall the virus mutates and new nests break out in the fog.">
           <b id="t-day">Day 1</b>
@@ -29,6 +27,7 @@
       </div>
 
       <div class="cluster status">
+        <div id="resources" aria-label="Supplies"></div>
         <div class="dropdown" id="population">
           <button class="stat" data-tip="Healthy people plus everyone evacuated. Below a quarter of the starting population, the city falls.">
             <b id="t-safe">0</b><span>safe ▾</span>
@@ -57,12 +56,21 @@
     </header>
 
     <aside id="panel" class="game-ui story">
-      <header class="brand drag-handle"><h1>ZONE ZERO</h1><span id="title"></span></header>
+      <nav class="story-tabs">
+        <button data-story="briefing" data-tip="Today's briefing" hidden><i>✉</i><span>Briefing</span></button>
+        <button data-story="mission" data-tip="Ways to win, today's request and the Army at a glance"><i>◎</i><span>Mission</span></button>
+        <button data-story="army" data-tip="Army liaison (M)"><i>★</i><span>Army</span></button>
+        <button data-story="capabilities" data-tip="Capabilities and plans (K)"><i>⌬</i><span>Capabilities</span></button>
+        <button data-story="log" data-tip="Everything that has happened"><i>≡</i><span>Log</span></button>
+        <button class="collapse" data-story-collapse data-tip="Fold the story panel">«</button>
+      </nav>
       <div id="mission-mini"></div>
+      <div class="story-body" data-body="briefing" id="briefing"></div>
+      <div class="story-body" data-body="mission">
+        <header class="brand"><h1>ZONE ZERO</h1><span id="title"></span></header>
       <section id="mission">
         <h3 data-tip="Any one of these wins the scenario. Below them, how close you are to losing.">Ways to win</h3>
         <div id="mission-body"></div>
-        <button id="capabilities-open">Capabilities and plans <kbd>K</kbd></button>
       </section>
       <section>
         <h3 data-tip="A secondary goal for today, judged at dawn. Meeting it earns supplies, score and standing.">The Minister's request</h3>
@@ -71,29 +79,20 @@
       <section id="liaison">
         <h3 data-tip="The Army can spare help for only a few districts. Your standing decides your place in the queue.">The Army</h3>
         <div id="liaison-summary"></div>
-        <button id="army-open">Liaison <kbd>M</kbd></button>
       </section>
       <section id="commendation" hidden></section>
-    </aside>
-    <aside id="situation" class="game-ui" hidden></aside>
-
-    <aside id="logbox" class="game-ui">
-      <header class="drag-handle">
-        <h3>Log</h3>
-        <button id="log-toggle" class="link" data-tip="Minimise">▾</button>
-      </header>
-      <ol id="log"></ol>
+      </div>
+      <div class="story-body" data-body="army" id="army"></div>
+      <div class="story-body" data-body="capabilities" id="capabilities"></div>
+      <div class="story-body" data-body="log"><ol id="log"></ol></div>
     </aside>
 
-    <aside id="army" class="game-ui story" hidden></aside>
-    <aside id="capabilities" class="game-ui story" hidden></aside>
-    <section id="briefing" class="game-ui story" hidden></section>
+
     <div id="toasts" class="game-ui" aria-live="polite"></div>
     <div id="feedback" class="game-ui" role="status"></div>
     <aside id="inspector" class="game-ui" hidden></aside>
     <div id="modal" hidden></div>
     <div id="game-menu" class="game-ui" hidden></div>
-    <div id="agent-card" class="game-ui" hidden></div>
     <div id="cycle-menu" class="game-ui hover-menu" hidden></div>
     <div id="top-menu" class="game-ui hover-menu" hidden></div>
     <div id="tutorial" class="game-ui" hidden></div>
