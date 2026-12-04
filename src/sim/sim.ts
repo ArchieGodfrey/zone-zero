@@ -15,7 +15,7 @@ import { ABILITY, ALERTS, BARRICADE, CHECKPOINT, COST, CREW, DEMOLISH_RADIUS, SH
 import { addJob, baseFor, cancelJobsNear, createCrew, updateCrews } from './logistics.ts';
 import { STRUCTURE_TEXT, updateStructures } from './structures.ts';
 import { board, createVehicle, orderCollect, orderVehicle, updateVehicles, VEHICLE_TEXT } from './vehicles.ts';
-import { setAreaDirective, setZoneDirective } from './directives.ts';
+import { restoreArea, setAreaDirective, setZoneDirective, snapshotArea, type AreaSnapshot } from './directives.ts';
 import { beginDay, checkOutcome, choosePerk, goEndless, releaseCure, startCampaign, updateCampaign } from './director.ts';
 import { collectFinds } from './exploration.ts';
 import { updateFields } from './fields.ts';
@@ -46,10 +46,11 @@ export type Action =
   | { kind: 'build'; structure: StructureKind; x: number; y: number }
   | { kind: 'crew'; from?: string }
   | { kind: 'vehicle'; vehicle: VehicleKind; from?: string; near?: Point }
-  | { kind: 'drive'; vehicles: number[]; x: number; y: number }
+  | { kind: 'drive'; vehicles: number[]; x: number; y: number; append?: boolean }
   | { kind: 'collect'; vehicle: number; squad: number }
   | { kind: 'behaviour'; squads: number[]; vehicles: number[]; set: Behaviour }
-  | { kind: 'defend'; squads: number[]; x: number; y: number }
+  | { kind: 'defend'; squads: number[]; x: number; y: number; append?: boolean }
+  | { kind: 'restore-area'; snapshot: AreaSnapshot }
   | { kind: 'supply'; squads: number[]; shelter: number }
   | { kind: 'disband'; squads: number[] }
   | { kind: 'zone-directive'; directive: Directive }
@@ -269,8 +270,9 @@ export class Sim {
     return this.apply({ kind: 'vehicle', vehicle, from, near }) as Vehicle | undefined;
   }
 
-  drive(vehicles: Vehicle[], x: number, y: number): number {
-    return this.apply({ kind: 'drive', vehicles: vehicles.map((v) => v.id), x, y }) as number;
+  /** `append` queues the drive after whatever the vehicles are already doing. */
+  drive(vehicles: Vehicle[], x: number, y: number, append = false): number {
+    return this.apply({ kind: 'drive', vehicles: vehicles.map((v) => v.id), x, y, append }) as number;
   }
 
   setBehaviour(squads: Squad[], vehicles: Vehicle[], set: Behaviour): void {
@@ -290,8 +292,18 @@ export class Sim {
     return out;
   }
 
-  orderDefend(squads: Squad[], x: number, y: number): number {
-    return this.apply({ kind: 'defend', squads: squads.map((s) => s.id), x, y }) as number;
+  /** `append` queues the post after the squads' current one. */
+  orderDefend(squads: Squad[], x: number, y: number, append = false): number {
+    return this.apply({ kind: 'defend', squads: squads.map((s) => s.id), x, y, append }) as number;
+  }
+
+  /** The area's state before an order, for undoing it (see `restoreArea`). */
+  snapshotArea(polygon: Pt[]): AreaSnapshot {
+    return snapshotArea(this.world, polygon);
+  }
+
+  restoreArea(snapshot: AreaSnapshot): void {
+    this.apply({ kind: 'restore-area', snapshot });
   }
 
   orderSupplyRun(squads: Squad[], shelter: Shelter): number {
@@ -388,12 +400,28 @@ export class Sim {
       }
       case 'drive': {
         const vehicles = w.vehicles.filter((v) => !v.dead && a.vehicles.includes(v.id));
+        if (a.append) {
+          for (const v of vehicles) {
+            if (v.path === null && v.queue.length === 0 && (v.state === 'idle' || v.state === 'patrolling')) orderVehicle(w, v, a.x, a.y);
+            else v.queue.push({ x: a.x, y: a.y });
+          }
+          return vehicles.length;
+        }
+        for (const v of vehicles) v.queue = [];
         const ok = vehicles.filter((v) => orderVehicle(w, v, a.x, a.y)).length;
         if (ok < vehicles.length) w.say('info', 'warn', "A vehicle can't reach that spot by road");
         return ok;
       }
       case 'defend':
+        if (a.append) {
+          for (const s of squads(a.squads)) s.queue.push({ x: a.x, y: a.y });
+          return a.squads.length;
+        }
+        for (const s of squads(a.squads)) s.queue = [];
         return this.defend(squads(a.squads), a.x, a.y);
+      case 'restore-area':
+        restoreArea(w, a.snapshot);
+        return true;
       case 'supply': {
         const shelter = w.shelters[a.shelter];
         const ok = squads(a.squads).filter((s) => orderSupplyRun(w, s, shelter)).length;

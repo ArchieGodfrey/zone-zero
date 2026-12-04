@@ -95,6 +95,8 @@ export interface Squad extends Point {
   role: SquadRole;
   /** A patrol route it walks in a loop, holding each stop in turn; null when on a fixed post. */
   route: Point[] | null;
+  /** Posts queued with Shift: once settled at one, it moves on to the next. */
+  queue: Point[];
   routeIndex: number;
   /** Which way a hunting squad circles while strafing: 1 or -1. */
   strafeSide: number;
@@ -317,6 +319,8 @@ export interface Vehicle extends Point {
   vy: number;
   lastHitAt: number;
   dead: boolean;
+  /** Destinations queued with Shift, driven to in turn. */
+  queue: Point[];
 }
 
 export interface Shot {

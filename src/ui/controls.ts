@@ -17,6 +17,7 @@ import { ALERT_STYLE, type IncidentStyle } from './incidents.ts';
 import { squadMaxHp } from '../sim/squads.ts';
 import { headcount } from '../sim/shelters.ts';
 import { VEHICLE_TEXT } from '../sim/vehicles.ts';
+import { recordUndo } from './undo.ts';
 import type { TrayKind } from './tray.ts';
 
 /** Tools from the Command tray: a click (or a drawn line or route) on the map. */
@@ -152,11 +153,28 @@ function zoomFactor(e: WheelEvent): number {
   return Math.exp(-Math.max(-MAX_ZOOM_PER_EVENT, Math.min(MAX_ZOOM_PER_EVENT, amount)));
 }
 
+/** A mouse pan locked to one screen axis, or free. Undecided until the drag has gone a little way. */
+type Latch = 'x' | 'y' | 'free' | null;
+
+/** A mouse drag that starts within this of horizontal or vertical sticks to that axis. */
+const LATCH_RAD = (15 * Math.PI) / 180;
+/** How far it must stray across the axis to break free. */
+const LATCH_BREAK_PX = 40;
+/** Velocity for a flick is measured over this much of the end of a drag. */
+const FLING_WINDOW_MS = 80;
+const DOUBLE_TAP_MS = 320;
+const DOUBLE_TAP_PX = 30;
+const DOUBLE_TAP_ZOOM = 2;
+/** A two-finger tap this short, barely moving, zooms out. */
+const TWO_FINGER_TAP_MS = 250;
+const GROUP_DOUBLE_MS = 400;
+const CURSOR_CHECK_MS = 60;
+
 /** What the current mouse drag is doing. */
 type Pointer =
   /** Left button down, not yet moved far enough to count as a drag: release means click. */
-  | { mode: 'press'; px: number; py: number; lasso: boolean }
-  | { mode: 'pan'; px: number; py: number }
+  | { mode: 'press'; px: number; py: number; lasso: boolean; shift: boolean; touch: boolean }
+  | { mode: 'pan'; px: number; py: number; mouse: boolean; latch: Latch; drift: number; samples: { t: number; x: number; y: number }[] }
   /** Shift+drag: a circle on the ground growing from the press point out to the pointer. */
   | { mode: 'ellipse'; x0: number; y0: number; x1: number; y1: number }
   /** Right button: drag sideways to rotate; release without moving to command squads. */
@@ -233,12 +251,18 @@ export class Controls {
     canvas.addEventListener('pointermove', (e) => this.onMove(e));
     canvas.addEventListener('pointerup', (e) => this.onUp(e));
     canvas.addEventListener('pointercancel', (e) => this.onUp(e));
+    canvas.addEventListener('dblclick', (e) => {
+      if (this.tool === 'select' && !this.pending) this.zoomBy(e.offsetX, e.offsetY, DOUBLE_TAP_ZOOM);
+    });
     canvas.addEventListener(
       'wheel',
       (e) => {
         e.preventDefault();
         if (wheelIntent(e) === 'zoom') renderer.zoomAt(e.offsetX, e.offsetY, zoomFactor(e) ** settings.zoomSpeed);
-        else renderer.pan(-e.deltaX, -e.deltaY);
+        else {
+          renderer.stopMotion();
+          renderer.pan(-e.deltaX, -e.deltaY);
+        }
       },
       { passive: false },
     );
@@ -281,6 +305,7 @@ export class Controls {
     }
     const len = Math.hypot(dx, dy);
     if (len === 0) return;
+    this.renderer.stopMotion();
     const ease = Math.min(1, held / KEY_PAN_EASE_MS);
     const step = (KEY_PAN_PX_PER_S * (0.25 + 0.75 * ease) * Math.min(dtMs, 50)) / 1000;
     this.renderer.pan((dx / len) * step, (dy / len) * step);
@@ -342,6 +367,7 @@ export class Controls {
     document.getElementById('rotate-left')?.addEventListener('click', () => this.renderer.rotate(-1));
     document.getElementById('rotate-right')?.addEventListener('click', () => this.renderer.rotate(1));
     document.getElementById('fit')?.addEventListener('click', () => this.renderer.fit());
+    document.getElementById('compass')?.addEventListener('click', () => this.renderer.resetNorth());
   }
 
   setCycleKind(kind: CycleKind): void {
@@ -392,6 +418,8 @@ export class Controls {
     if (t.selection !== undefined) this.select(t.selection);
     if (t.info) this.onInfo(t.info);
     this.flyTo(t.x, t.y);
+    const unit = t.selection?.kind === 'group' ? (t.selection.squads[0] ?? t.selection.vehicles[0]) : undefined;
+    if (unit) this.followUnit(unit);
   }
 
   /** Everything a Tab chip can visit, most pressing first, labelled for its quick-select list. */
@@ -448,6 +476,15 @@ export class Controls {
   /** Fingers on the map, for pinch and twist. */
   private readonly touches = new Map<number, { x: number; y: number }>();
   private gesture: { dist: number; angle: number; x: number; y: number } | null = null;
+  /** When the current two-finger gesture began and how much it has moved, to tell a tap from a pinch. */
+  private gestureStart = { at: 0, moved: 0 };
+  private lastTap = { at: 0, x: 0, y: 0 };
+  /** Control groups: unit ids saved under a number key. */
+  readonly groups = new Map<number, { squads: number[]; vehicles: number[] }>();
+  private lastGroupKey = { n: -1, at: 0 };
+  private cursorAt = 0;
+  /** Lets the dock's group strip re-render when groups change. */
+  onGroups: () => void = () => {};
 
   private touchState(): { dist: number; angle: number; x: number; y: number } {
     const [a, b] = [...this.touches.values()];
@@ -461,7 +498,12 @@ export class Controls {
       this.touches.delete(e.pointerId);
       if (this.gesture) {
         // Lifting one finger ends the gesture; the other must lift too before anything else starts.
-        if (this.touches.size === 0) this.gesture = null;
+        if (this.touches.size === 0) {
+          this.gesture = null;
+          const quick = performance.now() - this.gestureStart.at < TWO_FINGER_TAP_MS && this.gestureStart.moved < 12;
+          if (quick) this.zoomBy(e.offsetX, e.offsetY, 1 / DOUBLE_TAP_ZOOM);
+          else this.renderer.snapRotation();
+        }
         this.pointer = null;
         return true;
       }
@@ -476,10 +518,13 @@ export class Controls {
       this.pointer = null;
       this.lasso = null;
       this.renderer.clearPreview();
+      this.renderer.stopMotion();
       this.gesture = now;
+      this.gestureStart = { at: performance.now(), moved: 0 };
       return true;
     }
     const g = this.gesture;
+    this.gestureStart.moved += Math.hypot(now.x - g.x, now.y - g.y) + Math.abs(now.dist - g.dist);
     if (g.dist > 0) this.renderer.zoomAt(now.x, now.y, now.dist / g.dist);
     let turn = now.angle - g.angle;
     if (turn > Math.PI) turn -= Math.PI * 2;
@@ -500,7 +545,7 @@ export class Controls {
       return;
     }
     if (e.button === 1) {
-      this.pointer = { mode: 'pan', px: e.clientX, py: e.clientY };
+      this.startPan(e.clientX, e.clientY, e.pointerType === 'mouse');
       return;
     }
     if (this.pending) {
@@ -509,10 +554,12 @@ export class Controls {
     }
     switch (this.tool) {
       case 'select':
-        this.pointer = { mode: 'press', px: e.clientX, py: e.clientY, lasso: e.shiftKey };
+        this.pointer = { mode: 'press', px: e.clientX, py: e.clientY, lasso: false, shift: e.shiftKey, touch: e.pointerType === 'touch' };
+        // Shift+drag circles an area; Shift+click queues an order. Which one it is shows once it moves.
+        if (e.shiftKey) this.pointer.lasso = true;
         break;
       case 'area':
-        this.pointer = { mode: 'press', px: e.clientX, py: e.clientY, lasso: true };
+        this.pointer = { mode: 'press', px: e.clientX, py: e.clientY, lasso: true, shift: false, touch: e.pointerType === 'touch' };
         break;
       case 'barricade':
       case 'wall':
@@ -554,6 +601,7 @@ export class Controls {
 
   private onMove(e: PointerEvent): void {
     if (this.onTouch(e, 'move')) return;
+    if (e.pointerType === 'mouse') this.updateCursor(e.target as HTMLElement, e.offsetX, e.offsetY);
     const g = this.renderer.screenToGround(e.offsetX, e.offsetY);
     const p = this.pointer;
     if (p?.mode === 'press' && Math.hypot(e.clientX - p.px, e.clientY - p.py) > DRAG_THRESHOLD_PX) {
@@ -563,7 +611,8 @@ export class Controls {
         this.pointer = { mode: 'ellipse', x0, y0, x1: e.offsetX, y1: e.offsetY };
         this.lasso = this.circleOnScreen(this.pointer);
       } else {
-        this.pointer = { mode: 'pan', px: e.clientX, py: e.clientY };
+        this.startPan(p.px, p.py, e.pointerType === 'mouse');
+        this.panTo(e.clientX, e.clientY);
       }
       return;
     }
@@ -574,13 +623,14 @@ export class Controls {
       return;
     }
     if (p?.mode === 'pan') {
-      this.renderer.pan(e.clientX - p.px, e.clientY - p.py);
-      p.px = e.clientX;
-      p.py = e.clientY;
+      this.panTo(e.clientX, e.clientY);
       return;
     }
     if (p?.mode === 'orbit') {
-      if (!p.moved && Math.hypot(e.clientX - p.startX, e.clientY - p.startY) > DRAG_THRESHOLD_PX) p.moved = true;
+      if (!p.moved && Math.hypot(e.clientX - p.startX, e.clientY - p.startY) > DRAG_THRESHOLD_PX) {
+        p.moved = true;
+        this.renderer.stopMotion();
+      }
       if (p.moved && e.clientX !== p.px) this.renderer.rotateBy((e.clientX - p.px) * ROTATE_RAD_PER_PX);
       if (p.moved && e.clientY !== p.py) this.renderer.tiltBy((e.clientY - p.py) * TILT_RAD_PER_PX);
       p.px = e.clientX;
@@ -629,17 +679,22 @@ export class Controls {
     if (this.onTouch(e, 'up')) return;
     const p = this.pointer;
     this.pointer = null;
-    if (p?.mode === 'press') this.click(e.offsetX, e.offsetY);
+    if (p?.mode === 'pan') this.endPan();
+    if (p?.mode === 'press') {
+      if (this.isDoubleTap(e.offsetX, e.offsetY, p.touch)) this.zoomBy(e.offsetX, e.offsetY, DOUBLE_TAP_ZOOM);
+      this.click(e.offsetX, e.offsetY, p.shift);
+    }
     if (p?.mode === 'ellipse') {
       if (Math.hypot(p.x1 - p.x0, p.y1 - p.y0) < MIN_ELLIPSE_PX) {
         this.lasso = null;
-        this.click(p.x0, p.y0);
+        this.click(p.x0, p.y0, e.shiftKey);
       } else {
         this.finishLasso(this.circleOnGround(p));
         if (this.tool === 'area') this.setTool('select');
       }
     }
     if (p?.mode === 'orbit' && !p.moved) this.releaseAll();
+    if (p?.mode === 'orbit' && p.moved) this.renderer.snapRotation();
     if (p?.mode === 'barricade') {
       const g = this.renderer.screenToGround(e.offsetX, e.offsetY);
       const materials = this.sim.barricadeCost(p.x, p.y, g.x, g.y) * (p.fortified ? 2 : 1);
@@ -655,7 +710,7 @@ export class Controls {
    * (ground, a building, an alert) sends them there instead; clicking another of your units
    * selects that one, except that an empty van selected picks up the squad clicked.
    */
-  private click(px: number, py: number): void {
+  private click(px: number, py: number, shift = false): void {
     const sel = this.selection;
     const units = sel?.kind === 'group' && (sel.squads.some((s) => !s.dead) || sel.vehicles.some((v) => !v.dead));
     const squad = this.squadAtScreen(px, py);
@@ -666,13 +721,19 @@ export class Controls {
         return;
       }
     }
-    if (squad) return this.select({ kind: 'group', squads: [squad], vehicles: [], area: null });
+    if (squad) {
+      this.select({ kind: 'group', squads: [squad], vehicles: [], area: null });
+      return this.followUnit(squad);
+    }
     const vehicle = this.vehicleAtScreen(px, py);
     if (!vehicle && units) {
-      this.command(px, py);
+      this.command(px, py, shift);
       return;
     }
-    if (vehicle) return this.select({ kind: 'group', squads: [], vehicles: [vehicle], area: null });
+    if (vehicle) {
+      this.select({ kind: 'group', squads: [], vehicles: [vehicle], area: null });
+      return this.followUnit(vehicle);
+    }
     const agent = this.agentAtScreen(px, py);
     this.onAgent(agent);
     if (agent) return;
@@ -691,17 +752,158 @@ export class Controls {
    * Sends the selected units to a point: squads hold it (or run supplies from a producing building
    * clicked), vehicles drive there (a bus starts collecting residents around it).
    */
-  private command(px: number, py: number): void {
+  private command(px: number, py: number, append = false): void {
     const sel = this.selection;
     if (sel?.kind !== 'group') return;
     const g = this.renderer.screenToGround(px, py);
     const vehicles = sel.vehicles.filter((v) => !v.dead);
-    if (vehicles.length && this.sim.drive(vehicles, g.x, g.y) > 0) this.follow(vehicles[0], g);
     const squads = sel.squads.filter((s) => !s.dead);
+    if (!append) this.recordMoveUndo(squads, vehicles);
+    if (vehicles.length && this.sim.drive(vehicles, g.x, g.y, append) > 0 && !append) this.follow(vehicles[0], g);
     if (squads.length === 0) return;
-    const shelter = this.renderer.shelterAtScreen(px, py);
+    const shelter = append ? undefined : this.renderer.shelterAtScreen(px, py);
     if (shelter && PRODUCTION[shelter.kind] && this.sim.orderSupplyRun(squads, shelter) > 0) return;
-    this.sim.orderDefend(squads, g.x, g.y);
+    this.sim.orderDefend(squads, g.x, g.y, append);
+  }
+
+  /** Lets the player take back a move order: everyone heads back to where they were posted. */
+  private recordMoveUndo(squads: Squad[], vehicles: Vehicle[]): void {
+    if (squads.length + vehicles.length === 0) return;
+    const posts = squads.map((s) => ({ s, x: s.postX, y: s.postY }));
+    const spots = vehicles.map((v) => ({ v, x: v.post?.x ?? v.x, y: v.post?.y ?? v.y }));
+    recordUndo('move', () => {
+      for (const p of posts) if (!p.s.dead) this.sim.orderDefend([p.s], p.x, p.y);
+      for (const p of spots) if (!p.v.dead) this.sim.drive([p.v], p.x, p.y);
+    });
+  }
+
+  /** The camera keeps a unit centred until the player moves the camera themselves. */
+  followUnit(unit: Squad | Vehicle): void {
+    this.renderer.follow(() => (unit.dead ? null : unit));
+  }
+
+  private startPan(x: number, y: number, mouse: boolean): void {
+    this.renderer.stopMotion();
+    this.pointer = { mode: 'pan', px: x, py: y, mouse, latch: mouse ? null : 'free', drift: 0, samples: [{ t: performance.now(), x, y }] };
+  }
+
+  /**
+   * Pans by the pointer's movement. A mouse drag that sets off nearly straight sticks to that axis
+   * until it clearly heads off it, which makes long straight pans along streets easy.
+   */
+  private panTo(x: number, y: number): void {
+    const p = this.pointer;
+    if (p?.mode !== 'pan') return;
+    let dx = x - p.px;
+    let dy = y - p.py;
+    p.px = x;
+    p.py = y;
+    const start = p.samples[0];
+    if (p.latch === null && Math.hypot(x - start.x, y - start.y) > DRAG_THRESHOLD_PX * 3) {
+      const a = Math.atan2(Math.abs(y - start.y), Math.abs(x - start.x));
+      p.latch = a < LATCH_RAD ? 'x' : a > Math.PI / 2 - LATCH_RAD ? 'y' : 'free';
+    }
+    if (p.latch === 'x' || p.latch === 'y') {
+      p.drift += p.latch === 'x' ? dy : dx;
+      if (Math.abs(p.drift) > LATCH_BREAK_PX) p.latch = 'free';
+      else if (p.latch === 'x') dy = 0;
+      else dx = 0;
+    }
+    this.renderer.pan(dx, dy);
+    const now = performance.now();
+    p.samples.push({ t: now, x, y });
+    while (p.samples.length > 2 && now - p.samples[0].t > FLING_WINDOW_MS) p.samples.shift();
+  }
+
+  /** A pan released while still moving carries on as a flick. */
+  private endPan(): void {
+    const p = this.pointer;
+    if (p?.mode !== 'pan') return;
+    const a = p.samples[0];
+    const b = p.samples[p.samples.length - 1];
+    const dt = b.t - a.t;
+    if (dt <= 0 || performance.now() - b.t > FLING_WINDOW_MS) return;
+    let vx = (b.x - a.x) / dt;
+    let vy = (b.y - a.y) / dt;
+    if (p.latch === 'x') vy = 0;
+    if (p.latch === 'y') vx = 0;
+    this.renderer.fling(vx, vy);
+  }
+
+  private isDoubleTap(x: number, y: number, touch: boolean): boolean {
+    const now = performance.now();
+    const double = touch && now - this.lastTap.at < DOUBLE_TAP_MS && Math.hypot(x - this.lastTap.x, y - this.lastTap.y) < DOUBLE_TAP_PX;
+    this.lastTap = double ? { at: 0, x: 0, y: 0 } : { at: now, x, y };
+    return double;
+  }
+
+  /** Zooms smoothly towards a screen point. */
+  zoomBy(px: number, py: number, factor: number): void {
+    const g = this.renderer.screenToGround(px, py);
+    this.renderer.flyTo(g.x, g.y, this.renderer.zoom * factor);
+  }
+
+  /** Saves the selected units under a number key. */
+  assignGroup(n: number): void {
+    const sel = this.selection;
+    if (sel?.kind !== 'group') return;
+    const squads = sel.squads.filter((s) => !s.dead).map((s) => s.id);
+    const vehicles = sel.vehicles.filter((v) => !v.dead).map((v) => v.id);
+    if (squads.length + vehicles.length === 0) return;
+    this.groups.set(n, { squads, vehicles });
+    this.sim.world.say('info', 'info', `Group ${n}: ${squads.length + vehicles.length} unit${squads.length + vehicles.length > 1 ? 's' : ''}`);
+    this.onGroups();
+  }
+
+  /** The living units of a group, or null if it has none left. */
+  groupUnits(n: number): { squads: Squad[]; vehicles: Vehicle[] } | null {
+    const g = this.groups.get(n);
+    if (!g) return null;
+    const w = this.sim.world;
+    const squads = w.squads.filter((s) => !s.dead && g.squads.includes(s.id));
+    const vehicles = w.vehicles.filter((v) => !v.dead && g.vehicles.includes(v.id));
+    return squads.length + vehicles.length > 0 ? { squads, vehicles } : null;
+  }
+
+  /** Selects a group; selecting it again straight away also flies to it. */
+  recallGroup(n: number): boolean {
+    const units = this.groupUnits(n);
+    if (!units) return false;
+    this.setTool('select');
+    this.select({ kind: 'group', ...units, area: null });
+    const now = performance.now();
+    if (this.lastGroupKey.n === n && now - this.lastGroupKey.at < GROUP_DOUBLE_MS) {
+      const all = [...units.squads, ...units.vehicles];
+      if (all.length === 1) this.followUnit(all[0]);
+      else this.flyTo(all.reduce((t, u) => t + u.x, 0) / all.length, all.reduce((t, u) => t + u.y, 0) / all.length);
+    }
+    this.lastGroupKey = { n, at: now };
+    return true;
+  }
+
+  /** Shows what a click would do, as the pointer. */
+  private updateCursor(canvas: HTMLElement, px: number, py: number): void {
+    const now = performance.now();
+    if (now - this.cursorAt < CURSOR_CHECK_MS) return;
+    this.cursorAt = now;
+    canvas.style.cursor = this.cursorFor(px, py);
+  }
+
+  private cursorFor(px: number, py: number): string {
+    if (this.pointer?.mode === 'pan') return 'grabbing';
+    if (this.pending || this.tool !== 'select') return 'crosshair';
+    if (this.squadAtScreen(px, py) || this.vehicleAtScreen(px, py)) return 'pointer';
+    const sel = this.selection;
+    const units = sel?.kind === 'group' && (sel.squads.some((s) => !s.dead) || sel.vehicles.some((v) => !v.dead));
+    if (units) {
+      const shelter = this.renderer.shelterAtScreen(px, py);
+      if (shelter && PRODUCTION[shelter.kind] && sel.squads.some((s) => !s.dead)) return 'copy';
+      const g = this.renderer.screenToGround(px, py);
+      const cell = this.sim.world.grid.cellAt(g.x, g.y);
+      return cell >= 0 && this.sim.world.grid.nearestOpen(cell, 4) >= 0 ? 'crosshair' : 'not-allowed';
+    }
+    if (this.renderer.shelterAtScreen(px, py) || this.renderer.homeAtScreen(px, py)) return 'pointer';
+    return 'grab';
   }
 
   /**
@@ -746,10 +948,20 @@ export class Controls {
     const squad = this.squadAtScreen(px, py);
     const van = sel.vehicles.find((v) => v.kind === 'van' && !v.cargo && !v.dead);
     if (order === 'drive' && squad && van) this.sim.collect(van, squad);
-    else if (order === 'drive') this.sim.drive(sel.vehicles, g.x, g.y);
-    else if (order === 'defend') this.sim.orderDefend(sel.squads, g.x, g.y);
+    else if (order === 'drive') {
+      this.recordMoveUndo([], sel.vehicles.filter((v) => !v.dead));
+      this.sim.drive(sel.vehicles, g.x, g.y);
+    } else if (order === 'defend') {
+      this.recordMoveUndo(sel.squads.filter((s) => !s.dead), []);
+      this.sim.orderDefend(sel.squads, g.x, g.y);
+    }
     else if (order === 'supply' && shelter) this.sim.orderSupplyRun(sel.squads, shelter);
-    else if (order === 'send-to' && shelter && sel.area) this.sim.setAreaDirective(sel.area, 'shelter', shelter.id);
+    else if (order === 'send-to' && shelter && sel.area) {
+      const area = sel.area;
+      const before = this.sim.snapshotArea(area);
+      this.sim.setAreaDirective(area, 'shelter', shelter.id);
+      recordUndo('area order', () => this.sim.restoreArea(before));
+    }
     else {
       this.sim.world.say('info', 'warn', 'Click a shelter for that order');
       return this.onChange();
@@ -1012,6 +1224,12 @@ export class Controls {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (document.getElementById('game-menu')?.hidden === false) return;
+    const digit = /^Digit([1-9])$/.exec(e.code);
+    if (digit) {
+      const n = Number(digit[1]);
+      if (e.shiftKey) return this.assignGroup(n);
+      if (this.recallGroup(n)) return;
+    }
     const tool = TOOL_KEYS[e.key];
     if (tool) {
       this.setTool(tool);
@@ -1050,6 +1268,9 @@ export class Controls {
         break;
       case 'q':
         this.renderer.rotate(-1);
+        break;
+      case 'n':
+        this.renderer.resetNorth();
         break;
       case 'e':
         this.renderer.rotate(1);

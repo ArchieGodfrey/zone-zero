@@ -37,6 +37,7 @@ export function createSquad(w: World, x: number, y: number, role: SquadRole = 'r
     role,
     route: null,
     routeIndex: 0,
+    queue: [],
     strafeSide: w.rng.next() < 0.5 ? -1 : 1,
     fallBack: true,
     returnTo: null,
@@ -156,6 +157,11 @@ const ROUTE_PAUSE_S = 4;
 
 /** On a patrol route: once settled at a stop with nothing to shoot, move on to the next. */
 function followRoute(w: World, s: Squad): void {
+  if (s.queue.length > 0 && !s.ordered && s.mode === 'hold' && !s.returnTo) {
+    const next = s.queue.shift() as Point;
+    orderDefend(w, s, next.x, next.y);
+    return;
+  }
   if (!s.route || s.route.length === 0 || s.ordered || s.mode !== 'hold' || s.returnTo) return;
   if (w.t - s.lastHitAt < ROUTE_PAUSE_S) return;
   s.routeIndex = (s.routeIndex + 1) % s.route.length;

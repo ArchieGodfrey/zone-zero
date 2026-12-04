@@ -85,6 +85,12 @@ const ROUTE_DASH_MS = 700;
 /** The UI accent (quarantine yellow), for things that are the player's to choose. */
 const ACCENT = 0xe8de34;
 const SEND_TO_COLOUR = 0x4fd1c5;
+const FLING_MIN_PX_PER_MS = 0.25;
+const FLING_STOP_PX_PER_MS = 0.02;
+const FLING_DECAY_MS = 260;
+const FOLLOW_EASE_MS = 160;
+/** A free rotation that ends within this of a 45° step settles onto it. */
+const SNAP_RAD = (8 * Math.PI) / 180;
 const SECTOR_COLOUR = 0xb48cff;
 const HORDE_COLOUR = 0xff3b3b;
 const CONVOY_COLOUR = 0x8fd3ff;
@@ -156,6 +162,10 @@ export class Renderer {
    */
   private animMs = 0;
   private turn: Turn | null = null;
+  /** Pan velocity left over from a flick, in screen pixels per millisecond. */
+  private momentum: { vx: number; vy: number } | null = null;
+  /** Something the camera keeps centred on; returns null once it's gone. */
+  private following: (() => { x: number; y: number } | null) | null = null;
 
   constructor(stage: HTMLElement, w: World) {
     this.world = w;
@@ -230,6 +240,47 @@ export class Renderer {
     this.rig.setIso(iso);
   }
 
+  /** Carries on panning after a flick, slowing to a stop. */
+  fling(vx: number, vy: number): void {
+    this.momentum = Math.hypot(vx, vy) > FLING_MIN_PX_PER_MS ? { vx, vy } : null;
+  }
+
+  /** Keeps a moving thing centred until `unfollow` (or it disappears). */
+  follow(target: (() => { x: number; y: number } | null) | null): void {
+    this.following = target;
+    if (target) this.momentum = null;
+  }
+
+  get isFollowing(): boolean {
+    return this.following !== null;
+  }
+
+  /** Any hand on the camera stops what it was doing by itself. */
+  stopMotion(): void {
+    this.momentum = null;
+    this.following = null;
+    this.flight = null;
+  }
+
+  /** The camera's heading, for the compass: 0 is north up. */
+  get heading(): number {
+    return this.rig.angle;
+  }
+
+  /** Settles a free rotation onto the nearest 45° step when it ends close to one. */
+  snapRotation(): void {
+    const step = Math.PI / 4;
+    const nearest = Math.round(this.rig.angle / step) * step;
+    if (Math.abs(nearest - this.rig.angle) < SNAP_RAD) this.turn = { from: this.rig.angle, to: nearest, elapsed: 0 };
+  }
+
+  /** Turns back to north up, the short way round. */
+  resetNorth(): void {
+    const full = Math.PI * 2;
+    const to = Math.round(this.rig.angle / full) * full;
+    this.turn = { from: this.rig.angle, to, elapsed: 0 };
+  }
+
   /** Turns the camera 45° per step, animated, around the centre of the screen. */
   rotate(step: number): void {
     const from = this.rig.angle;
@@ -254,6 +305,8 @@ export class Renderer {
     if (!view.paused) this.animMs += dtMs;
     this.advanceTurn(dtMs);
     this.advanceFlight(dtMs);
+    this.advanceMomentum(dtMs);
+    this.advanceFollow(dtMs);
     this.rig.advance(dtMs);
     this.rig.update();
     const now = performance.now();
@@ -633,6 +686,15 @@ export class Renderer {
       marks.poly(s.polygon, 0.19, SECTOR_COLOUR, 0.06);
     }
     for (const c of w.corridors) marks.line(c.points, 0.2, 5, CORRIDOR_COLOUR, 0.35);
+    // Orders queued with Shift: a line on from the current post through each one.
+    const queued = (from: { x: number; y: number }, queue: { x: number; y: number }[], colour: number) => {
+      if (queue.length === 0) return;
+      const pts: Pt[] = [[from.x, from.y], ...queue.map((q): Pt => [q.x, q.y])];
+      marks.line(pts, 0.24, 1.6 * px, colour, 0.7, false, false);
+      for (const q of queue) marks.ring(q.x, q.y, 2.5, 0.25, 2 * px, colour, 0.9, 16);
+    };
+    for (const s of w.squads) if (!s.dead) queued({ x: s.postX, y: s.postY }, s.queue, COLOR.squad);
+    for (const v of w.vehicles) if (!v.dead) queued(v.post ?? v, v.queue, COLOR[v.kind]);
     for (const p of w.plans) {
       if (p.trigger.kind !== 'threat') continue;
       marks.ring(p.trigger.x, p.trigger.y, p.trigger.radius, 0.2, 1.5 * px, PLAN_COLOUR, 0.45, 64);
@@ -752,6 +814,29 @@ export class Renderer {
     const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
     this.rig.angle = t.from + (t.to - t.from) * e;
     if (k >= 1) this.turn = null;
+  }
+
+  private advanceMomentum(dtMs: number): void {
+    const m = this.momentum;
+    if (!m) return;
+    const step = Math.min(dtMs, 50);
+    this.pan(m.vx * step, m.vy * step);
+    const decay = Math.exp(-step / FLING_DECAY_MS);
+    m.vx *= decay;
+    m.vy *= decay;
+    if (Math.hypot(m.vx, m.vy) < FLING_STOP_PX_PER_MS) this.momentum = null;
+  }
+
+  private advanceFollow(dtMs: number): void {
+    if (!this.following || this.flight) return;
+    const at = this.following();
+    if (!at) {
+      this.following = null;
+      return;
+    }
+    const k = 1 - Math.exp(-Math.min(dtMs, 50) / FOLLOW_EASE_MS);
+    const t = this.rig.target;
+    this.rig.target = { x: t.x + (at.x - t.x) * k, y: t.y + (at.y - t.y) * k };
   }
 
   private advanceFlight(dtMs: number): void {

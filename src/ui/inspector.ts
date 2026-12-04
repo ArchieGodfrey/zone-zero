@@ -14,6 +14,7 @@ import { squadMaxHp } from '../sim/squads.ts';
 import type { Directive } from '../sim/types.ts';
 import { costHtml, esc, resourceIcon } from './dom.ts';
 import { circle, directiveButtons } from './orders.ts';
+import { recordUndo } from './undo.ts';
 
 const REFRESH_MS = 150;
 /** An automatic siren goes off when zombies come this close to the shelter. */
@@ -305,7 +306,10 @@ export class Inspector {
     }
     if (sel?.kind === 'home' && target.dataset.home) {
       const h = sel.home;
-      this.sim.setAreaDirective(this.neighbours ? circle(h.x, h.y, NEIGHBOURHOOD_M) : h.pts, target.dataset.home as Directive);
+      const area = this.neighbours ? circle(h.x, h.y, NEIGHBOURHOOD_M) : h.pts;
+      const before = this.sim.snapshotArea(area);
+      this.sim.setAreaDirective(area, target.dataset.home as Directive);
+      recordUndo('home order', () => this.sim.restoreArea(before));
     }
     this.refreshedAt = 0;
   }

@@ -14,6 +14,8 @@ import { Controls } from './ui/controls.ts';
 import { el } from './ui/dom.ts';
 import { makeDraggable } from './ui/drag.ts';
 import { PanelFolder, watchScreen } from './ui/compact.ts';
+import { GroupStrip } from './ui/groups.ts';
+import { Undo, undo } from './ui/undo.ts';
 import { GameMenu } from './ui/gamemenu.ts';
 import { Tutorial } from './ui/tutorial.ts';
 import { totalCost } from './ui/drafts.ts';
@@ -148,6 +150,10 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     onPickBase: (ref) => controls.pickBase(ref),
   });
   const plan = new PlanBar(el('plan'), controls);
+  const undoBar = new Undo();
+  undo.current = undoBar;
+  const groupStrip = new GroupStrip(el('groups'), controls);
+  const compass = el('compass').querySelector('i') as HTMLElement;
   const chipMenu = cycleMenu(el('cycle-menu'), controls);
   const barMenu = topMenus(el('top-menu'), w, renderer, (x, y) => controls.flyTo(x, y));
   const tray = new Tray(el('tray'), sim, controls);
@@ -209,6 +215,9 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     briefing.update(!el('inspector').hidden);
     army.update();
     capabilities.update();
+    undoBar.update();
+    groupStrip.update();
+    compass.style.transform = `rotate(${(-renderer.heading * 180) / Math.PI}deg)`;
     hints.update(el('tutorial').hidden === false || el('modal').hidden === false);
     commendation.update();
     situation.update();

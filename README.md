@@ -54,13 +54,18 @@ only downloads a daily live if its map is missing (e.g. when running locally).
 
 | Input | |
 |---|---|
-| Left-drag · two-finger scroll · WASD / arrows | Pan |
+| Left-drag · two-finger scroll · WASD / arrows | Pan. A mouse drag that starts nearly straight sticks to that axis until it clearly turns; let go while moving to flick |
+| Double-click | Zoom in there |
 | Right-drag | Sideways rotates, up and down tilts between 3D and the flat map (Q / E turn 45°, Page Up / Down tilt, V jumps between the two) |
 | Wheel · pinch | Zoom |
 | Click | Select a squad, vehicle or whole building; click a person or zombie for a card on what they're doing and feeling; click an alert ring or a find marker for a situation report |
 | Shift+drag · R | Circle an area, up to 150 m (grows from where you press), for directives, plus the units in it; click a home for its own directive buttons |
 | Right-click | Let go of everything: deselect and drop the current tool |
-| Left-click with units selected | Send them there: squads hold it (or run supplies from a producing building), vehicles drive there; an empty van picks up a squad clicked |
+| Left-click with units selected | Send them there: squads hold it (or run supplies from a producing building), vehicles drive there; an empty van picks up a squad clicked. Shift+click queues the order after the current one |
+| Click a unit | Selects it and the camera follows it, until you move the camera |
+| Shift+1–9 · 1–9 | Save the selected units as a control group · select it (twice: go there). The strip by the dock does the same by touch |
+| Ctrl+Z | Take back the last order within 8 s (also the Undo button) |
+| N | North up (or the compass button); free rotations settle onto the nearest 45° |
 | 1 – 9 | Select · Barricade · Checkpoint · Squad · Demolish · Watchtower · Gun nest · Siren · Depot (grouped in the dock's Build and Units menus) |
 | Tab · Shift+Tab | Next / previous of whichever chip above the dock is active. Hover a chip for a list of everything in it (click an entry to fly there and select it); click a chip to pin its list and make it what Tab cycles |
 | B · U · C | Build, Units and Command trays (locked cards say how to earn them) |

@@ -5,7 +5,7 @@ import { PANIC } from './config.ts';
 import { headline } from './narrative.ts';
 import { addPanic, relievePanic } from './panic.ts';
 import { DIRECTIVES, directiveCode, type Directive, type Intent } from './types.ts';
-import type { Civilian, World } from './world.ts';
+import type { AreaOrder, Civilian, World } from './world.ts';
 
 export const DIRECTIVE_LABEL: Record<Directive, string> = {
   stay: 'Stay at home',
@@ -111,4 +111,39 @@ function react(w: World, d: Directive, place: string | null, homes: number): voi
     relievePanic(w, PANIC.stayOrderRelief, 'stay-order');
     headline(w, 'stay-home');
   }
+}
+
+/** What an area looked like before an order, so the order can be taken back. */
+export interface AreaSnapshot {
+  cells: number[];
+  codes: number[];
+  homes: [number, number][];
+  orders: AreaOrder[];
+}
+
+export function snapshotArea(w: World, polygon: Pt[]): AreaSnapshot {
+  const cells: number[] = [];
+  const codes: number[] = [];
+  forEachCellInPolygon(w.grid, polygon, (i) => {
+    cells.push(i);
+    codes.push(w.directiveGrid[i]);
+  });
+  const homes = w.homes.filter((h) => h.active && pointInPolygon(h.x, h.y, polygon)).map((h): [number, number] => [h.id, h.targetShelter]);
+  return { cells, codes, homes, orders: w.areaOrders.map((o) => ({ ...o })) };
+}
+
+/** Puts an area back as it was. The fear the order caused has already spread and stays. */
+export function restoreArea(w: World, snap: AreaSnapshot): void {
+  snap.cells.forEach((i, k) => {
+    w.directiveGrid[i] = snap.codes[k];
+  });
+  for (const [id, target] of snap.homes) {
+    const h = w.homes[id];
+    if (h) h.targetShelter = target;
+  }
+  w.areaOrders = snap.orders.map((o) => ({ ...o }));
+  w.directiveVersion++;
+  const touched = new Set(snap.cells);
+  for (const c of w.civilians) if (!c.dead && c.intent !== 'flee' && touched.has(w.grid.cellAt(c.x, c.y))) redirect(w, c);
+  w.say('directive', 'info', 'Order withdrawn');
 }

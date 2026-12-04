@@ -8,6 +8,7 @@ import { DIRECTIVES, scaleCost, type Directive } from '../sim/types.ts';
 import type { Controls, PendingOrder } from './controls.ts';
 import { costHtml } from './dom.ts';
 import { isCompact } from './compact.ts';
+import { recordUndo } from './undo.ts';
 
 const REFRESH_MS = 300;
 /** A contingency plan on an area trips when zombies come this far beyond its edge. */
@@ -212,7 +213,10 @@ export class OrderBar {
     } else if (order === 'defend' || order === 'supply' || order === 'send-to' || order === 'drive') {
       this.controls.beginPending(order);
     } else if (directive && sel.area) {
-      this.sim.setAreaDirective(sel.area, directive === 'clear' ? null : (directive as Directive));
+      const area = sel.area;
+      const before = this.sim.snapshotArea(area);
+      this.sim.setAreaDirective(area, directive === 'clear' ? null : (directive as Directive));
+      recordUndo('area order', () => this.sim.restoreArea(before));
       // The order is given; with nobody else selected there is nothing left to do here.
       this.controls.select(units ? { ...sel, area: null } : null);
     }

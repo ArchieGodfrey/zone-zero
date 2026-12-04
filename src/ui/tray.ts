@@ -1,6 +1,6 @@
 import { Previews, type PreviewKind } from '../render/previews.ts';
 import { ABILITY, BARRICADE, COST, CREW, GUN_NEST, SQUAD_ROLES, STRUCTURES, VEHICLES, WATCHTOWER, type VehicleKind } from '../sim/config.ts';
-import { openTier, UNLOCKS, type UnlockId } from '../sim/unlocks.ts';
+import { UNLOCKS, type UnlockId } from '../sim/unlocks.ts';
 import { howToUnlock } from './unlocktext.ts';
 import type { Sim } from '../sim/sim.ts';
 import { STRUCTURE_TEXT } from '../sim/structures.ts';
@@ -281,6 +281,8 @@ export class Tray {
   private canvases: { kind: PreviewKind; canvas: HTMLCanvasElement }[] = [];
   private refreshedAt = 0;
   private items: Item[] = [];
+  /** Earned cards stay marked NEW until first used. */
+  private readonly used = new Set<string>();
   /** Shows the Capabilities panel, for the "more to come" card. */
   onMore: () => void = () => {};
 
@@ -303,6 +305,7 @@ export class Tray {
         w.say('info', 'info', `${UNLOCKS[item.unlock].name} is locked. ${howToUnlock(w, item.unlock)}`);
         return;
       }
+      this.used.add(item.id);
       const a = item.action;
       if ('tool' in a) controls.setTool(a.tool);
       else if ('unit' in a) controls.commission(a.unit);
@@ -318,10 +321,9 @@ export class Tray {
     });
   }
 
-  /** Held, earnable today, or earned and waiting for dawn. */
+  /** Only what can be used: anything still to earn lives in the capabilities tree. */
   private inReach(i: Item): boolean {
-    const w = this.sim.world;
-    return !i.unlock || w.unlocks.has(i.unlock) || w.pendingUnlocks.has(i.unlock) || UNLOCKS[i.unlock].tier <= openTier(w);
+    return !i.unlock || this.sim.unlocked(i.unlock);
   }
 
   /** The Command tray only appears once there is something in it. */
@@ -348,23 +350,21 @@ export class Tray {
     if (!this.open) return;
     // Each time recruiting starts, units default to leaving from the command post.
     if (this.open === 'units') this.controls.spawnFrom = 'hq';
-    const w = this.sim.world;
-    // Later days' cards stay out of sight until their day: day 1 is simpler for it.
+    // Anything not yet earned stays out of the tray.
     const later = ITEMS[this.open].filter((i) => !this.inReach(i));
     const items = (this.items = ITEMS[this.open].filter((i) => this.inReach(i)));
-    const soonest = Math.min(...later.map((i) => (i.unlock ? UNLOCKS[i.unlock].tier : 3)));
     const more = later.length
-      ? `<button class="tray-card more" data-more data-tip="See everything, and how to earn it, under Capabilities (K)"><span class="card-glyph">+${later.length}</span>
-          <b>More to come</b><span class="blurb">${later.length} more can be earned from day ${soonest}</span></button>`
+      ? `<button class="tray-card more" data-more data-tip="See what is still to earn, and how (K)"><span class="card-glyph">+${later.length}</span>
+          <b>To earn</b><span class="blurb">${later.length} more in the capabilities tree</span></button>`
       : '';
-    this.root.innerHTML = `<header><h3>${TITLE[this.open]}</h3><span class="hint">${w.stage === 0 && later.length ? 'More arrive each dawn' : 'Locked cards say how to earn them'}</span></header>
+    this.root.innerHTML = `<header><h3>${TITLE[this.open]}</h3></header>
       <div class="cards">${items
         .map(
           (i) => `<button class="tray-card" data-item="${i.id}">
           ${i.preview ? `<canvas data-preview="${i.preview}" width="${PREVIEW_W * 2}" height="${PREVIEW_H * 2}"></canvas>` : `<span class="card-glyph">${i.glyph ?? ''}</span>`}
           ${i.key ? `<span class="key">${i.key}</span>` : ''}
           <b>${esc(i.name)}</b><span class="blurb">${esc(i.blurb)}</span><span class="price"></span>
-          <span class="lock" hidden>🔒</span><i class="cooldown" hidden></i>
+          ${i.unlock && !this.used.has(i.id) ? '<span class="new">NEW</span>' : ''}<i class="cooldown" hidden></i>
         </button>`,
         )
         .join('')}${more}</div>`;
@@ -387,12 +387,8 @@ export class Tray {
     items.forEach((item, k) => {
       const cost = item.cost(this.sim);
       const card = cards[k];
-      const locked = !!item.unlock && !this.sim.unlocked(item.unlock);
-      card.classList.toggle('locked', locked);
-      (card.querySelector('.lock') as HTMLElement).hidden = !locked;
-      const tip = locked && item.unlock ? `${item.tip}\n\nLocked. ${howToUnlock(w, item.unlock)}` : item.tip;
-      if (card.dataset.tip !== tip) card.dataset.tip = tip;
-      card.classList.toggle('short', !locked && !affordable(cost, w.stock));
+      if (card.dataset.tip !== item.tip) card.dataset.tip = item.tip;
+      card.classList.toggle('short', !affordable(cost, w.stock));
       card.classList.toggle('active', ('tool' in item.action && this.controls.tool === item.action.tool) || (item.id === 'curfew' && w.curfew));
       const ready = w.cooldowns.get(item.id) ?? 0;
       const cooling = (card.querySelector('.cooldown') as HTMLElement);

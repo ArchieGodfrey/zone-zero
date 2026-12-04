@@ -54,6 +54,7 @@ export function createVehicle(w: World, kind: VehicleKind, at: Point): Vehicle {
     pathIndex: 0,
     pickup: null,
     post: null,
+    queue: [],
     pause: 0,
     engage: true,
     arrival: 'patrol',
@@ -133,6 +134,10 @@ export function updateVehicles(w: World, dt: number): void {
     const ox = v.x;
     const oy = v.y;
     tickCarriers(w, v, dt);
+    if (v.queue.length > 0 && v.path === null && (v.state === 'idle' || v.state === 'patrolling')) {
+      const next = v.queue.shift() as Point;
+      orderVehicle(w, v, next.x, next.y);
+    }
     act(w, v, dt);
     v.vx = (v.x - ox) / dt;
     v.vy = (v.y - oy) / dt;

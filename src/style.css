@@ -3783,3 +3783,77 @@ html.compact .folded::before {
   background: linear-gradient(transparent, var(--panel-solid));
   pointer-events: none;
 }
+
+/* --- Undo, control groups, compass --- */
+
+#undo {
+  position: fixed;
+  bottom: 112px;
+  right: 12px;
+  z-index: 6;
+  padding: 6px 12px;
+  background: var(--panel-solid);
+  border: 1px solid rgba(var(--accent-rgb), 0.6);
+  box-shadow: var(--shadow);
+}
+
+#groups {
+  position: fixed;
+  bottom: 14px;
+  left: 312px;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+}
+
+#groups button {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 4px 9px;
+}
+
+#groups button b {
+  font-family: var(--font-display);
+  font-size: 15px;
+}
+
+#groups button span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+#compass i {
+  display: inline-block;
+  font-style: normal;
+  color: var(--accent);
+  transition: transform 80ms linear;
+}
+
+html.compact #groups {
+  left: max(4px, env(safe-area-inset-left));
+  bottom: 48px;
+}
+
+html.compact #undo {
+  bottom: 86px;
+  right: max(4px, env(safe-area-inset-right));
+}
+
+.tray-card .new {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 1px 5px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ink, #0e100f);
+  background: var(--accent);
+  border-radius: 3px;
+}
