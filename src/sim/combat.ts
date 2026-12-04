@@ -1,6 +1,14 @@
 import { STANDING } from './config.ts';
 import type { World, Zombie } from './world.ts';
 
+/** A zombie destroyed outright (run over, blown up): counts as a kill like a shot one. */
+export function killZombie(w: World, z: Zombie): void {
+  if (z.dead) return;
+  z.dead = true;
+  w.stats.kills++;
+  if (z.visible) w.gainStanding(STANDING.kill, 'kills');
+}
+
 export function fire(w: World, x: number, y: number, target: Zombie, accuracy: number): void {
   const hit = w.rng.next() < accuracy;
   if (hit) {

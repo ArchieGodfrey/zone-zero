@@ -23,7 +23,7 @@ export class GameMenu {
   private readonly controls: Controls;
   private resumeSpeed = 1;
 
-  constructor(root: HTMLElement, toggle: HTMLElement, controls: Controls, actions: { onRetry: () => void; onMenu: () => void }) {
+  constructor(root: HTMLElement, toggle: HTMLElement, controls: Controls, actions: { onRetry: () => void; onMenu: () => void; onTutorial: () => void }) {
     this.root = root;
     this.controls = controls;
     toggle.addEventListener('click', () => (this.isOpen ? this.close() : this.open()));
@@ -43,6 +43,10 @@ export class GameMenu {
           return;
         case 'reset-panels':
           resetPanels();
+          return;
+        case 'tutorial':
+          this.close();
+          actions.onTutorial();
           return;
       }
       if (button.dataset.zoom) {
@@ -94,6 +98,7 @@ export class GameMenu {
         <div class="setting-row"><span>Zoom speed</span><div class="segmented">${ZOOM_SPEEDS.map(
           (z) => `<button data-zoom="${z}" class="${settings.zoomSpeed === z ? 'active' : ''}">${z}×</button>`,
         ).join('')}</div></div>
+        <button class="link" data-action="tutorial">Show the tutorial again</button>
         <button class="link" data-action="reset-panels" data-tip="Panels can be moved by dragging their titles. This puts them all back.">Reset panel positions</button>
       </div>`;
   }

@@ -3,6 +3,9 @@ import { OrthographicCamera, Plane, Raycaster, Vector2, Vector3 } from 'three';
 /** Matches the classic isometric look: ground squashed to 0.58 of its depth. */
 export const ISO_ELEVATION = Math.asin(0.58);
 const TOP_ELEVATION = Math.PI / 2;
+const MIN_ELEVATION = (22 * Math.PI) / 180;
+/** Within this of straight down, the view is treated as the 2D map. */
+const TOP_SNAP_RAD = (4 * Math.PI) / 180;
 /** The isometric view is turned 45° on top of the player's own rotation. */
 const ISO_AZIMUTH = Math.PI / 4;
 const DISTANCE = 8000;
@@ -43,6 +46,16 @@ export class CameraRig {
     this.elevationElapsed = 0;
   }
 
+  /**
+   * Tilts freely between a low 3D angle and straight down; the view counts as top-down near the
+   * top. Cancels any running tilt animation.
+   */
+  tiltBy(radians: number): void {
+    this.elevationElapsed = ELEVATION_MS;
+    this.elevation = Math.min(TOP_ELEVATION, Math.max(MIN_ELEVATION, this.elevation + radians));
+    this.iso = this.elevation < TOP_ELEVATION - TOP_SNAP_RAD;
+  }
+
   /** Animates the tilt between the two views; returns true while it is still moving. */
   advance(dtMs: number): boolean {
     if (this.elevationElapsed >= ELEVATION_MS) return false;
@@ -56,7 +69,7 @@ export class CameraRig {
 
   /** Azimuth of the view. The isometric 45° turn eases out as the camera tilts to top-down, so 2D is north-up. */
   get heading(): number {
-    const isoShare = (TOP_ELEVATION - this.elevation) / (TOP_ELEVATION - ISO_ELEVATION);
+    const isoShare = Math.min(1, (TOP_ELEVATION - this.elevation) / (TOP_ELEVATION - ISO_ELEVATION));
     return ISO_AZIMUTH * isoShare + this.angle;
   }
 

@@ -1,7 +1,7 @@
 import { ROAD } from '../map/grid.ts';
 import { isHealthy } from './civilians.ts';
 import { CHECKPOINT, NIGHT, PANIC, VEHICLES, type VehicleKind } from './config.ts';
-import { fire } from './combat.ts';
+import { fire, killZombie } from './combat.ts';
 import { orderDefend } from './squads.ts';
 import { headline } from './narrative.ts';
 import { checkpointSources } from './checkpoints.ts';
@@ -9,7 +9,7 @@ import { walkPath } from './movement.ts';
 import { recordBreach } from './panic.ts';
 import { findDrivePath } from './pathfind.ts';
 import { nearestBase } from './logistics.ts';
-import type { Point, Squad, Vehicle, World } from './world.ts';
+import type { Point, Squad, Vehicle, World, Zombie } from './world.ts';
 
 export const VEHICLE_TEXT: Record<VehicleKind, { name: string; effect: string }> = {
   car: {
@@ -139,7 +139,9 @@ function act(w: World, v: Vehicle, dt: number): void {
     }
     v.stranded = false;
     w.stock.fuel -= burn;
-    if (!walkPath(w, v, spec.speed * dt, cell, false)) return;
+    const arrived = walkPath(w, v, spec.speed * dt, cell, false);
+    if (v.kind === 'car') ram(w, v);
+    if (v.dead || !arrived) return;
     if (v.state === 'patrolling') {
       v.pause = VEHICLES.car.patrolPause;
       return;
@@ -164,6 +166,25 @@ function act(w: World, v: Vehicle, dt: number): void {
     case 'evacuating':
       unload(w, v);
       return;
+  }
+}
+
+/** A moving patrol car runs down any zombie in its way, taking damage for each. */
+function ram(w: World, v: Vehicle): void {
+  const { reach, damage } = VEHICLES.car.ram;
+  const hit: Zombie[] = [];
+  w.zombieHash.forEachWithin(v.x, v.y, reach, (z) => {
+    if (!z.dead) hit.push(z);
+  });
+  for (const z of hit) {
+    killZombie(w, z);
+    v.hp -= damage;
+    v.lastHitAt = w.t;
+    if (v.hp <= 0) {
+      v.hp = 1;
+      damageVehicle(w, v);
+      return;
+    }
   }
 }
 

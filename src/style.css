@@ -934,6 +934,70 @@ button.stat {
   margin: 0;
 }
 
+/* --- First-time tutorial --- */
+
+#tutorial {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+
+#tutorial.centred {
+  background: rgba(var(--ink-rgb), 0.55);
+}
+
+.tutorial-ring {
+  position: fixed;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 9999px rgba(var(--ink-rgb), 0.55);
+  animation: tutorial-ring 1.4s ease-in-out infinite;
+  transition:
+    left 200ms,
+    top 200ms,
+    width 200ms,
+    height 200ms;
+}
+
+@keyframes tutorial-ring {
+  50% {
+    outline: 6px solid rgba(var(--accent-rgb), 0.25);
+  }
+}
+
+.tutorial-card {
+  position: fixed;
+  width: 340px;
+  padding: 16px 18px 14px;
+  pointer-events: auto;
+  background: var(--panel-solid);
+  border: 1px solid rgba(var(--accent-rgb), 0.6);
+  border-top: 4px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.tutorial-card h2 {
+  margin: 4px 0 6px;
+}
+
+.tutorial-card p {
+  margin: 0 0 14px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.tutorial-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tutorial-actions .link {
+  margin-right: auto;
+}
+
 /* --- ☰ menu --- */
 
 #topbar .burger {
@@ -1288,6 +1352,34 @@ button.stat {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--accent);
+}
+
+#plan .items {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  max-width: 520px;
+}
+
+.plan-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 2px 2px 8px;
+  border-radius: 3px;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.plan-item button {
+  padding: 0 5px;
+  min-height: 0;
+  color: var(--faint);
+}
+
+.plan-item button:hover:not(:disabled) {
+  color: var(--danger);
 }
 
 #plan .total.short {

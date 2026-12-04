@@ -192,6 +192,8 @@ export const VEHICLES = {
     patrolPause: 4,
     /** Two officers with sidearms: the car stops to shoot anything this close. */
     gun: { range: 18, reload: 1.2, accuracy: 0.45 },
+    /** Driving into a zombie kills it but dents the car: this much HP per zombie, within this reach. */
+    ram: { reach: 2.4, damage: 0.5 },
   },
   /** Carries one squad; comes with a squad aboard when commissioned. */
   van: { cost: { materials: 60, fuel: 25 } as Cost, speed: 8, hp: 12, vision: 30, fuelPerSec: 0.04, boardRange: 10 },
@@ -286,6 +288,7 @@ export const VISION = {
   floodlit: 50,
   checkpoint: 30,
   civilian: 10,
+  crew: 16,
   /** Finds are only spotted by scouts: squads, the command post, drones and intel. */
   scoutRadius: 45,
   radiosBonus: 0.3,

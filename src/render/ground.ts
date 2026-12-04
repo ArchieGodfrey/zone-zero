@@ -52,7 +52,11 @@ const DIRECTIVE_RGBA: [number, number, number, number][] = [
  */
 const UNEXPLORED: [number, number, number, number] = [5, 7, 11, 238];
 const OUTSIDE: [number, number, number, number] = [4, 5, 8, 190];
-const UNWATCHED_ALPHA = [115, 35] as const;
+const UNWATCHED_ALPHA = [125, 35] as const;
+/** Hatch stripes every four cells (12 m), two dark and two light. */
+const HATCH_PERIOD_MASK = 3;
+const HATCH_PERIOD_HALF = 2;
+const HATCH_ALPHA = 55;
 const UNWATCHED_RGB = [18, 24, 38] as const;
 const VISION_RIM: [number, number, number, number] = [175, 210, 255, 95];
 const RIM_CELLS = 2;
@@ -176,7 +180,10 @@ export class Ground {
       } else if (!w.explored[i]) {
         px.set(UNEXPLORED, o);
       } else if (!w.visible[i]) {
-        px.set([UNWATCHED_RGB[0], UNWATCHED_RGB[1], UNWATCHED_RGB[2], unwatched], o);
+        // Diagonal hatching marks ground you remember but can't see right now.
+        const x = i % grid.w;
+        const hatch = ((x + (i - x) / grid.w) & HATCH_PERIOD_MASK) < HATCH_PERIOD_HALF ? HATCH_ALPHA : 0;
+        px.set([UNWATCHED_RGB[0], UNWATCHED_RGB[1], UNWATCHED_RGB[2], Math.min(255, unwatched + hatch)], o);
       } else if (atVisionEdge(w, i)) {
         px.set(VISION_RIM, o);
       } else {

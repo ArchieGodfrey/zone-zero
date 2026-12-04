@@ -12,6 +12,7 @@ import { Controls } from './ui/controls.ts';
 import { el } from './ui/dom.ts';
 import { makeDraggable } from './ui/drag.ts';
 import { GameMenu } from './ui/gamemenu.ts';
+import { Tutorial } from './ui/tutorial.ts';
 import { totalCost } from './ui/drafts.ts';
 import { PlanBar } from './ui/plan.ts';
 import { baseList } from './sim/logistics.ts';
@@ -90,7 +91,8 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const controls = new Controls(renderer.canvas, renderer, sim, () => currentAlerts);
   const topBar = new TopBar();
   const hud = new Hud(sim, loaded.title, loaded.map.attribution, (x, y) => controls.flyTo(x, y));
-  const gameMenu = new GameMenu(el('game-menu'), el('menu-toggle'), controls, { onRetry: retry, onMenu: toMenu });
+  const tutorial = new Tutorial(el('tutorial'));
+  const gameMenu = new GameMenu(el('game-menu'), el('menu-toggle'), controls, { onRetry: retry, onMenu: toMenu, onTutorial: () => tutorial.start() });
   for (const [id, handle] of [
     ['panel', '.brand'],
     ['logbox', 'header'],
@@ -169,7 +171,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
         lasso: controls.lasso,
         drafts: controls.drafts,
         routePreview: controls.routePreview,
-        bases: tray.current === 'units' || controls.tool === 'squad' ? { list: baseList(w), chosen: controls.spawnFrom } : null,
+        bases: tray.current === 'units' || ['squad', 'car', 'van', 'bus'].includes(controls.tool) ? { list: baseList(w), chosen: controls.spawnFrom } : null,
       },
       deltaMS,
     );
@@ -192,6 +194,8 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     modal.update();
   };
   requestAnimationFrame(tick);
+  // After the first frame, so the panels it points at are laid out.
+  requestAnimationFrame(() => tutorial.offer());
 }
 
 main().catch((err: unknown) => {

@@ -17,7 +17,7 @@ import { Badges, CRITICAL, FIND_MARKER_Z } from './badges.ts';
 import { Buildings } from './buildings.ts';
 import { CameraRig } from './camera.ts';
 import { minuteOfDay } from '../sim/clock.ts';
-import { nearestBase } from '../sim/logistics.ts';
+import { baseFor, nearestBase } from '../sim/logistics.ts';
 import { settings } from '../ui/settings.ts';
 import { Ground, type DebugOverlay } from './ground.ts';
 import { ALERT_COLOR, COLOR, STRUCTURE_COLOR, WORLD } from './palette.ts';
@@ -212,6 +212,12 @@ export class Renderer {
     this.turn = { from, to, elapsed: 0 };
   }
 
+  /** Tilts the camera continuously between 3D and straight down, e.g. while right-dragging. */
+  tiltBy(radians: number): void {
+    this.rig.tiltBy(radians);
+    this.rig.update();
+  }
+
   /** Turns the camera continuously, e.g. while right-dragging. */
   rotateBy(radians: number): void {
     this.turn = null;
@@ -245,7 +251,7 @@ export class Renderer {
     if (settings.routeArcs) this.drawRoutes(w);
     this.drawRoutePreview(view, now);
     this.drawSight(w);
-    this.drawDrafts(view.drafts);
+    this.drawDrafts(w, view.drafts);
     this.drawSendTo(w);
     if (view.bases) this.drawBases(view.bases.list, view.bases.chosen, now);
     this.agents.drawArrows(overhead, zoom);
@@ -551,7 +557,8 @@ export class Renderer {
     };
     const nightVision = w.equipment.has('nightvision');
     for (const s of w.squads) if (!s.dead) cone(s, VISION.squad * (nightVision || s.elite ? 1 : night), COLOR.squad);
-    for (const v of w.vehicles) if (!v.dead && v.kind === 'car') cone(v, VEHICLES.car.vision * Math.max(night, 0.75), COLOR.car);
+    for (const v of w.vehicles) if (!v.dead) cone(v, VEHICLES[v.kind].vision * (v.kind === 'car' ? Math.max(night, 0.75) : night), COLOR[v.kind]);
+    for (const c of w.crews) if (!c.dead) cone(c, VISION.crew * night, COLOR.crew);
   }
 
   /** Areas sent to one particular shelter: a slow arc from the area to it. */
@@ -580,7 +587,7 @@ export class Renderer {
   }
 
   /** Unconfirmed placements: outlined in white over the colour of what they'll become. */
-  private drawDrafts(drafts: readonly Draft[]): void {
+  private drawDrafts(w: World, drafts: readonly Draft[]): void {
     const marks = this.ground.marks;
     const px = 1 / this.zoom;
     for (const d of drafts) {
@@ -591,6 +598,17 @@ export class Renderer {
         ];
         marks.line(line, 0.22, 3.2, COLOR.barricadeTop, 0.5);
         marks.line(line, 0.24, 2 * px, 0xffffff, 0.9, false, false);
+        continue;
+      }
+      if (d.kind === 'vehicle') {
+        const from = baseFor(w, d.from, d.x, d.y);
+        this.overhead.arc(from.x, from.y, d.x, d.y, Math.min(40, Math.hypot(d.x - from.x, d.y - from.y) * 0.22), 2 * px, 9 * px, COLOR[d.vehicle], 0.75, ROUTE_ARC_SEGMENTS, 0);
+        marks.disc(d.x, d.y, 3, 0.22, COLOR[d.vehicle], 0.8, 20);
+        marks.ring(d.x, d.y, 3, 0.24, 2 * px, 0xffffff, 0.95, 20);
+        continue;
+      }
+      if (d.kind === 'crew') {
+        marks.ring(d.x, d.y, 6, 0.24, 2.5 * px, COLOR.crew, 0.9, 24);
         continue;
       }
       const colour = d.tool === 'squad' ? COLOR.squad : d.tool === 'checkpoint' ? COLOR.checkpoint : STRUCTURE_COLOR[d.tool];

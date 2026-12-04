@@ -1,17 +1,16 @@
 import { STRUCTURE_TEXT } from '../sim/structures.ts';
+import { VEHICLE_TEXT } from '../sim/vehicles.ts';
 import type { World } from '../sim/world.ts';
 import type { Controls } from './controls.ts';
-import { costHtml } from './dom.ts';
-import { affordable, totalCost, type Draft } from './drafts.ts';
+import { costHtml, esc } from './dom.ts';
+import { affordable, draftLabel, totalCost, type Draft } from './drafts.ts';
 
-function label(d: Draft): string {
-  if (d.kind === 'barricade') return 'barricade';
-  if (d.tool === 'squad') return 'squad';
-  if (d.tool === 'checkpoint') return 'checkpoint';
-  return STRUCTURE_TEXT[d.tool].name.toLowerCase();
-}
+const NAMES = { vehicle: (k: keyof typeof VEHICLE_TEXT) => VEHICLE_TEXT[k].name, structure: (k: keyof typeof STRUCTURE_TEXT) => STRUCTURE_TEXT[k].name };
 
-/** The bar above the dock listing unconfirmed placements, their total cost, and confirm/undo. */
+/**
+ * Everything bought is planned first, the same way: it appears here (and on the map) until
+ * confirmed. One chip per item, each removable; the total turns red when you can't afford it.
+ */
 export class PlanBar {
   private readonly root: HTMLElement;
   private readonly controls: Controls;
@@ -21,10 +20,11 @@ export class PlanBar {
     this.root = root;
     this.controls = controls;
     root.addEventListener('pointerdown', (e) => {
-      const action = (e.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset.plan;
-      if (action === 'confirm') controls.confirmDrafts();
-      else if (action === 'undo') controls.undoDraft();
-      else if (action === 'cancel') controls.clearDrafts();
+      const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+      if (!button) return;
+      if (button.dataset.remove !== undefined) controls.removeDraft(Number(button.dataset.remove));
+      else if (button.dataset.plan === 'confirm') controls.confirmDrafts();
+      else if (button.dataset.plan === 'clear') controls.clearDrafts();
     });
   }
 
@@ -39,14 +39,14 @@ export class PlanBar {
   }
 
   private render(w: World, drafts: readonly Draft[]): string {
-    const counts = new Map<string, number>();
-    for (const d of drafts) counts.set(label(d), (counts.get(label(d)) ?? 0) + 1);
-    const list = [...counts].map(([name, n]) => (n > 1 ? `${n} ${name}${name.endsWith('s') ? 'es' : 's'}` : `1 ${name}`)).join(', ');
     const cost = totalCost(drafts.map((d) => d.cost));
     const ok = affordable(cost, w.stock);
-    return `<span class="label">Planned</span><span>${list}</span><span class="total${ok ? '' : ' short'}">${costHtml(cost)}</span>
-      <button class="primary" data-plan="confirm" data-tip="${ok ? 'Pay for these and send the crews.' : "You can't afford all of these: the ones you can afford are ordered first come, first served."}">Confirm <kbd>⏎</kbd></button>
-      <button data-plan="undo" data-tip="Remove the last placement.">Undo <kbd>⌫</kbd></button>
-      <button class="link" data-plan="cancel" data-tip="Discard every unconfirmed placement.">Cancel <kbd>Esc</kbd></button>`;
+    const chips = drafts
+      .map((d, i) => `<span class="plan-item">${esc(draftLabel(d, NAMES))}<button class="link" data-remove="${i}" aria-label="Remove">✕</button></span>`)
+      .join('');
+    return `<div class="items">${chips}</div>
+      <span class="total${ok ? '' : ' short'}">${costHtml(cost)}</span>
+      <button class="primary" data-plan="confirm">Confirm <kbd>⏎</kbd></button>
+      <button class="link" data-plan="clear">Clear <kbd>Esc</kbd></button>`;
   }
 }

@@ -353,7 +353,7 @@ Units react on their own by rules the player can change in their panel:
 |---|---|---|
 | Squad | Stance | **Hunt** within 120 m of its post (default) · **Hold** the post, shooting only what comes in range |
 | Squad | When badly hurt | **Fall back** (default): at 35% HP it retreats to the nearest base, heals 0.15 HP/s once unhurt for 5 s, then returns to its post · **Stand** |
-| Patrol car | On the way | **Stop and fight** (default) · **Press on**, fighting only on arrival |
+| Patrol car | On the way | **Stop and fight** (default) · **Press on**, fighting only on arrival. Either way, a moving car runs down any zombie in its path (2.4 m), losing 0.5 HP for each |
 | Patrol car | On arrival | **Patrol** (default) · **Hold** |
 
 Bases are the command post, supply depots, and open police and fire stations you've found. New

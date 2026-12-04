@@ -2,7 +2,7 @@ import { pointInPolygon } from '../map/geom.ts';
 import type { Pt } from '../map/types.ts';
 import type { DebugOverlay, Renderer, Selection } from '../render/renderer.ts';
 import type { RequestId } from '../sim/army.ts';
-import { ARMY, COST, DEMOLISH_RADIUS, GUN_NEST, SIREN_PREVIEW_M, SQUAD, STRUCTURES, WATCHTOWER, type StructureKind, type VehicleKind } from '../sim/config.ts';
+import { ARMY, COST, CREW, PRODUCTION, DEMOLISH_RADIUS, GUN_NEST, SIREN_PREVIEW_M, SQUAD, STRUCTURES, WATCHTOWER, type StructureKind, type VehicleKind } from '../sim/config.ts';
 import type { Cost } from '../sim/types.ts';
 import type { Draft, PointTool } from './drafts.ts';
 import { zombieClusters, type Hotspot } from '../sim/hotspots.ts';
@@ -17,7 +17,7 @@ import { headcount } from '../sim/shelters.ts';
 import { VEHICLE_TEXT } from '../sim/vehicles.ts';
 import type { TrayKind } from './tray.ts';
 
-export type Tool = 'select' | 'barricade' | 'checkpoint' | 'squad' | 'demolish' | StructureKind;
+export type Tool = 'select' | 'barricade' | 'checkpoint' | 'squad' | 'demolish' | StructureKind | VehicleKind;
 export type PendingOrder = 'defend' | 'supply' | 'send-to' | 'army' | 'drive';
 export type CycleKind = 'alerts' | 'zombies' | 'squads' | 'shelters' | 'finds';
 export type InfoSubject = { kind: 'alert'; alert: Hotspot } | { kind: 'find'; find: Find };
@@ -45,7 +45,11 @@ const TOOL_LABEL: Record<Tool, string> = {
   gunNest: 'Gun nest',
   siren: 'Siren',
   depot: 'Depot',
+  car: 'Patrol car',
+  van: 'Squad van',
+  bus: 'Bus',
 };
+const VEHICLE_TOOLS: ReadonlySet<Tool> = new Set(['car', 'van', 'bus']);
 const STRUCTURE_PREVIEW: Record<StructureKind, { radius: number; color: number }> = {
   watchtower: { radius: WATCHTOWER.vision, color: 0x8fd3ff },
   gunNest: { radius: GUN_NEST.range, color: 0xff8a3d },
@@ -67,6 +71,9 @@ const MIN_ELLIPSE_PX = 12;
 const FOLLOW_MARGIN = 0.7;
 /** Camera turn per pixel of horizontal right-drag. */
 const ROTATE_RAD_PER_PX = 0.008;
+/** Camera tilt per pixel of vertical right-drag (down tilts towards top-down). */
+const TILT_RAD_PER_PX = 0.006;
+const KEY_TILT_RAD = (12 * Math.PI) / 180;
 const PICK_RADIUS_PX = 16;
 const AGENT_PICK_PX = 12;
 const FOCUS_ZOOM = 2.5;
@@ -108,7 +115,8 @@ type Pointer =
   /** Shift+drag: a circle on the ground growing from the press point out to the pointer. */
   | { mode: 'ellipse'; x0: number; y0: number; x1: number; y1: number }
   /** Right button: drag sideways to rotate; release without moving to command squads. */
-  | { mode: 'orbit'; startX: number; startY: number; px: number; moved: boolean }
+  /** Right button: drag sideways to rotate and up or down to tilt; a click without dragging releases everything. */
+  | { mode: 'orbit'; startX: number; startY: number; px: number; py: number; moved: boolean }
   | { mode: 'barricade'; x: number; y: number }
   | { mode: 'demolish' };
 
@@ -200,7 +208,7 @@ export class Controls {
     for (const b of document.querySelectorAll<HTMLButtonElement>('[data-tool]')) b.classList.toggle('active', b.dataset.tool === tool);
     // The tray buttons name the tool in use, so it's clear what a click on the map will do.
     for (const b of document.querySelectorAll<HTMLButtonElement>('[data-tray]')) {
-      const mine = b.dataset.tray === 'build' ? BUILD_TOOLS.has(tool) && tool !== 'demolish' : tool === 'squad';
+      const mine = b.dataset.tray === 'build' ? BUILD_TOOLS.has(tool) && tool !== 'demolish' : tool === 'squad' || VEHICLE_TOOLS.has(tool);
       b.classList.toggle('active', mine);
       const label = b.querySelector('.tray-label');
       if (label) label.textContent = mine ? TOOL_LABEL[tool] : b.dataset.tray === 'build' ? 'Build' : 'Units';
@@ -305,8 +313,14 @@ export class Controls {
 
   private toggleView(): void {
     this.renderer.setView(!this.renderer.isometric);
+    this.syncViewLabel();
+  }
+
+  /** The 2D/3D button offers whichever view the camera isn't in. */
+  private syncViewLabel(): void {
     const label = document.getElementById('view-toggle');
-    if (label) label.textContent = this.renderer.isometric ? '2D' : '3D';
+    const text = this.renderer.isometric ? '2D' : '3D';
+    if (label && label.textContent !== text) label.textContent = text;
   }
 
   private cycleTo(kind: CycleKind, reverse = false): void {
@@ -386,7 +400,7 @@ export class Controls {
     canvas.setPointerCapture(e.pointerId);
     const g = this.renderer.screenToGround(e.offsetX, e.offsetY);
     if (e.button === 2) {
-      this.pointer = { mode: 'orbit', startX: e.clientX, startY: e.clientY, px: e.clientX, moved: false };
+      this.pointer = { mode: 'orbit', startX: e.clientX, startY: e.clientY, px: e.clientX, py: e.clientY, moved: false };
       return;
     }
     if (e.button === 1) {
@@ -408,6 +422,13 @@ export class Controls {
         this.sim.demolish(g.x, g.y);
         this.pointer = { mode: 'demolish' };
         break;
+      case 'car':
+      case 'van':
+      case 'bus': {
+        const base = baseFor(this.sim.world, this.spawnRef, g.x, g.y);
+        this.place({ kind: 'vehicle', vehicle: this.tool, x: g.x, y: g.y, from: base.ref, cost: this.sim.vehicleCost(this.tool) });
+        break;
+      }
       default:
         this.place({ kind: 'point', tool: this.tool, x: g.x, y: g.y, cost: this.pointCost(this.tool), from: this.tool === 'squad' ? this.spawnRef : undefined });
     }
@@ -442,7 +463,10 @@ export class Controls {
     if (p?.mode === 'orbit') {
       if (!p.moved && Math.hypot(e.clientX - p.startX, e.clientY - p.startY) > DRAG_THRESHOLD_PX) p.moved = true;
       if (p.moved && e.clientX !== p.px) this.renderer.rotateBy((e.clientX - p.px) * ROTATE_RAD_PER_PX);
+      if (p.moved && e.clientY !== p.py) this.renderer.tiltBy((e.clientY - p.py) * TILT_RAD_PER_PX);
       p.px = e.clientX;
+      p.py = e.clientY;
+      this.syncViewLabel();
       return;
     }
     if (p?.mode === 'barricade') {
@@ -451,7 +475,12 @@ export class Controls {
       this.renderer.previewLine(p.x, p.y, g.x, g.y, cost <= this.sim.world.stock.materials);
       return;
     }
-    this.hoverCost = this.tool === 'select' || this.tool === 'demolish' || this.tool === 'barricade' ? null : this.pointCost(this.tool);
+    this.hoverCost =
+      this.tool === 'select' || this.tool === 'demolish' || this.tool === 'barricade'
+        ? null
+        : VEHICLE_TOOLS.has(this.tool)
+          ? this.sim.vehicleCost(this.tool as VehicleKind)
+          : this.pointCost(this.tool as PointTool);
     this.aimRoute(g);
     if (p?.mode === 'demolish') this.sim.demolish(g.x, g.y);
 
@@ -481,7 +510,7 @@ export class Controls {
         this.finishLasso(this.circleOnGround(p));
       }
     }
-    if (p?.mode === 'orbit' && !p.moved) this.command(e.offsetX, e.offsetY);
+    if (p?.mode === 'orbit' && !p.moved) this.releaseAll();
     if (p?.mode === 'barricade') {
       const g = this.renderer.screenToGround(e.offsetX, e.offsetY);
       const materials = this.sim.barricadeCost(p.x, p.y, g.x, g.y);
@@ -491,10 +520,28 @@ export class Controls {
     }
   }
 
+  /**
+   * Left-click selects what's under the pointer. With units selected, clicking anywhere else
+   * (ground, a building, an alert) sends them there instead; clicking another of your units
+   * selects that one, except that an empty van selected picks up the squad clicked.
+   */
   private click(px: number, py: number): void {
+    const sel = this.selection;
+    const units = sel?.kind === 'group' && (sel.squads.some((s) => !s.dead) || sel.vehicles.some((v) => !v.dead));
     const squad = this.squadAtScreen(px, py);
+    if (squad && sel?.kind === 'group') {
+      const van = sel.vehicles.find((v) => v.kind === 'van' && !v.cargo && !v.dead);
+      if (van) {
+        this.sim.collect(van, squad);
+        return;
+      }
+    }
     if (squad) return this.select({ kind: 'group', squads: [squad], vehicles: [], area: null });
     const vehicle = this.vehicleAtScreen(px, py);
+    if (!vehicle && units) {
+      this.command(px, py);
+      return;
+    }
     if (vehicle) return this.select({ kind: 'group', squads: [], vehicles: [vehicle], area: null });
     const agent = this.agentAtScreen(px, py);
     this.onAgent(agent);
@@ -511,28 +558,28 @@ export class Controls {
   }
 
   /**
-   * Right-click: selected squads defend that spot, or run supplies from the building clicked;
-   * selected vehicles drive there (a bus starts collecting residents around it).
+   * Sends the selected units to a point: squads hold it (or run supplies from a producing building
+   * clicked), vehicles drive there (a bus starts collecting residents around it).
    */
   private command(px: number, py: number): void {
     const sel = this.selection;
     if (sel?.kind !== 'group') return;
     const g = this.renderer.screenToGround(px, py);
     const vehicles = sel.vehicles.filter((v) => !v.dead);
-    const squad = this.squadAtScreen(px, py);
-    const van = vehicles.find((v) => v.kind === 'van' && !v.cargo);
-    if (squad && van) {
-      this.sim.collect(van, squad);
-    } else if (vehicles.length && this.sim.drive(vehicles, g.x, g.y) > 0) {
-      this.follow(vehicles[0], g);
-    }
-    if (sel.squads.length === 0) return;
+    if (vehicles.length && this.sim.drive(vehicles, g.x, g.y) > 0) this.follow(vehicles[0], g);
+    const squads = sel.squads.filter((s) => !s.dead);
+    if (squads.length === 0) return;
     const shelter = this.renderer.shelterAtScreen(px, py);
-    if (shelter) {
-      this.sim.orderSupplyRun(sel.squads, shelter);
-      return;
-    }
-    this.sim.orderDefend(sel.squads, g.x, g.y);
+    if (shelter && PRODUCTION[shelter.kind] && this.sim.orderSupplyRun(squads, shelter) > 0) return;
+    this.sim.orderDefend(squads, g.x, g.y);
+  }
+
+  /** Right-click: let go of everything, back to plain selecting. */
+  private releaseAll(): void {
+    this.lasso = null;
+    this.onAgent(null);
+    this.setTool('select');
+    this.select(null);
   }
 
   private executePending(px: number, py: number): void {
@@ -592,26 +639,27 @@ export class Controls {
     this.select({ kind: 'group', squads, vehicles, area });
   }
 
-  /** Recruits a crew, or commissions a vehicle and goes straight to choosing where it drives. */
+  /**
+   * From the Units tray: a crew is planned at the chosen base straight away; a vehicle becomes a
+   * placement tool, so the next click on the map plans where it drives.
+   */
   commission(unit: 'crew' | VehicleKind): void {
-    const centre = this.renderer.screenToGround(window.innerWidth / 2, window.innerHeight / 2);
-    if (unit === 'crew') {
-      this.sim.recruitCrew(this.spawnRef);
+    if (unit !== 'crew') {
+      this.setTool(unit);
       return;
     }
-    const v = this.sim.commissionVehicle(unit, this.spawnRef, centre);
-    if (!v) return;
-    // Keep what the player was looking at in view.
-    this.follow(v, this.renderer.screenToGround(window.innerWidth / 2, window.innerHeight / 2));
-    this.select({ kind: 'group', squads: [], vehicles: [v], area: null });
-    this.beginPending('drive');
-    this.routePreview = { from: v, to: v };
+    const base = baseFor(this.sim.world, this.spawnRef, this.sim.world.hq.x, this.sim.world.hq.y);
+    this.place({ kind: 'crew', x: base.x, y: base.y, from: base.ref, cost: CREW.cost });
   }
 
   /** Drafts the placement when confirming is on; otherwise gives the order straight away. */
   private place(draft: Draft): void {
     if (!settings.confirmPlacements) {
       this.execute(draft);
+      return;
+    }
+    if (draft.kind === 'vehicle' && !this.sim.world.grid.open(this.sim.world.grid.nearestOpen(this.sim.world.grid.cellAt(draft.x, draft.y), 6))) {
+      this.sim.world.say('info', 'warn', "A vehicle can't get there");
       return;
     }
     if (draft.kind === 'point' && !this.canPlace(draft)) {
@@ -631,7 +679,12 @@ export class Controls {
   private execute(d: Draft, pan = true): void {
     const from = this.orderOrigin();
     const follow = (start: { x: number; y: number }, to: { x: number; y: number }) => pan && this.follow(start, to);
-    if (d.kind === 'barricade') {
+    if (d.kind === 'crew') {
+      this.sim.recruitCrew(d.from);
+    } else if (d.kind === 'vehicle') {
+      const v = this.sim.commissionVehicle(d.vehicle, d.from);
+      if (v && this.sim.drive([v], d.x, d.y) > 0) follow(v, d);
+    } else if (d.kind === 'barricade') {
       if (this.sim.placeBarricadeLine(d.x0, d.y0, d.x1, d.y1) > 0) follow(from, { x: (d.x0 + d.x1) / 2, y: (d.y0 + d.y1) / 2 });
     } else if (d.tool === 'squad') {
       const squad = this.sim.placeSquad(d.x, d.y, d.from);
@@ -653,6 +706,11 @@ export class Controls {
 
   undoDraft(): void {
     if (this.drafts.pop()) this.onChange();
+  }
+
+  removeDraft(index: number): void {
+    this.drafts.splice(index, 1);
+    this.onChange();
   }
 
   clearDrafts(): void {
@@ -682,7 +740,7 @@ export class Controls {
    * or from the base a new squad would set out from.
    */
   private aimRoute(g: { x: number; y: number }): void {
-    if (this.tool === 'squad') {
+    if (this.tool === 'squad' || VEHICLE_TOOLS.has(this.tool)) {
       this.routePreview = { from: baseFor(this.sim.world, this.spawnRef, g.x, g.y), to: g };
       return;
     }
@@ -811,6 +869,16 @@ export class Controls {
         break;
       case 'v':
         this.toggleView();
+        break;
+      case 'pageup':
+        e.preventDefault();
+        this.renderer.tiltBy(-KEY_TILT_RAD);
+        this.syncViewLabel();
+        break;
+      case 'pagedown':
+        e.preventDefault();
+        this.renderer.tiltBy(KEY_TILT_RAD);
+        this.syncViewLabel();
         break;
       case 'f':
         this.renderer.fit();

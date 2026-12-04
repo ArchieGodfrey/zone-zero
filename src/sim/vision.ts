@@ -41,12 +41,9 @@ export function computeVision(w: World): void {
     if (s.dead) continue;
     stamp(s.x, s.y, s.kind === 'watchtower' ? WATCHTOWER.vision : VISION.checkpoint * night);
   }
-  for (const v of w.vehicles) {
-    if (v.dead) continue;
-    if (v.kind === 'car') cone(v, VEHICLES.car.vision * Math.max(night, 0.75));
-    else stamp(v.x, v.y, VEHICLES[v.kind].vision * night);
-  }
-  for (const c of w.crews) if (!c.dead) stamp(c.x, c.y, VISION.civilian * night);
+  // Every unit of yours looks ahead in a cone and keeps a small all-round awareness.
+  for (const v of w.vehicles) if (!v.dead) cone(v, VEHICLES[v.kind].vision * (v.kind === 'car' ? Math.max(night, 0.75) : night));
+  for (const c of w.crews) if (!c.dead) cone(c, VISION.crew * night);
   for (const c of w.civilians) if (!c.dead && isHealthy(c)) stamp(c.x, c.y, VISION.civilian * night);
   w.reveals = w.reveals.filter((r) => r.until > w.t);
   for (const r of w.reveals) stampCircle(w, r.x, r.y, r.radius);

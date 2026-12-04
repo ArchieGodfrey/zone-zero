@@ -106,7 +106,7 @@ const UNITS: Item[] = [
     blurb: 'Patrols, scouts, shoots',
     tip: VEHICLE_TEXT.car.effect,
     cost: () => VEHICLES.car.cost,
-    action: { unit: 'car' },
+    action: { tool: 'car' },
   },
   {
     id: 'van',
@@ -114,7 +114,7 @@ const UNITS: Item[] = [
     blurb: 'Drives a squad out',
     tip: VEHICLE_TEXT.van.effect,
     cost: (sim) => sim.vehicleCost('van'),
-    action: { unit: 'van' },
+    action: { tool: 'van' },
   },
   {
     id: 'bus',
@@ -122,7 +122,7 @@ const UNITS: Item[] = [
     blurb: `Evacuates ${VEHICLES.bus.capacity} at a time`,
     tip: VEHICLE_TEXT.bus.effect,
     cost: () => VEHICLES.bus.cost,
-    action: { unit: 'bus' },
+    action: { tool: 'bus' },
   },
 ];
 

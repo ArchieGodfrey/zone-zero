@@ -778,6 +778,27 @@ describe('vehicles', () => {
     assert.ok(Math.hypot(car.vx, car.vy) > 1, 'still moving');
   });
 
+  it('runs down zombies in its way, taking damage for each', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    clearOutbreak(sim);
+    w.squads = [];
+    for (const sh of w.shelters) sh.guards = 0;
+    w.stock.materials = 500;
+    const car = sim.commissionVehicle('car');
+    assert.ok(car);
+    sim.setBehaviour([], [car], { engage: false });
+    const goal = w.grid.nearestOpen(w.grid.cellAt(w.hq.x + 180, w.hq.y), 10);
+    sim.drive([car], w.grid.centreX(goal), w.grid.centreY(goal));
+    run(sim, 1);
+    const z = w.spawnZombie(car.x + Math.cos(car.heading) * 10, car.y + Math.sin(car.heading) * 10);
+    z.speed = 0;
+    run(sim, 10);
+    assert.ok(z.dead, 'run over');
+    assert.ok(car.hp < VEHICLES.car.hp, 'and the car took damage');
+  });
+
   it('strands a vehicle with no fuel', () => {
     const sim = newSim();
     const w = sim.world;
