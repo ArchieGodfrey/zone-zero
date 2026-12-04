@@ -1,3 +1,4 @@
+import { reportOutbreak } from './outbreaks.ts';
 import { polygonArea, polygonCentroid } from '../map/geom.ts';
 import { CELL, entranceCells } from '../map/grid.ts';
 import type { PoiKind } from '../map/types.ts';
@@ -358,6 +359,7 @@ function insideOutbreak(w: World, s: Shelter, turned: number): void {
   s.occupants -= infected;
   w.stats.turned += turned + infected;
   spawnAtDoors(w, s, Math.min(SHELTER.maxSpawnOnOverrun, turned + infected), (x, y) => w.spawnZombie(x, y));
+  reportOutbreak(w, s, true);
   w.say('shelter-outbreak', 'danger', `Infection broke out inside ${s.name}`, s);
   addPanic(w, PANIC.shelterOverrun / 2, 'shelters');
   refreshAccepting(w, s);

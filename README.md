@@ -58,7 +58,7 @@ only downloads a daily live if its map is missing (e.g. when running locally).
 | Right-drag | Sideways rotates, up and down tilts between 3D and the flat map (Q / E turn 45°, Page Up / Down tilt, V jumps between the two) |
 | Wheel · pinch | Zoom |
 | Click | Select a squad, vehicle or whole building; click a person or zombie for a card on what they're doing and feeling; click an alert ring or a find marker for a situation report |
-| Shift+drag | Circle an area (grows from where you press) for directives, plus the units in it; click a home for its own directive buttons |
+| Shift+drag | Circle an area, up to 150 m (grows from where you press), for directives, plus the units in it; click a home for its own directive buttons |
 | Right-click | Let go of everything: deselect and drop the current tool |
 | Left-click with units selected | Send them there: squads hold it (or run supplies from a producing building), vehicles drive there; an empty van picks up a squad clicked |
 | 1 – 9 | Select · Barricade · Checkpoint · Squad · Demolish · Watchtower · Gun nest · Siren · Depot (grouped in the dock's Build and Units menus) |

@@ -75,8 +75,17 @@ export class TopBar {
     el('t-sheltered').textContent = sheltered(w).toLocaleString();
     el('t-evacuated').textContent = w.stats.evacuated.toLocaleString();
     let sighted = 0;
-    for (const z of w.zombies) if (z.visible) sighted++;
+    let hidden = 0;
+    for (const z of w.zombies) {
+      if (z.dead) continue;
+      if (z.visible) sighted++;
+      else hidden++;
+    }
     el('t-zombies').textContent = sighted.toLocaleString();
+    // How many are out of sight stays secret; that there are some does not.
+    const toggle = el('sighted-toggle');
+    toggle.classList.toggle('more-hidden', hidden > 0);
+    (toggle.querySelector('span') as HTMLElement).textContent = hidden > 0 ? 'sighted · more out there' : 'sighted · none hidden';
 
     const band = panicBand(w.panic);
     const meter = el('t-panic');

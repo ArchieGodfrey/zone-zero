@@ -1,3 +1,4 @@
+import { reportOutbreak } from './outbreaks.ts';
 import { ROAD } from '../map/grid.ts';
 import { isHealthy } from './civilians.ts';
 import { CHECKPOINT, NIGHT, PANIC, VEHICLES, type VehicleKind } from './config.ts';
@@ -349,6 +350,7 @@ function tickCarriers(w: World, v: Vehicle, dt: number): void {
   v.carriers = v.carriers.filter((t) => t > 0);
   v.passengers -= turned;
   for (let i = 0; i < turned; i++) w.spawnZombie(v.x + w.rng.range(-2, 2), v.y + w.rng.range(-2, 2));
+  reportOutbreak(w, v, true);
   w.stats.turned += turned;
   w.say('shelter-outbreak', 'danger', `A passenger turned on board a bus ${w.places.describe(v.x, v.y)}`, v);
   damageVehicle(w, v);

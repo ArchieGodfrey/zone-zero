@@ -82,6 +82,9 @@ export const SQUAD = {
   loadSeconds: 3,
   minPickup: 15,
   defendSpacing: 7,
+  /** Hunting squads strafe at this share of their speed while firing, backing off inside strafeMinRange. */
+  strafeSpeed: 0.5,
+  strafeMinRange: 8,
   /** With fall back on, a squad this hurt (share of max HP) retreats to the nearest base. */
   fallBackAt: 0.35,
   /** HP regained per second at a base, once nothing has hit it for healDelay seconds. */

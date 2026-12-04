@@ -54,19 +54,20 @@
       </div>
     </header>
 
-    <aside id="panel" class="game-ui">
+    <aside id="panel" class="game-ui story">
       <header class="brand drag-handle"><h1>ZONE ZERO</h1><span id="title"></span></header>
-      <section id="situation" hidden></section>
-      <section>
-        <h3 data-tip="What everyone in the city is told to do, unless you've given their street an area order.">Zone-wide directive</h3>
-        <div id="zone-directive" class="segmented"></div>
-      </section>
       <section>
         <h3 data-tip="A secondary goal for today, judged at dawn. Meeting it earns supplies, score and standing.">The Minister's request</h3>
         <div id="objective"></div>
       </section>
+      <section id="liaison">
+        <h3 data-tip="The Army can spare help for only a few districts. Your standing decides your place in the queue.">The Army</h3>
+        <div id="liaison-summary"></div>
+        <button id="army-open">Liaison <kbd>M</kbd></button>
+      </section>
       <section id="commendation" hidden></section>
     </aside>
+    <aside id="situation" class="game-ui" hidden></aside>
 
     <aside id="logbox" class="game-ui">
       <header class="drag-handle">
@@ -76,8 +77,8 @@
       <ol id="log"></ol>
     </aside>
 
-    <aside id="army" class="game-ui" hidden></aside>
-    <section id="briefing" class="game-ui" hidden></section>
+    <aside id="army" class="game-ui story" hidden></aside>
+    <section id="briefing" class="game-ui story" hidden></section>
     <div id="toasts" class="game-ui" aria-live="polite"></div>
     <div id="feedback" class="game-ui" role="status"></div>
     <aside id="inspector" class="game-ui" hidden></aside>
@@ -106,9 +107,6 @@
         <button class="tray-button" data-tray="build" data-tip="Build (B)"><span class="key">B</span><span class="tray-label">Build</span><i aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></i></button>
         <button class="tray-button" data-tray="units" data-tip="Units (U)"><span class="key">U</span><span class="tray-label">Units</span><i aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></i></button>
         <button data-tool="demolish" data-tip="Demolish (5): refunds part of the cost, unbuilt orders in full"><span class="key">5</span>Demolish</button>
-      </div>
-      <div class="group">
-        <button id="dock-army" data-tip="Army liaison (M)"><span class="key">M</span>Army</button>
       </div>
     </nav>
 

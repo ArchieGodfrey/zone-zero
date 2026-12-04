@@ -1,20 +1,14 @@
-import { DIRECTIVE_LABEL } from '../sim/directives.ts';
+import { rank } from '../sim/army.ts';
 import { OBJECTIVES, objectiveStatus } from '../sim/objectives.ts';
 import type { Sim } from '../sim/sim.ts';
-import { DIRECTIVES, type Directive } from '../sim/types.ts';
 import { dayClock, el, esc } from './dom.ts';
 
 const REFRESH_MS = 200;
 
-const DIRECTIVE_TIP: Record<Directive, string> = {
-  stay: 'Stay at home: calm and cheap. Homes are quiet, so zombies only notice them up close, but they are weak if attacked.',
-  shelter: 'Go to shelter: people walk to the nearest open shelter. Shelters can be defended but need rations. Raises panic a little.',
-  evacuate: 'Evacuate: people leave through the cordon (or your checkpoints). Safe for them, but raises panic, and carriers who slip out count as breaches.',
-};
 const LOG_LINES = 14;
 const LOG_COLLAPSED_KEY = 'zone-zero:log-collapsed';
 
-/** The left panel (zone-wide directive, today's Minister's request) and the log box below it. */
+/** The story panel (today's Minister's request, the Army) and the log box. */
 export class Hud {
   private readonly sim: Sim;
   private refreshedAt = 0;
@@ -34,11 +28,6 @@ export class Hud {
     });
     el('title').textContent = title;
     el('attribution').textContent = attribution;
-    el('zone-directive').innerHTML = DIRECTIVES.map((d) => `<button data-directive="${d}" data-tip="${DIRECTIVE_TIP[d]}">${DIRECTIVE_LABEL[d]}</button>`).join('');
-    el('zone-directive').addEventListener('click', (e) => {
-      const button = (e.target as HTMLElement).closest('button');
-      if (button?.dataset.directive) sim.setZoneDirective(button.dataset.directive as Directive);
-    });
   }
 
   update(): void {
@@ -47,9 +36,8 @@ export class Hud {
     this.refreshedAt = now;
     const w = this.sim.world;
 
-    for (const b of el('zone-directive').querySelectorAll<HTMLButtonElement>('button')) {
-      b.classList.toggle('active', b.dataset.directive === w.zoneDirective);
-    }
+    const others = w.rivals.length + 1;
+    el('liaison-summary').innerHTML = `Standing <b>${Math.floor(w.standing).toLocaleString()}</b> · priority <b>#${rank(w)}</b> of ${others}`;
 
     // While the briefing is up it shows the request itself.
     (el('objective').parentElement as HTMLElement).hidden = w.status === 'preparing';

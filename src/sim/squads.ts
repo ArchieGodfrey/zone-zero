@@ -7,7 +7,7 @@ import { addPanic } from './panic.ts';
 import { findPath } from './pathfind.ts';
 import { bases, nearestBase } from './logistics.ts';
 import type { Resource } from './types.ts';
-import type { Point, Shelter, Squad, World } from './world.ts';
+import type { Point, Shelter, Squad, World, Zombie } from './world.ts';
 
 const RETURN_SLACK_M = 4;
 
@@ -34,6 +34,7 @@ export function createSquad(w: World, x: number, y: number): Squad {
     elite: false,
     leavesAt: Infinity,
     stance: 'hunt',
+    strafeSide: w.rng.next() < 0.5 ? -1 : 1,
     fallBack: true,
     returnTo: null,
   };
@@ -84,11 +85,13 @@ export function updateSquads(w: World, dt: number): void {
     const oy = s.y;
     reload(w, s, dt);
     recover(w, s, dt);
-    const shooting = shoot(w, s, dt);
-    // Defenders hold still while shooting; anyone with somewhere to be shoots on the move.
-    if (!shooting || s.ordered) {
+    const target = shoot(w, s, dt);
+    // Anyone with somewhere to be shoots on the move; hunters strafe; squads holding stand and fire.
+    if (!target || s.ordered) {
       if (s.mission.kind === 'supply') supplyRun(w, s, dt);
       else defend(w, s, dt);
+    } else if (s.stance === 'hunt' && !s.returnTo) {
+      strafe(w, s, target, dt);
     }
     s.vx = (s.x - ox) / dt;
     s.vy = (s.y - oy) / dt;
@@ -131,10 +134,11 @@ function reload(w: World, s: Squad, dt: number): void {
   w.stock.ammo -= n;
 }
 
-function shoot(w: World, s: Squad, dt: number): boolean {
+/** Fires at the nearest zombie in range and line of sight; returns it, or undefined if none. */
+function shoot(w: World, s: Squad, dt: number): Zombie | undefined {
   s.cooldown -= dt;
   const target = w.zombieHash.nearest(s.x, s.y, SQUAD.range, (z) => !z.dead && clearLine(w.grid, s.x, s.y, z.x, z.y, false));
-  if (!target) return false;
+  if (!target) return undefined;
   s.heading = Math.atan2(target.y - s.y, target.x - s.x);
   if (s.cooldown <= 0 && s.magazine >= 1) {
     s.cooldown = SQUAD.reload;
@@ -142,7 +146,30 @@ function shoot(w: World, s: Squad, dt: number): boolean {
     const night = s.elite || w.equipment.has('nightvision') ? 0 : NIGHT.squadAccuracy * w.dark;
     fire(w, s.x, s.y, target, SQUAD.accuracy + w.mods.squadAccuracy + (s.elite ? ARMY.guard.accuracy : 0) - night);
   }
-  return true;
+  return target;
+}
+
+/**
+ * Moves while firing: sideways around the target, or straight back if it is too close. Each squad
+ * circles one way and switches when blocked; it won't strafe out past its patrol radius.
+ */
+function strafe(w: World, s: Squad, target: Zombie, dt: number): void {
+  const dx = s.x - target.x;
+  const dy = s.y - target.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const step = SQUAD.speed * SQUAD.strafeSpeed * w.mods.squadSpeed * dt;
+  const side = s.strafeSide;
+  const [ux, uy] = d < SQUAD.strafeMinRange ? [dx / d, dy / d] : [(-dy / d) * side, (dx / d) * side];
+  const nx = s.x + ux * step;
+  const ny = s.y + uy * step;
+  if (Math.hypot(nx - s.postX, ny - s.postY) > SQUAD.leash) {
+    s.strafeSide = -side;
+    return;
+  }
+  const cell = w.grid.cellAt(s.x, s.y);
+  const before = s.x + s.y;
+  moveToward(w, s, nx, ny, step, cell, true);
+  if (s.x + s.y === before) s.strafeSide = -side;
 }
 
 function defend(w: World, s: Squad, dt: number): void {

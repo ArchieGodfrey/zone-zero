@@ -616,6 +616,15 @@ button.stat {
   color: var(--faint);
 }
 
+#sighted-toggle.more-hidden b::after {
+  content: '+';
+  margin-left: 1px;
+  font-size: 0.7em;
+  vertical-align: top;
+  color: var(--zombie);
+  opacity: 0.8;
+}
+
 .stat.zombies b {
   color: var(--zombie);
 }
@@ -932,6 +941,36 @@ button.stat {
 
 #agent-card dd {
   margin: 0;
+}
+
+/* --- Story: the Minister, the Army, the briefing. They share the tutorial's look, so the
+   narrative reads apart from the panels that run the game. --- */
+
+.story {
+  background: var(--panel-solid) !important;
+  border: 1px solid rgba(var(--accent-rgb), 0.45) !important;
+  border-top: 4px solid var(--accent) !important;
+}
+
+.story h3 {
+  color: var(--accent);
+}
+
+.story h3::before {
+  background: var(--accent);
+}
+
+#liaison-summary {
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+#liaison-summary b {
+  color: var(--text);
+}
+
+#army-open {
+  width: 100%;
 }
 
 /* --- First-time tutorial --- */
@@ -1771,6 +1810,11 @@ button.stat {
   border: 1px solid var(--c);
 }
 
+/* A report, not a sighting: striped, and a little faded. */
+.alert-pin.unconfirmed .diamond {
+  background: repeating-linear-gradient(-45deg, var(--c) 0 4px, color-mix(in srgb, var(--c) 45%, transparent) 4px 8px);
+}
+
 /* Critical incidents beat; the rest hold still so the eye goes to what matters. */
 .alert-pin.critical .diamond {
   animation: pin-beat 0.9s ease-in-out infinite;
@@ -2451,11 +2495,21 @@ button kbd {
 
 /* --- Situation report --- */
 
+/* The situation report is a game panel of its own, above the log. */
 #situation {
-  border: 1px solid var(--border-strong) !important;
-  border-radius: 8px;
-  padding: 12px !important;
-  background: rgba(var(--info-rgb), 0.05);
+  position: fixed;
+  left: 10px;
+  bottom: 260px;
+  width: 290px;
+  max-height: calc(100vh - var(--top) - 300px);
+  overflow: auto;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(14px);
+  z-index: 2;
 }
 
 #situation header {

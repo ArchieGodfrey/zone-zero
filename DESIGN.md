@@ -206,10 +206,20 @@ walls with a mat outside; that is where people go in and out and where zombies g
 
 ## 3. Directives (the government layer)
 
-There is a **zone-wide directive** (default: *Stay at home*) and any number of **area directives**,
-painted by circling an area (or clicking a home) and choosing *Stay home*, *Go to shelter*, *Send to …* (a specific
-shelter), *Evacuate* or *Clear*. Areas are tinted on the map: teal for shelter, amber for evacuate.
-Each directive applies to the homes and street civilians inside the area, now and later.
+Everyone stays at home unless told otherwise; there is no city-wide order, because the job is to
+keep calm and contain the threat, not empty the map. **Area directives** are painted by circling an
+area (at most 150 m in radius) or clicking a home, and choosing *Stay home*, *Go to shelter*,
+*Send to …* (a specific shelter), *Evacuate* or *Clear*. Each applies to the homes and street
+civilians inside the area, now and later, and keeps an outline and label on the map.
+
+## 3a. Outbreak sites
+
+Every outbreak is marked until it is contained: the first one, nightfall nests, carriers turning in
+homes, shelters or buses, and people turning in the street. Ones the player saw are pinned exactly
+(60 m); ones that happened in the fog show as an *unconfirmed reports* search area (140 m, drawn up
+to 70 m off the real spot). A site is contained once no zombie at all, seen or not, has been within
+it for 20 s; the player is told. The sighted count gains a "+" (and "more out there") while any
+zombie is still unseen, without saying how many.
 
 Typical play: set *Go to shelter* or *Evacuate* around the outbreak during the briefing, keep
 everyone else at home, and widen the area as the outbreak moves.
@@ -351,7 +361,7 @@ Units react on their own by rules the player can change in their panel:
 
 | Unit | Order | Options |
 |---|---|---|
-| Squad | Stance | **Hunt** within 120 m of its post (default) · **Hold** the post, shooting only what comes in range |
+| Squad | Stance | **Hunt** within 120 m of its post (default), strafing sideways at half speed while firing and backing off inside 8 m · **Hold** the post, standing to shoot what comes in range |
 | Squad | When badly hurt | **Fall back** (default): at 35% HP it retreats to the nearest base, heals 0.15 HP/s once unhurt for 5 s, then returns to its post · **Stand** |
 | Patrol car | On the way | **Stop and fight** (default) · **Press on**, fighting only on arrival. Either way, a moving car runs down any zombie in its path (2.4 m), losing 0.5 HP for each |
 | Patrol car | On arrival | **Patrol** (default) · **Hold** |

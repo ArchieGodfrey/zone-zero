@@ -48,6 +48,8 @@ export interface View {
   drafts: readonly Draft[];
   /** While recruiting: the bases units can set out from, and which one is chosen ('nearest' for none). */
   bases: { list: readonly Base[]; chosen: string } | null;
+  /** Animations hold still while paused. */
+  paused: boolean;
   /** While choosing where a unit should go: from the unit to the pointer. */
   routePreview: { from: { x: number; y: number }; to: { x: number; y: number } } | null;
 }
@@ -130,6 +132,11 @@ export class Renderer {
   private readonly hqAnchor: { x: number; y: number; z: number };
   private shadowReach = 0;
   private flight: Flight | null = null;
+  /**
+   * Real time that only runs while the game does: map animations move at the same pace at any
+   * game speed, and hold still when paused.
+   */
+  private animMs = 0;
   private turn: Turn | null = null;
 
   constructor(stage: HTMLElement, w: World) {
@@ -226,6 +233,7 @@ export class Renderer {
   }
 
   frame(w: World, view: View, dtMs: number): void {
+    if (!view.paused) this.animMs += dtMs;
     this.advanceTurn(dtMs);
     this.advanceFlight(dtMs);
     this.rig.advance(dtMs);
@@ -240,13 +248,13 @@ export class Renderer {
     this.buildings.sync(w, now, building);
     this.trees.sync(w, now);
     this.doors.sync(w, now);
-    this.agents.sync(w, zoom, this.rig.iso && settings.ghosts, sel?.kind === 'group' ? new Set(sel.squads) : NO_SQUADS);
+    this.agents.sync(w, zoom, this.animMs / 1000, this.rig.iso && settings.ghosts, sel?.kind === 'group' ? new Set(sel.squads) : NO_SQUADS);
 
     const marks = this.ground.marks.begin();
     const overhead = this.overhead.begin();
     this.drawAlerts(view.alerts, now);
     this.drawSelection(w, view, building);
-    this.units.sync(w, marks, zoom, sel?.kind === 'group' ? new Set(sel.vehicles) : NO_VEHICLES);
+    this.units.sync(w, marks, zoom, this.animMs, sel?.kind === 'group' ? new Set(sel.vehicles) : NO_VEHICLES);
     this.drawShots(w);
     if (settings.routeArcs) this.drawRoutes(w);
     this.drawRoutePreview(view, now);
@@ -460,6 +468,17 @@ export class Renderer {
     // One soft ring marks the spot under each incident's pin.
     for (const a of alerts) {
       const color = ALERT_COLOR[a.kind];
+      if (a.radius) {
+        // An outbreak's area: solid where it was seen, dashed where it's only a report.
+        const segments = 72;
+        for (let i = 0; i < segments; i++) {
+          if (!a.precise && i % 2) continue;
+          const a0 = (i / segments) * Math.PI * 2;
+          const a1 = ((i + 1) / segments) * Math.PI * 2;
+          marks.segment(a.x + Math.cos(a0) * a.radius, a.y + Math.sin(a0) * a.radius, a.x + Math.cos(a1) * a.radius, a.y + Math.sin(a1) * a.radius, 0.3, 2.5 * px, color, 0.7);
+        }
+        if (!a.precise) marks.disc(a.x, a.y, a.radius, 0.28, color, 0.06, 48);
+      }
       marks.ring(a.x, a.y, (PULSE_MIN_PX + PULSE_GROW_PX * phase) * px, 0.3, 2.5 * px, color, (1 - phase) * 0.7);
       marks.disc(a.x, a.y, 3 * px, 0.3, color, 0.9, 16);
     }
@@ -509,7 +528,7 @@ export class Renderer {
   /** Dashes run on sim time, so they hold still while the game is paused. */
   private drawRoutes(w: World): void {
     const px = 1 / this.zoom;
-    const phase = ((w.t * 1000) % ROUTE_DASH_MS) / ROUTE_DASH_MS;
+    const phase = (this.animMs % ROUTE_DASH_MS) / ROUTE_DASH_MS;
     const arc = (x0: number, y0: number, x1: number, y1: number, colour: number, alpha: number) =>
       this.overhead.arc(x0, y0, x1, y1, Math.min(40, Math.hypot(x1 - x0, y1 - y0) * 0.22), 2.5 * px, 9 * px, colour, alpha, ROUTE_ARC_SEGMENTS, phase);
     const busy = new Set<number>();
@@ -564,7 +583,7 @@ export class Renderer {
   /** Areas sent to one particular shelter: a slow arc from the area to it. */
   private drawSendTo(w: World): void {
     const px = 1 / this.zoom;
-    const phase = ((w.t * 1000) % (ROUTE_DASH_MS * 2)) / (ROUTE_DASH_MS * 2);
+    const phase = (this.animMs % (ROUTE_DASH_MS * 2)) / (ROUTE_DASH_MS * 2);
     for (const o of w.areaOrders) {
       if (o.target < 0) continue;
       const cell = w.grid.cellAt(o.x, o.y);

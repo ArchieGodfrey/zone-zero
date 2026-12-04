@@ -1,6 +1,7 @@
 import type { Renderer } from '../render/renderer.ts';
 import { NIGHT } from '../sim/config.ts';
 import { zombieClusters } from '../sim/hotspots.ts';
+import { activeOutbreaks } from '../sim/outbreaks.ts';
 import type { PanicSource } from '../sim/panic.ts';
 import type { World } from '../sim/world.ts';
 import { el } from './dom.ts';
@@ -61,7 +62,18 @@ function sighted(w: World, renderer: Renderer, flyTo: (x: number, y: number) => 
     detail: place,
     pick: () => flyTo(s.x, s.y),
   }));
-  return { title: 'Sighted', rows: [...now, ...earlier], empty: 'No zombies in sight. More may be hiding in the fog.' };
+  const sites: MenuRow[] = activeOutbreaks(w).map((o) => ({
+    icon: o.precise ? 'outbreak' : 'virus',
+    label: o.precise ? 'Outbreak not yet contained' : 'Unconfirmed reports',
+    detail: o.place,
+    pick: () => flyTo(o.x, o.y),
+  }));
+  const hidden = w.zombies.some((z) => !z.dead && !z.visible);
+  return {
+    title: hidden ? 'Sighted · more out there' : 'Sighted',
+    rows: [...now, ...earlier, ...sites],
+    empty: hidden ? 'None in sight, but some are still out there.' : 'No zombies left that anyone knows of.',
+  };
 }
 
 function panic(w: World): MenuContent {

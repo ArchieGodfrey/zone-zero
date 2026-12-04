@@ -1,3 +1,4 @@
+import { reportOutbreak, seenAt } from './outbreaks.ts';
 import { civilianWalkFactor } from './clock.ts';
 import { CIVILIAN, CHECKPOINT, PANIC, STANDING, VIRUS } from './config.ts';
 import { redirect } from './directives.ts';
@@ -39,6 +40,7 @@ export function updateCivilians(w: World, dt: number): void {
         c.dead = true;
         w.stats.turned++;
         w.spawnZombie(c.x, c.y);
+        reportOutbreak(w, c, seenAt(w, c));
         continue;
       }
     }

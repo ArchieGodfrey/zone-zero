@@ -86,6 +86,8 @@ export interface Squad extends Point {
   leavesAt: number;
   /** Hunt around the post, or hold it and only shoot what comes in range. */
   stance: Stance;
+  /** Which way a hunting squad circles while strafing: 1 or -1. */
+  strafeSide: number;
   /** Retreat to the nearest base to recover when badly hurt. */
   fallBack: boolean;
   /** The post to go back to once recovered, while falling back. */
@@ -295,6 +297,13 @@ export interface Shot {
 export interface Outbreak extends Point {
   t: number;
   place: string;
+  /** How far around (x, y) it covers: small when seen, a search area when only reported. */
+  radius: number;
+  /** Seen happen, so pinned exactly; otherwise (x, y) is only roughly where it is. */
+  precise: boolean;
+  contained: boolean;
+  /** When the site last had no zombies near it. */
+  quietSince: number;
 }
 
 export interface Bash extends Point {
@@ -416,6 +425,7 @@ export class World {
   readonly equipment = new Set<EquipmentId>();
   shots: Shot[] = [];
   outbreaks: Outbreak[] = [];
+  outbreakTimer = 0;
   bashes: Bash[] = [];
   exitCells: number[] = [];
   /** Where supply runs deliver: a door of the HQ building. */

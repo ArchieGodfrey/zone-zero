@@ -199,6 +199,7 @@ export class Badges {
       const pin = (this.pins[i] ??= this.makePin('alert-pin'));
       const style = ALERT_STYLE[a.kind];
       this.dress(pin, style, a.urgency >= CRITICAL, a.count);
+      pin.classList.toggle('unconfirmed', a.precise === false);
       pin.dataset.tip = a.label;
       pin.onclick = () => this.onAlert(a);
       place(pin, toScreen(a.x, a.y, 0), size);

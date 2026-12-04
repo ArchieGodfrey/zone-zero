@@ -1,3 +1,4 @@
+import { reportOutbreak } from './outbreaks.ts';
 import { polygonArea } from '../map/geom.ts';
 import { CELL } from '../map/grid.ts';
 import type { PoiKind } from '../map/types.ts';
@@ -60,7 +61,7 @@ export function startCampaign(w: World): void {
   }
   seedCarriers(w, at, CAMPAIGN.hiddenCarriers);
   const place = w.places.describe(at.x, at.y);
-  w.outbreaks.push({ ...at, t: 0, place });
+  reportOutbreak(w, at, true);
   w.reveals.push({ ...at, radius: 50, until: Infinity });
   w.say('outbreak', 'danger', `Outbreak reported ${place}`, at);
 
@@ -103,6 +104,7 @@ function nightfall(w: World): void {
       w.spawnZombie(p.x, p.y);
     }
     seedCarriers(w, { x: w.grid.centreX(cell), y: w.grid.centreY(cell) }, CAMPAIGN.nestCarriers + w.stage);
+    reportOutbreak(w, { x: w.grid.centreX(cell), y: w.grid.centreY(cell) }, false);
     places.push(compass(w, w.grid.centreX(cell), w.grid.centreY(cell)));
   }
   w.say('nightfall', 'warn', `Night falls. Unconfirmed reports of attacks ${[...new Set(places)].join(' and ')}.`);

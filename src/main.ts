@@ -125,8 +125,8 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   };
   controls.onMenu = () => gameMenu.open();
   renderer.setIncidentHandlers({
-    onAlert: (alert) => controls.onInfo({ kind: 'alert', alert }),
-    onFind: (find) => controls.onInfo({ kind: 'find', find }),
+    onAlert: (alert) => controls.sendSelectedTo(alert.x, alert.y) || controls.onInfo({ kind: 'alert', alert }),
+    onFind: (find) => controls.sendSelectedTo(find.x, find.y) || controls.onInfo({ kind: 'find', find }),
     onFocus: (x, y) => controls.flyTo(x, y),
     onPickBase: (ref) => controls.pickBase(ref),
   });
@@ -138,6 +138,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const agentCard = new AgentCard(el('agent-card'), w, (x, y, z) => renderer.groundToScreen(x, y, z));
   controls.onAgent = (subject) => agentCard.show(subject);
   el('army-toggle').addEventListener('click', () => army.toggle());
+  el('army-open').addEventListener('click', () => army.toggle());
 
   // The briefing is a pause: show it as one, and run at 1× once the response begins.
   controls.setSpeed(0);
@@ -159,7 +160,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     const now = performance.now();
     if (now - alertsAt > ALERT_REFRESH_MS) {
       alertsAt = now;
-      currentAlerts = w.status === 'preparing' ? w.outbreaks.map((o) => ({ kind: 'outbreak', x: o.x, y: o.y, urgency: 3, label: o.place })) : alerts(w);
+      currentAlerts = alerts(w);
     }
     controls.update(deltaMS);
     renderer.frame(
@@ -171,6 +172,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
         lasso: controls.lasso,
         drafts: controls.drafts,
         routePreview: controls.routePreview,
+        paused: controls.speed === 0,
         bases: tray.current === 'units' || ['squad', 'car', 'van', 'bus'].includes(controls.tool) ? { list: baseList(w), chosen: controls.spawnFrom } : null,
       },
       deltaMS,

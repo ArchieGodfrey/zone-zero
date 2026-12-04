@@ -1,3 +1,4 @@
+import { updateOutbreaks } from './outbreaks.ts';
 import { pointInPolygon } from '../map/geom.ts';
 import { buildGrid, CELL, type Grid } from '../map/grid.ts';
 import type { MapData, Pt } from '../map/types.ts';
@@ -108,6 +109,7 @@ export class Sim {
     updateHomes(w, dt);
     updateZombies(w, dt);
     updateCivilians(w, dt);
+    updateOutbreaks(w, dt);
     collectFinds(w);
     updateArmy(w, dt);
     updatePanic(w, dt, this.calmingBuildings());

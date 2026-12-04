@@ -24,8 +24,12 @@ const STEPS: Step[] = [
   },
   {
     target: '#panel',
+    title: 'Your brief',
+    body: "The Minister's request for today and your standing with the Army. Everything in a yellow-topped panel is the story; the rest is yours to run.",
+  },
+  {
     title: 'Orders to the public',
-    body: 'Tell everyone to stay home, go to a shelter or evacuate. Shift+drag a circle to give one area its own order, or click a home.',
+    body: 'Everyone stays at home unless you say otherwise. Shift+drag a circle to move one area to a shelter or out of the zone, or click a home. Keep it local: every order spreads fear.',
   },
   { target: '[data-tray="build"]', title: 'Build', body: 'Barricades, checkpoints and structures. A work crew walks out to build each one.' },
   { target: '[data-tray="units"]', title: 'Units', body: 'Squads, work crews and vehicles. Select a unit, then click the map to send it there.' },

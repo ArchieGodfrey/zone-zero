@@ -157,12 +157,12 @@ export class Agents {
     this.zombies = new Crowd(parent, zombieGeometry(), new MeshLambertMaterial({ emissive: ZOMBIE_GLOW }), ghost);
   }
 
-  /** `ghosts`: also draw silhouettes through buildings. Animation runs on sim time, so pausing freezes it. */
-  sync(w: World, zoom: number, ghosts: boolean, selected: ReadonlySet<Squad>): void {
+  /** `ghosts`: also draw silhouettes through buildings. `animS` only runs while the game does. */
+  sync(w: World, zoom: number, animS: number, ghosts: boolean, selected: ReadonlySet<Squad>): void {
     this.people.begin(w.civilians.length + w.squads.length * 4 + w.crews.length);
     this.zombies.begin(w.zombies.length);
     const base = Math.min(MAX_SCALE, Math.max(BASE_SCALE, MIN_FIGURE_PX / (FIGURE_HEIGHT_M * zoom)));
-    const t = w.t;
+    const t = animS;
     const place = (crowd: Crowd, x: number, y: number, vx: number, vy: number, id: number, colour: Color, facing?: number) => {
       const scale = crowd === this.zombies ? base * ZOMBIE_SCALE : base;
       const moving = Math.abs(vx) + Math.abs(vy) > MOVING;

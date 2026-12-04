@@ -123,7 +123,7 @@ export class OrderBar {
       sections.push(`<header class="summary"><b>This area</b> ${homes} homes · ${residents} residents · ${people} on the street
         <button class="link close" data-order="close" aria-label="Close">✕</button></header>
         ${directiveButtons(current, 'data-directive', true)}
-        <button class="link clear" data-directive="clear" data-tip="Remove this area's order: they follow the zone-wide directive again.">Clear the area order</button>`);
+        <button class="link clear" data-directive="clear" data-tip="Lift this area's order: residents go back to staying at home.">Clear the area order</button>`);
     }
     const units: string[] = [];
     if (squads.length) units.push(`${squads.length} squad${squads.length > 1 ? 's' : ''}`);

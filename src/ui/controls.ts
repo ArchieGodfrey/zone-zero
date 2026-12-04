@@ -65,6 +65,8 @@ const MAX_ZOOM_PER_EVENT = 0.25;
 const MOUSE_WHEEL_MIN_DELTA = 40;
 const DRAG_THRESHOLD_PX = 5;
 const ELLIPSE_POINTS = 40;
+/** The largest area one order can cover. */
+const MAX_AREA_RADIUS_M = 150;
 const SQUAD_MODE: Record<Squad['mode'], string> = { hold: 'Holding', hunt: 'Hunting', move: 'Moving', return: 'Returning', supply: 'Supply run' };
 const MIN_ELLIPSE_PX = 12;
 /** When following an order, keep this much of the screen around the route. */
@@ -285,7 +287,6 @@ export class Controls {
       }
     });
     // Picking a chip makes it what Tab cycles; picking the active chip again jumps to the next one.
-    document.getElementById('dock-army')?.addEventListener('click', () => this.onToggleArmy());
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tray]')) {
       button.addEventListener('click', () => this.onTray(button.dataset.tray as TrayKind));
     }
@@ -574,6 +575,21 @@ export class Controls {
     this.sim.orderDefend(squads, g.x, g.y);
   }
 
+  /**
+   * Sends the selected units to a map marker (a find, an alert): squads hold that spot and
+   * vehicles drive there. Returns false when no units are selected, so the marker opens instead.
+   */
+  sendSelectedTo(x: number, y: number): boolean {
+    const sel = this.selection;
+    if (sel?.kind !== 'group') return false;
+    const squads = sel.squads.filter((s) => !s.dead);
+    const vehicles = sel.vehicles.filter((v) => !v.dead);
+    if (squads.length === 0 && vehicles.length === 0) return false;
+    if (vehicles.length) this.sim.drive(vehicles, x, y);
+    if (squads.length) this.sim.orderDefend(squads, x, y);
+    return true;
+  }
+
   /** Right-click: let go of everything, back to plain selecting. */
   private releaseAll(): void {
     this.lasso = null;
@@ -617,7 +633,8 @@ export class Controls {
   private circleOnGround(drag: { x0: number; y0: number; x1: number; y1: number }): Pt[] {
     const c = this.renderer.screenToGround(drag.x0, drag.y0);
     const edge = this.renderer.screenToGround(drag.x1, drag.y1);
-    const r = Math.hypot(edge.x - c.x, edge.y - c.y);
+    // Orders are local: a circle can't cover the city.
+    const r = Math.min(MAX_AREA_RADIUS_M, Math.hypot(edge.x - c.x, edge.y - c.y));
     const out: Pt[] = [];
     for (let i = 0; i < ELLIPSE_POINTS; i++) {
       const a = (i / ELLIPSE_POINTS) * Math.PI * 2;

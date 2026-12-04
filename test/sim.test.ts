@@ -5,6 +5,8 @@ import type { Pt } from '../src/map/types.ts';
 import { ARMY, CAMPAIGN, CLOCK, HOME, SQUAD, TICK, VEHICLES } from '../src/sim/config.ts';
 import { fire } from '../src/sim/combat.ts';
 import { baseList } from '../src/sim/logistics.ts';
+import { reportOutbreak } from '../src/sim/outbreaks.ts';
+import { alerts } from '../src/sim/hotspots.ts';
 import { atHome } from '../src/sim/director.ts';
 import { computeVision } from '../src/sim/vision.ts';
 import { damageShelter, maxHp } from '../src/sim/shelters.ts';
@@ -665,11 +667,46 @@ describe('logistics', () => {
     for (let t = 0; t < 200 && !w.structures.some((s) => s.kind === 'siren'); t++) run(sim, 1);
     const siren = w.structures.find((s) => s.kind === 'siren');
     assert.ok(siren);
+    // Nobody else nearby: a zombie with prey in reach would chase that instead.
+    w.civilians = [];
     const road = (v: number) => Math.round((v - BLOCK / 2) / BLOCK) * BLOCK + BLOCK / 2;
     const z = w.spawnZombie(road(siren.x - 60), road(siren.y) + BLOCK / 2);
+    z.speed = 1.6;
     const before = Math.hypot(z.x - siren.x, z.y - siren.y);
     run(sim, 15);
     assert.ok(Math.hypot(z.x - siren.x, z.y - siren.y) < before - 10);
+  });
+});
+
+describe('outbreak sites', () => {
+  it('keeps an outbreak marked until every zombie near it is gone, seen or not', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    keepDayOpen(sim);
+    w.squads = [];
+    const site = w.outbreaks[0];
+    assert.ok(site && site.precise && !site.contained);
+    const hidden = w.spawnZombie(site.x + 10, site.y);
+    hidden.speed = 0;
+    run(sim, 40);
+    assert.equal(site.contained, false, 'a zombie is still there');
+    hidden.dead = true;
+    run(sim, 30);
+    assert.ok(site.contained);
+    assert.ok(!alerts(w).some((a) => a.kind === 'outbreak' && a.x === site.x && a.y === site.y));
+  });
+
+  it('marks outbreaks that happen in the fog as a rough search area', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    const far = w.homes.find((h) => h.active && !w.visible[h.cell]);
+    assert.ok(far);
+    reportOutbreak(w, far, false);
+    const site = w.outbreaks[w.outbreaks.length - 1];
+    assert.equal(site.precise, false);
+    assert.ok(Math.hypot(site.x - far.x, site.y - far.y) <= site.radius, 'the real spot is inside the search area');
   });
 });
 

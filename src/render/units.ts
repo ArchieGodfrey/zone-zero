@@ -131,14 +131,14 @@ export class Units {
     this.blueprints.renderOrder = 6;
   }
 
-  sync(w: World, marks: Sketch, zoom: number, selected: ReadonlySet<Vehicle>): void {
+  sync(w: World, marks: Sketch, zoom: number, animMs: number, selected: ReadonlySet<Vehicle>): void {
     if (w.structureVersion !== this.structureVersion) {
       this.structureVersion = w.structureVersion;
       this.syncStructures(w.structures);
     }
     this.syncVehicles(w, marks, zoom, selected);
     this.syncBlueprints(w, marks, zoom);
-    this.drawSirens(w, marks, zoom);
+    this.drawSirens(w, marks, zoom, animMs);
   }
 
   private syncStructures(list: Structure[]): void {
@@ -247,12 +247,12 @@ export class Units {
     }
   }
 
-  private drawSirens(w: World, marks: Sketch, zoom: number): void {
+  private drawSirens(w: World, marks: Sketch, zoom: number, animMs: number): void {
     const px = 1 / zoom;
     for (const s of w.structures) {
       if (s.dead || s.kind !== 'siren') continue;
       for (const offset of [0, 0.5]) {
-        const phase = ((w.t * 1000 / SIREN_PULSE_MS + offset) % 1 + 1) % 1;
+        const phase = ((animMs / SIREN_PULSE_MS + offset) % 1 + 1) % 1;
         marks.ring(s.x, s.y, 4 + phase * SIREN_REACH_M, 0.2, 2.5 * px, STRUCTURE_COLOR.siren, 1 - phase);
       }
     }

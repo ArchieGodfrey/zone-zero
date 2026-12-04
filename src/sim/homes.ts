@@ -1,3 +1,4 @@
+import { reportOutbreak, seenAt } from './outbreaks.ts';
 import { polygonArea, polygonCentroid } from '../map/geom.ts';
 import { entranceCells } from '../map/grid.ts';
 import { HOME, PANIC } from './config.ts';
@@ -154,6 +155,7 @@ function breachHome(w: World, h: Home, cause: 'inside' | 'break-in'): void {
   h.breached = true;
   h.hp = 0;
   spawnAtDoors(w, h, zombies, (x, y) => w.spawnZombie(x, y));
+  if (cause === 'inside') reportOutbreak(w, h, seenAt(w, h));
   spawnAtDoors(w, h, survivors, (x, y) => w.spawnCivilian(x, y, 'flee'));
   w.stats.turned += zombies;
   w.stats.homesBreached++;
