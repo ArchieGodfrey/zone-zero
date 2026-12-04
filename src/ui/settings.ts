@@ -14,6 +14,8 @@ export interface Settings {
   alertArrows: boolean;
   /** Multiplier on wheel and pinch zoom speed. */
   zoomSpeed: number;
+  /** Dragging sideways turns the camera the other way. */
+  invertX: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -24,6 +26,7 @@ const DEFAULTS: Settings = {
   ghosts: true,
   alertArrows: true,
   zoomSpeed: 1,
+  invertX: true,
 };
 
 function load(): Settings {

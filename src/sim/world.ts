@@ -1,3 +1,4 @@
+import type { TrafficCar } from './traffic.ts';
 import type { UnlockId } from './unlocks.ts';
 import type { Grid } from '../map/grid.ts';
 import type { MapData, PoiKind, Pt } from '../map/types.ts';
@@ -99,6 +100,11 @@ export interface Squad extends Point {
   queue: Point[];
   /** Spare ammo beyond the magazine. */
   pack: number;
+  /** Escorting this civilian's group, or -1. */
+  escort: number;
+  /** Heading for unexplored ground, one stretch after another. */
+  scouting: boolean;
+  escortTimer: number;
   routeIndex: number;
   /** Which way a hunting squad circles while strafing: 1 or -1. */
   strafeSide: number;
@@ -168,6 +174,12 @@ export interface Shelter extends Point {
   store: Stock;
   /** Out of food: people start leaving. */
   hungry: boolean;
+  /** Duties for the people sheltering: auto lets the building decide. */
+  duties: { auto: boolean; scavenge: number; protect: number };
+  /** Scavengers out now and when they're due back. */
+  scavenging: { out: number; back: number };
+  /** People posted on the doors right now. */
+  protectors: number;
   secured: boolean;
   speciality: Speciality | null;
 }
@@ -333,6 +345,9 @@ export interface Vehicle extends Point {
   ammo: number;
   /** A lorry's current delivery. */
   job: SupplyJob | null;
+  escort: number;
+  scouting: boolean;
+  escortTimer: number;
 }
 
 /** A lorry's trip: collect from one building, deliver to another. Refs are node refs (see supplies.ts). */
@@ -567,9 +582,11 @@ export class World {
   pendingUnlocks = new Map<UnlockId, string>();
   forecasts: Forecast[] = [];
   routes: SupplyRoute[] = [];
+  traffic: TrafficCar[] = [];
   /** Per building and resource ('ref:resource'): 0 off, 1 normal, 2 high. Missing means normal. */
   supplyPriority = new Map<string, 0 | 1 | 2>();
   supplyTimer = 0;
+  dutyTimer = 0;
   setPiecesPlanned = false;
   /** Hospital research: progress 0–1 towards a vaccine. */
   vaccineResearch = 0;

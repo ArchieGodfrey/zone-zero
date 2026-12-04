@@ -3,6 +3,9 @@ import { addCorridor, addPlan, addSector, removeCorridor, removePlan, updatePlan
 import { isUnlocked, UNLOCKS, type UnlockId } from './unlocks.ts';
 import { updateOutbreaks } from './outbreaks.ts';
 import { addRoute, topUpUnits, updateSupplies } from './supplies.ts';
+import { updateTraffic } from './traffic.ts';
+import { updateDuties } from './duties.ts';
+import { clearMission, startEscort, startGather, startScout, updateMissions } from './missions.ts';
 import type { Resource } from './types.ts';
 import { updateProgress } from './progress.ts';
 import { pointInPolygon } from '../map/geom.ts';
@@ -76,6 +79,10 @@ export type Action =
   | { kind: 'route'; from: string; to: string; resource: Resource }
   | { kind: 'route-edit'; id: number; keep?: number; lorry?: number }
   | { kind: 'unroute'; id: number }
+  | { kind: 'escort'; squads: number[]; vehicles: number[]; civilian: number }
+  | { kind: 'gather'; squads: number[]; vehicles: number[] }
+  | { kind: 'scout'; squads: number[]; vehicles: number[] }
+  | { kind: 'duties'; shelter: number; auto: boolean; scavenge: number; protect: number }
   | { kind: 'cure' }
   | { kind: 'endless' };
 
@@ -130,6 +137,9 @@ export class Sim {
     updateCrews(w, dt);
     updateVehicles(w, dt);
     updateSupplies(w, dt);
+    updateMissions(w, dt);
+    updateTraffic(w, dt);
+    updateDuties(w, dt);
     topUpUnits(w);
     updateStructures(w, dt);
     updateShelters(w, dt);
@@ -234,6 +244,22 @@ export class Sim {
 
   removeRoute(id: number): void {
     this.apply({ kind: 'unroute', id });
+  }
+
+  escort(squads: Squad[], vehicles: Vehicle[], civilian: number): boolean {
+    return this.apply({ kind: 'escort', squads: squads.map((s) => s.id), vehicles: vehicles.map((v) => v.id), civilian }) as boolean;
+  }
+
+  gather(squads: Squad[], vehicles: Vehicle[]): number {
+    return this.apply({ kind: 'gather', squads: squads.map((s) => s.id), vehicles: vehicles.map((v) => v.id) }) as number;
+  }
+
+  scout(squads: Squad[], vehicles: Vehicle[]): void {
+    this.apply({ kind: 'scout', squads: squads.map((s) => s.id), vehicles: vehicles.map((v) => v.id) });
+  }
+
+  setDuties(shelter: Shelter, duties: { auto: boolean; scavenge: number; protect: number }): void {
+    this.apply({ kind: 'duties', shelter: shelter.id, ...duties });
   }
 
   releaseCure(): boolean {
@@ -370,6 +396,7 @@ export class Sim {
   private perform(a: Action): unknown {
     const w = this.world;
     const squads = (ids: number[]) => w.squads.filter((s) => !s.dead && ids.includes(s.id));
+    const vehicles = (ids: number[]) => w.vehicles.filter((v) => !v.dead && ids.includes(v.id));
     switch (a.kind) {
       case 'begin':
         return beginDay(w);
@@ -432,7 +459,10 @@ export class Sim {
           }
           return vehicles.length;
         }
-        for (const v of vehicles) v.queue = [];
+        for (const v of vehicles) {
+          v.queue = [];
+          clearMission(v);
+        }
         const ok = vehicles.filter((v) => orderVehicle(w, v, a.x, a.y)).length;
         if (ok < vehicles.length) w.say('info', 'warn', "A vehicle can't reach that spot by road");
         return ok;
@@ -442,7 +472,10 @@ export class Sim {
           for (const s of squads(a.squads)) s.queue.push({ x: a.x, y: a.y });
           return a.squads.length;
         }
-        for (const s of squads(a.squads)) s.queue = [];
+        for (const s of squads(a.squads)) {
+          s.queue = [];
+          clearMission(s);
+        }
         return this.defend(squads(a.squads), a.x, a.y);
       case 'restore-area':
         restoreArea(w, a.snapshot);
@@ -528,6 +561,20 @@ export class Sim {
       case 'unroute':
         w.routes = w.routes.filter((r) => r.id !== a.id);
         return true;
+      case 'escort':
+        return startEscort(w, [...squads(a.squads), ...vehicles(a.vehicles)], a.civilian);
+      case 'gather':
+        // Only squads and patrol cars pick things up.
+        return startGather(w, [...squads(a.squads), ...vehicles(a.vehicles).filter((v) => v.kind === 'car')]);
+      case 'scout':
+        startScout(w, [...squads(a.squads), ...vehicles(a.vehicles).filter((v) => v.kind !== 'bus' && v.kind !== 'lorry')]);
+        return true;
+      case 'duties': {
+        const s = w.shelters[a.shelter];
+        if (!s) return false;
+        s.duties = { auto: a.auto, scavenge: Math.max(0, Math.round(a.scavenge)), protect: Math.max(0, Math.round(a.protect)) };
+        return true;
+      }
       case 'cure':
         return releaseCure(w);
       case 'endless':

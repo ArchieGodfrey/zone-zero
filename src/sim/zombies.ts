@@ -8,7 +8,7 @@ import { clearLine, distance, moveToward, wander } from './movement.ts';
 import { recordBreach } from './panic.ts';
 import { damageShelter, isOccupied } from './shelters.ts';
 import { damageSquad } from './squads.ts';
-import { damageCrew } from './logistics.ts';
+import { damageCrew, indoors } from './logistics.ts';
 import { activeSirens, damageStructure } from './structures.ts';
 import { damageVehicle } from './vehicles.ts';
 import type { World, Zombie } from './world.ts';
@@ -116,7 +116,7 @@ function nearestTarget(w: World, z: Zombie): { at: { x: number; y: number }; hit
       bestD = d;
     }
   };
-  for (const c of w.crews) if (!c.dead) consider(c, () => damageCrew(w, c));
+  for (const c of w.crews) if (!c.dead && !indoors(w, c)) consider(c, () => damageCrew(w, c));
   // A helicopter in the air is out of reach.
   for (const v of w.vehicles) if (!v.dead && !(v.kind === 'heli' && v.path)) consider(v, () => damageVehicle(w, v));
   for (const s of w.structures) if (!s.dead) consider(s, () => damageStructure(w, s));

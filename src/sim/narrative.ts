@@ -58,7 +58,7 @@ export function briefingFor(places: string[], residents: number, shelters: numbe
   return [
     `Day 1, 06:00. Paramedics report patients turning violent ${listPlaces(places)}.`,
     `You are the Director of Civil Contingencies for ${cityKm.toFixed(1)} km of city: ${residents.toLocaleString()} residents and ${shelters} public buildings that can be opened as shelters. Outside what your people can see, the city is unknown.`,
-    'The Army can spare help for only a few districts. Earn its confidence with evidence and results, and hold out until its relief column arrives at dawn on day 4.',
+    'The Army can spare help for only a few districts. Earn its confidence with evidence and results, and hold out until its relief column arrives at dawn on day 8.',
   ];
 }
 

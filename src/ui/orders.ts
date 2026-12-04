@@ -5,7 +5,9 @@ import { directiveAtCell } from '../sim/directives.ts';
 import { homeHeadcount } from '../sim/homes.ts';
 import type { Sim } from '../sim/sim.ts';
 import { DIRECTIVES, scaleCost, type Directive } from '../sim/types.ts';
-import type { Controls, PendingOrder } from './controls.ts';
+import type { Controls, PendingOrder, UnitMode } from './controls.ts';
+import { VEHICLE_TEXT } from '../sim/vehicles.ts';
+import type { Squad, Vehicle } from '../sim/world.ts';
 import { costHtml } from './dom.ts';
 import { isCompact } from './compact.ts';
 import { recordUndo } from './undo.ts';
@@ -115,8 +117,6 @@ export class OrderBar {
     if (sel?.kind !== 'group') return '';
     const w = this.sim.world;
     const squads = sel.squads.filter((s) => !s.dead);
-    const cars = sel.vehicles.filter((v) => !v.dead && v.kind === 'car').length;
-    const buses = sel.vehicles.filter((v) => !v.dead && v.kind === 'bus').length;
     const sections: string[] = [];
 
     if (sel.area) {
@@ -139,31 +139,41 @@ export class OrderBar {
         <button class="link clear" data-directive="clear" data-tip="Lift this area's order: residents go back to staying at home.">Clear the area order</button>
         ${this.planning()}`);
     }
-    const units: string[] = [];
-    if (squads.length) units.push(`${squads.length} squad${squads.length > 1 ? 's' : ''}`);
-    if (cars) units.push(`${cars} patrol car${cars > 1 ? 's' : ''}`);
-    if (buses) units.push(`${buses} bus${buses > 1 ? 'es' : ''}`);
-    if (units.length) {
-      const buttons: string[] = [];
-      if (squads.length) {
-        const refund = scaleCost(this.sim.squadCost, SQUAD.disbandRefund * squads.length);
-        buttons.push(
-          `<button data-order="defend" data-tip="Then click where they should hold. They hunt within 120 m of it.">Defend here…</button>`,
-          `<button data-order="supply" data-tip="Then click a producing building. They ferry its stock to the nearest base until told otherwise.">Supply run…</button>`,
-          ...(this.sim.unlocked('patrols')
-            ? [`<button data-order="patrol" data-tip="Then click each stop on the map; Enter or double-click to finish. They walk the loop, holding each stop for a moment.">Patrol route…</button>`]
-            : []),
-          `<button data-order="disband" data-tip="Send them home and get half the cost back.">Disband ${costHtml(refund)}</button>`,
-        );
-      }
-      if (cars + buses) {
-        buttons.push(
-          `<button data-order="drive" data-tip="Then click a spot. Cars drive there and scout; a bus loads residents from nearby homes and shuttles them out through a checkpoint or the cordon.">Drive to…</button>`,
-        );
-      }
-      sections.push(`<div class="units"><span class="label">${units.join(' · ')}</span>${buttons.join('')}</div>`);
-    }
+    const vehicles = sel.vehicles.filter((v) => !v.dead);
+    if (squads.length + vehicles.length) sections.push(this.unitOrders(squads, vehicles));
     return sections.join('');
+  }
+
+  /**
+   * Everything the selected units can do. Move is what a click on the map does; Escort, Patrol,
+   * Gather and Scout set them to a standing job instead.
+   */
+  private unitOrders(squads: Squad[], vehicles: Vehicle[]): string {
+    const counts = new Map<string, number>();
+    if (squads.length) counts.set(squads.length > 1 ? 'squads' : 'squad', squads.length);
+    for (const v of vehicles) counts.set(VEHICLE_TEXT[v.kind].name, (counts.get(VEHICLE_TEXT[v.kind].name) ?? 0) + 1);
+    const label = [...counts].map(([name, n]) => `${n} ${name.toLowerCase()}`).join(' · ');
+    const mode = this.controls.unitMode;
+    const fighters = squads.length > 0 || vehicles.some((v) => v.kind !== 'bus' && v.kind !== 'lorry');
+    const pickers = squads.length > 0 || vehicles.some((v) => v.kind === 'car');
+    const modes: [string, string, string, string, boolean][] = [
+      ['move', '➜', 'Move', 'Click the map to send them there (the default)', true],
+      ['escort', '⛨', 'Escort', 'Then click a person: they follow the group until it reaches a shelter or home. Hovering over people also offers it', fighters],
+      ['patrol', '↻', 'Patrol', 'Squads walk a loop of stops you click; cars circle the streets around where you send them', fighters],
+      ['gather', '⬚', 'Gather', 'Collect every discovered find, nearest first, then come back', pickers],
+      ['scout', '◎', 'Scout', 'Keep exploring the nearest unseen ground, turning up supplies and zombies', fighters],
+    ];
+    const buttons = modes
+      .filter((m) => m[4])
+      .map(([id, icon, name, tip]) => `<button data-mode="${id}" class="mode${mode === id ? ' active' : ''}" data-tip="${tip}"><i>${icon}</i>${name}</button>`)
+      .join('');
+    const extra: string[] = [];
+    if (squads.length) {
+      const refund = scaleCost(this.sim.squadCost, SQUAD.disbandRefund * squads.length);
+      extra.push(`<button data-order="supply" data-tip="Then click a building with supplies: they carry what it can spare to the nearest base until told otherwise.">Supply run…</button>`);
+      extra.push(`<button data-order="disband" data-tip="Send them home and get half the cost back.">Disband ${costHtml(refund)}</button>`);
+    }
+    return `<div class="units"><span class="label">${label}</span><div class="modes">${buttons}</div>${extra.join('')}</div>`;
   }
 
   /** The area's planning options, for whatever has been unlocked. */
@@ -195,8 +205,8 @@ export class OrderBar {
     } else if (order === 'disband') {
       this.sim.disbandSquads(sel.squads);
       this.controls.select(sel.area || sel.vehicles.length ? { ...sel, squads: [] } : null);
-    } else if (order === 'patrol') {
-      this.controls.setTool('patrol');
+    } else if (button.dataset.mode) {
+      this.controls.setUnitMode(button.dataset.mode as UnitMode);
     } else if (order === 'sector' && sel.area) {
       if (this.sim.addSector(sel.area, 'hunt')) this.controls.select(null);
     } else if (order === 'vaccinate' && sel.area) {

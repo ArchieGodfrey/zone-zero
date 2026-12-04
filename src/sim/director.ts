@@ -5,8 +5,10 @@ import { CELL } from '../map/grid.ts';
 import type { PoiKind } from '../map/types.ts';
 import { isHealthy } from './civilians.ts';
 import { dayIndex, elapsedMinutes, updateDarkness } from './clock.ts';
-import { CAMPAIGN, CIVILIAN, CLOCK, CREW, CURE, OBJECTIVE_REWARD, SCORE, STANDING, STARTING_LORRIES } from './config.ts';
-import { createVehicle } from './vehicles.ts';
+import { CAMPAIGN, CIVILIAN, CLOCK, CREW, CURE, OBJECTIVE_REWARD, SCORE, STANDING, STARTING_LORRIES, STARTING_UNITS, TRAFFIC } from './config.ts';
+import { board, createVehicle, orderVehicle } from './vehicles.ts';
+import { createSquad } from './squads.ts';
+import { spawnTraffic } from './traffic.ts';
 import { createCrew } from './logistics.ts';
 import { placeFinds } from './exploration.ts';
 import { settleRouteFields } from './fields.ts';
@@ -49,8 +51,10 @@ export function startCampaign(w: World): void {
   w.day.population = w.startPopulation;
 
   placeFinds(w);
-  for (let i = 0; i < CREW.starting; i++) createCrew(w, w.hq.x + i * 2, w.hq.y);
+  // The crews start inside the command post, coming out through its door when there is work.
+  for (let i = 0; i < CREW.starting; i++) createCrew(w, w.hq.x, w.hq.y);
   for (let i = 0; i < STARTING_LORRIES; i++) createVehicle(w, 'lorry', { x: w.hq.x + 4 + i * 3, y: w.hq.y + 4 });
+  spawnTraffic(w, Math.min(TRAFFIC.max, Math.round(TRAFFIC.perKm2 * km2)));
   w.mutationOrder = mutationOrder(w.rng);
   w.rivals = STANDING.rivals.map((name) => ({
     name,
@@ -67,6 +71,7 @@ export function startCampaign(w: World): void {
   seedCarriers(w, at, CAMPAIGN.hiddenCarriers);
   const place = w.places.describe(at.x, at.y);
   reportOutbreak(w, at, true);
+  deployStartingUnits(w, at);
   w.reveals.push({ ...at, radius: 50, until: Infinity });
   w.say('outbreak', 'danger', `Outbreak reported ${place}`, at);
 
@@ -75,6 +80,22 @@ export function startCampaign(w: World): void {
   updateDarkness(w);
   computeVision(w);
   w.status = 'preparing';
+}
+
+/**
+ * The police and civil defence already on duty: patrol cars, one heading for the reported attack
+ * and one circling the command post, and a van with a squad aboard parked at the command post.
+ */
+function deployStartingUnits(w: World, site: { x: number; y: number }): void {
+  for (let i = 0; i < STARTING_UNITS.patrolCars; i++) {
+    const car = createVehicle(w, 'car', w.hq);
+    const target = i === 0 ? site : w.hq;
+    orderVehicle(w, car, target.x, target.y);
+  }
+  for (let i = 0; i < STARTING_UNITS.squadVans; i++) {
+    const van = createVehicle(w, 'van', { x: w.hq.x - 4, y: w.hq.y + 4 });
+    board(w, van, createSquad(w, van.x, van.y));
+  }
 }
 
 /** Ends the briefing and lets time run. */
@@ -100,7 +121,7 @@ export function updateCampaign(w: World): void {
 
 function nightfall(w: World): void {
   mutate(w);
-  const nests = CAMPAIGN.nestsPerNight + w.stage;
+  const nests = CAMPAIGN.nestsPerNight + Math.floor(w.stage / CAMPAIGN.nestEveryNights);
   const places: string[] = [];
   for (let i = 0; i < nests; i++) {
     const cell = nestSite(w);

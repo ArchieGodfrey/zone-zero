@@ -1,11 +1,12 @@
 import { SHELTER } from '../sim/config.ts';
 import { foodLasts, nodeByRef, priorityOf, storeOf, wantOf } from '../sim/supplies.ts';
+import { dutyTargets, spareHands } from '../sim/duties.ts';
 import type { Sim } from '../sim/sim.ts';
 import { RESOURCES, type Resource } from '../sim/types.ts';
 import type { Shelter, SupplyRoute } from '../sim/world.ts';
 import { esc, resourceIcon } from './dom.ts';
 
-export type BuildingTab = 'overview' | 'supplies' | 'upgrades';
+export type BuildingTab = 'overview' | 'people' | 'supplies' | 'upgrades';
 
 const NAME: Record<Resource, string> = { materials: 'Materials', rations: 'Food', ammo: 'Ammo', medicine: 'Medicine', fuel: 'Fuel' };
 const PRIORITY = ['Off', 'Normal', 'High'] as const;
@@ -17,7 +18,7 @@ const PRIORITY_TIP = [
 const KEEP_STEP = 10;
 
 export function tabsHtml(current: BuildingTab, tabs: BuildingTab[]): string {
-  const label = { overview: 'Overview', supplies: 'Supplies', upgrades: 'Upgrades' };
+  const label = { overview: 'Overview', people: 'People', supplies: 'Supplies', upgrades: 'Upgrades' };
   return `<nav class="tabs">${tabs.map((t) => `<button data-tab="${t}" class="${t === current ? 'active' : ''}">${label[t]}</button>`).join('')}</nav>`;
 }
 
@@ -64,6 +65,30 @@ export function suppliesHtml(sim: Sim, ref: string, shelter: Shelter | null): st
     <div class="supply-table">${rows || '<p class="hint">Holds nothing yet.</p>'}</div>
     ${incoming.length ? `<p class="hint">${incoming.length} lorr${incoming.length > 1 ? 'ies' : 'y'} on the way</p>` : ''}
     <h3>Routes</h3>${routeList}`;
+}
+
+/**
+ * A shelter's People tab: who is inside and what they are doing. On auto the building decides:
+ * it scavenges when food runs low and the street is quiet, and posts protectors when threatened.
+ */
+export function peopleHtml(sim: Sim, s: Shelter): string {
+  const w = sim.world;
+  const hands = spareHands(s);
+  const want = dutyTargets(w, s);
+  const away = s.scavenging.out;
+  const back = away > 0 ? lasts(Math.max(0, s.scavenging.back - w.t)) : '';
+  const stepper = (duty: 'scavenge' | 'protect', n: number) =>
+    s.duties.auto
+      ? `<b>${n}</b>`
+      : `<div class="stepper"><button data-duty="${duty}|-1">−</button><b>${n}</b><button data-duty="${duty}|1">+</button></div>`;
+  return `<dl>
+      <dt>Sheltering</dt><dd>${s.occupants + s.incubating.length} / ${s.capacity}</dd>
+      <dt>Able to help</dt><dd>${hands}</dd>
+    </dl>
+    <div class="choice"><span>Duties</span><div class="segmented"><button data-duty-auto="1" class="${s.duties.auto ? 'active' : ''}" data-tip="The building decides: scavenging when food runs low and the street is quiet, protecting when it's threatened">Auto</button><button data-duty-auto="0" class="${s.duties.auto ? '' : 'active'}" data-tip="You set how many do each">Set by hand</button></div></div>
+    <div class="duty"><span data-tip="They search nearby buildings for food and supplies, and bring back word of any finds. Dangerous when zombies are about.">🔍 Scavenging</span>${stepper('scavenge', s.duties.auto ? want.scavenge : s.duties.scavenge)}</div>
+    ${away ? `<p class="hint">${away} out now, back in ~${back}.</p>` : ''}
+    <div class="duty"><span data-tip="They guard the doors: the building takes less damage, and with ammo every ${4} of them fire like a level of guards.">⛨ Protecting</span>${stepper('protect', s.duties.auto ? want.protect : s.duties.protect)}</div>`;
 }
 
 /** A standing route's own panel. */

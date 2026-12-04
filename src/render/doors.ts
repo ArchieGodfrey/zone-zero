@@ -5,8 +5,8 @@ import { POI_COLOR, shade } from './palette.ts';
 import { openRing } from './sketch.ts';
 
 const REFRESH_MS = 300;
-const DOOR = { width: 1.5, height: 2.4, depth: 0.3 };
-const MAT = { width: 1.9, depth: 1.3, height: 0.06, out: 1 };
+const DOOR = { width: 2.4, height: 3.2, depth: 0.45 };
+const MAT = { width: 3.2, depth: 1.9, height: 0.08, out: 1.3 };
 const HOME_DOOR = 0x5a3a24;
 const HOME_MAT = 0xb9a27c;
 const BROKEN = 0xd04a3a;

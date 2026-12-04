@@ -29,7 +29,7 @@ const STEPS: Step[] = [
   {
     target: '#mission',
     title: 'Ways to win',
-    body: "Hold until the Army's relief column arrives on day 4, wipe out every zombie and carrier, or research a cure. Below: how close you are to losing.",
+    body: "Hold until the Army's relief column arrives on day 8, wipe out every zombie and carrier, or research a cure. Below: how close you are to losing.",
   },
   {
     target: '#dock',

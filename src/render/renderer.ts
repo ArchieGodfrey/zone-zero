@@ -1,4 +1,5 @@
 import { nodeByRef, nodes, wantOf } from '../sim/supplies.ts';
+import { indoors } from '../sim/logistics.ts';
 import { RESOURCES, type Resource } from '../sim/types.ts';
 import { zombieClusters } from '../sim/hotspots.ts';
 import {
@@ -50,8 +51,9 @@ export interface View {
   debug: DebugOverlay;
   selection: Selection;
   alerts: Hotspot[];
-  /** The lasso being drawn, in screen pixels. */
+  /** The lasso being drawn, in screen pixels, and the same circle on the ground. */
   lasso: { x: number; y: number }[] | null;
+  lassoArea: Pt[] | null;
   /** Placements awaiting confirmation. */
   drafts: readonly Draft[];
   /** While recruiting: the bases units can set out from, and which one is chosen ('nearest' for none). */
@@ -348,6 +350,9 @@ export class Renderer {
     this.drawDrafts(w, view.drafts);
     this.drawSendTo(w);
     this.drawPlans(w, view.layer === 'plans');
+    if (view.lassoArea) {
+      this.overhead.poly(view.lassoArea, 0.3, ACCENT, 0.12);
+    }
     if (view.layer === 'supplies') this.drawSupplies(w, sel?.kind === 'route' ? sel.route : null, now);
     if (view.layer === 'threat') this.drawThreat(w);
     if (view.layer === 'vision') this.drawVision(w);
@@ -590,7 +595,7 @@ export class Renderer {
     if (sel?.kind === 'group') {
       if (sel.area) {
         // Filled on the ground, outlined on top so tall blocks don't hide the edge.
-        marks.poly(sel.area, 0.2, 0xffffff, 0.06);
+        overhead.poly(sel.area, 0.3, ACCENT, 0.1);
         overhead.line(sel.area, 0.2, 2 * px, 0xffffff, 0.85, true);
       }
       for (const s of sel.squads) {
@@ -675,7 +680,7 @@ export class Renderer {
     const nightVision = w.equipment.has('nightvision');
     for (const s of w.squads) if (!s.dead) cone(s, VISION.squad * (nightVision || s.elite ? 1 : night), COLOR.squad);
     for (const v of w.vehicles) if (!v.dead) cone(v, VEHICLES[v.kind].vision * (v.kind === 'car' ? Math.max(night, 0.75) : night), COLOR[v.kind]);
-    for (const c of w.crews) if (!c.dead) cone(c, VISION.crew * night, COLOR.crew);
+    for (const c of w.crews) if (!c.dead && !indoors(w, c)) cone(c, VISION.crew * night, COLOR.crew);
   }
 
   /** Areas sent to one particular shelter: a slow arc from the area to it. */
@@ -891,8 +896,6 @@ export class Renderer {
       ctx.moveTo(lasso[0].x, lasso[0].y);
       for (const p of lasso.slice(1)) ctx.lineTo(p.x, p.y);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      ctx.fill();
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = 'rgba(255,255,255,0.9)';
       ctx.stroke();

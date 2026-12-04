@@ -116,6 +116,16 @@ export function buildStructure(kind: StructureKind): Group {
   return g;
 }
 
+/** Private cars, in a handful of ordinary paints. */
+const CIVILIAN_PAINTS = [0x9aa3ad, 0x3d5a80, 0x8c2f39, 0xe0e0d8, 0x2f3e46, 0xb08d57];
+
+export function buildCivilianCar(paint: number): Group {
+  const g = new Group();
+  g.add(part(new BoxGeometry(4.2, 0.85, 1.8), lambert(CIVILIAN_PAINTS[paint % CIVILIAN_PAINTS.length]), 0, 0.72, 0));
+  g.add(part(new BoxGeometry(2.1, 0.65, 1.6), GLASS, -0.2, 1.45, 0));
+  return g;
+}
+
 export function buildVehicle(kind: VehicleKind): Group {
   const g = new Group();
   if (kind === 'car') {
@@ -157,6 +167,7 @@ export class Units {
   private readonly parent: Object3D;
   private readonly structures = new Map<number, Group>();
   private readonly vehicles = new Map<number, Group>();
+  private readonly traffic = new Map<number, Group>();
   private readonly blueprints: InstancedMesh;
   private readonly progress: InstancedMesh;
   private structureVersion = -1;
@@ -241,6 +252,31 @@ export class Units {
       if (live.has(id)) continue;
       this.parent.remove(g);
       this.vehicles.delete(id);
+    }
+    this.syncTraffic(w);
+  }
+
+  /** Private cars, drawn only where someone can see them. */
+  private syncTraffic(w: World): void {
+    const live = new Set<number>();
+    for (const c of w.traffic) {
+      if (c.dead) continue;
+      live.add(c.id);
+      let g = this.traffic.get(c.id);
+      if (!g) {
+        g = buildCivilianCar(c.paint);
+        this.parent.add(g);
+        this.traffic.set(c.id, g);
+      }
+      g.visible = w.visible[w.grid.cellAt(c.x, c.y)] === 1;
+      g.position.set(c.x, 0, c.y);
+      const target = -c.heading;
+      g.rotation.y += Math.atan2(Math.sin(target - g.rotation.y), Math.cos(target - g.rotation.y)) * VEHICLE_TURN_RATE;
+    }
+    for (const [id, g] of this.traffic) {
+      if (live.has(id)) continue;
+      this.parent.remove(g);
+      this.traffic.delete(id);
     }
   }
 

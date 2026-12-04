@@ -1,12 +1,14 @@
 import { sectorClear } from '../sim/plans.ts';
 import type { Sim } from '../sim/sim.ts';
-import { openTier, prerequisitesMet, UNLOCK_IDS, UNLOCKS, type UnlockGroup, type UnlockId } from '../sim/unlocks.ts';
+import { depthOf, prerequisitesMet, UNLOCK_IDS, UNLOCKS, type UnlockGroup, type UnlockId } from '../sim/unlocks.ts';
 import { SOURCE_ICON, svgIcon, UNLOCK_ICON } from './icons.ts';
 import type { Stance } from '../sim/world.ts';
 import { esc } from './dom.ts';
 import { sourceText } from './unlocktext.ts';
 
 const REFRESH_MS = 500;
+/** Column headings: how far along a chain of prerequisites a capability sits. */
+const STEPS = ['Basic', 'Advanced', 'Expert'];
 const GROUP_ICON: Record<UnlockGroup, string> = {
   build: UNLOCK_ICON.fortifiedWall,
   units: UNLOCK_ICON.militia,
@@ -99,14 +101,11 @@ export class CapabilitiesPanel {
         <button class="link" data-close data-tip="Close (K)">✕</button></header>${tabs}${body}`;
   }
 
-  /** Days across, kinds of capability down; lines run from each to what it unlocks. */
+  /** Roots on the left, what builds on them to the right; kinds of capability down. */
   private tree(): string {
-    const w = this.sim.world;
-    const head = `<div class="corner"></div>${[1, 2, 3].map((d) => `<div class="day ${d <= openTier(w) ? 'open' : ''}">Day ${d}</div>`).join('')}`;
+    const head = `<div class="corner"></div>${STEPS.map((label) => `<div class="day">${label}</div>`).join('')}`;
     const rows = GROUPS.map((g) => {
-      const cells = [1, 2, 3]
-        .map((tier) => `<div class="cell">${UNLOCK_IDS.filter((id) => UNLOCKS[id].group === g.id && UNLOCKS[id].tier === tier).map((id) => this.tile(id)).join('')}</div>`)
-        .join('');
+      const cells = STEPS.map((_, depth) => `<div class="cell">${UNLOCK_IDS.filter((id) => UNLOCKS[id].group === g.id && depthOf(id) === depth).map((id) => this.tile(id)).join('')}</div>`).join('');
       return `<div class="group" data-tip="${esc(g.title)}">${svgIcon(GROUP_ICON[g.id])}<span>${g.title}</span></div>${cells}`;
     }).join('');
     return `<div class="tree"><svg class="links"></svg>${head}${rows}</div>
@@ -117,7 +116,7 @@ export class CapabilitiesPanel {
     const w = this.sim.world;
     if (w.unlocks.has(id)) return 'held';
     if (w.pendingUnlocks.has(id)) return 'pending';
-    return UNLOCKS[id].tier <= openTier(w) && prerequisitesMet(w, id) ? 'open' : 'later';
+    return prerequisitesMet(w, id) ? 'open' : 'later';
   }
 
   private tile(id: UnlockId): string {
@@ -139,7 +138,7 @@ export class CapabilitiesPanel {
     const w = this.sim.world;
     const u = UNLOCKS[id];
     const state = this.state(id);
-    const status = { held: 'Held', pending: `Earned: ${u.tier > openTier(w) ? `arrives at dawn on day ${u.tier}` : 'arrives once its prerequisites are held'}`, open: 'Can be earned now', later: u.tier > openTier(w) ? `From day ${u.tier}` : 'Needs its prerequisites first' }[state];
+    const status = { held: 'Held', pending: 'Earned: arrives once its prerequisites are held', open: 'Can be earned now', later: 'Needs its prerequisites first' }[state];
     const needs = (u.requires ?? []).map((r) => `<li class="${w.unlocks.has(r) ? 'met' : ''}">${svgIcon(UNLOCK_ICON[r])} ${esc(UNLOCKS[r].name)}</li>`).join('');
     const ways = u.sources
       .map((src) => {

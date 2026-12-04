@@ -72,6 +72,10 @@ export function nearestBase(w: World, x: number, y: number): Point {
   return bases(w).reduce((a, b) => (Math.hypot(a.x - x, a.y - y) <= Math.hypot(b.x - x, b.y - y) ? a : b));
 }
 
+/** A crew waiting at a base is indoors: unseen, and out of harm's way until it sets out. */
+export const indoors = (w: World, c: Crew) => c.state === 'idle' && baseList(w).some((b) => Math.hypot(b.x - c.x, b.y - c.y) < INDOORS_M);
+const INDOORS_M = 4;
+
 export function createCrew(w: World, x: number, y: number): Crew {
   const crew: Crew = {
     id: w.newId(),

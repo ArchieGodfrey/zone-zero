@@ -44,8 +44,8 @@ export const CIVILIAN = {
   incubation: [6, 14],
   symptomaticAt: 3,
   densityPerKm2: 1800,
-  streetShare: 0.1,
-  maxStreetOnSpawn: 500,
+  streetShare: 0.2,
+  maxStreetOnSpawn: 900,
   idleSeconds: [5, 25],
   fleeSeconds: 4,
   fleeLookRadius: 30,
@@ -331,9 +331,9 @@ export const CHECKPOINT = { maxEdgeCells: 8, detectIncubating: 0.6, refundShare:
 
 export const CAMPAIGN = {
   /** The relief column arrives at 06:00 on this day; reaching it wins the run. */
-  reliefDay: 4,
+  reliefDay: 8,
   /** Eradicating every zombie and carrier wins early, from this day on. */
-  eradicationFromDay: 2,
+  eradicationFromDay: 4,
   breachesAllowed: 12,
   /** The run is lost if fewer than this share of the starting population is still safe. */
   fallenBelowShare: 0.25,
@@ -346,8 +346,10 @@ export const CAMPAIGN = {
   /** Each nightfall, this many nests (plus one per day) break out somewhere in the fog. */
   nestsPerNight: 1,
   nestZombies: 6,
+  /** One more nest every this many nights. */
+  nestEveryNights: 2,
   /** Extra zombies per nest for each day that has passed. */
-  nestGrowth: 3,
+  nestGrowth: 2,
   /** Hidden carriers seeded in homes around each nest. */
   nestCarriers: 3,
   minNestDistanceFromHq: 250,
@@ -357,8 +359,8 @@ export const CAMPAIGN = {
 
 /** The cure route: research at a secured hospital, held back by samples, then a city-wide release. */
 export const CURE = {
-  /** Seconds of fully staffed research from nothing to a finished cure (a day and a quarter). */
-  researchSeconds: 900,
+  /** Seconds of fully staffed research from nothing to a finished cure (two days). */
+  researchSeconds: 1440,
   /** Research can't get ahead of the samples: each one is worth this share of the work. */
   samplesNeeded: 12,
   /** At this share of the work, a vaccine for area use is ready. */
@@ -368,10 +370,62 @@ export const CURE = {
 
 /** Scheduled set pieces (hours are clock times on their day). */
 export const SETPIECES = {
-  /** Day 2: survivors arrive at the cordon, a few of them already infected. */
+  /** Survivors arrive at the cordon, a few of them already infected. */
   convoy: { announceHour: 7, arriveHour: 12, people: 30, carrierShare: 0.1, incubation: [60, 150] as [number, number], spreadM: 12 },
-  /** Day 3: a horde announced at dawn that arrives at dusk; in endless, one every dusk, growing. */
+  /** A horde announced at dawn that arrives at dusk; in endless, one every dusk, growing. */
   horde: { announceHour: 7, arriveHour: 19, size: 60, growth: 20, spreadM: 25 },
+} as const;
+
+/** The week's set pieces, by day (1 is the first): a rhythm of tests building to the last night. */
+export const SETPIECE_SCHEDULE: { kind: 'convoy' | 'horde'; day: number; size: number }[] = [
+  { kind: 'convoy', day: 2, size: 30 },
+  { kind: 'horde', day: 3, size: 35 },
+  { kind: 'convoy', day: 4, size: 40 },
+  { kind: 'horde', day: 5, size: 60 },
+  { kind: 'convoy', day: 6, size: 40 },
+  { kind: 'horde', day: 7, size: 100 },
+];
+
+/** Private cars on the roads when the day begins: life going on, until fear sends it home. */
+export const TRAFFIC = {
+  /** Cars per km² of city. */
+  perKm2: 10,
+  max: 24,
+  speed: 7,
+  paints: 6,
+  /** A driver who sees a zombie this close leaves the city. */
+  fleeRadius: 18,
+  leaveAbovePanic: 35,
+  /** Chance at each stop of heading home anyway. */
+  leaveChance: 0.15,
+} as const;
+
+/** The police and civil defence already out when the response begins. */
+export const STARTING_UNITS = { patrolCars: 2, squadVans: 1 } as const;
+
+/** People in shelters taking on duties: scavenging and protecting. */
+export const DUTIES = {
+  /** At most this share of a shelter's people can be spared. */
+  spareShare: 0.3,
+  /** On auto, this share of those spare hands is used. */
+  autoShare: 0.5,
+  /** On auto, scavenge when food would run out within this many seconds (about 4 hours of game time). */
+  autoScavengeBelowS: 120,
+  threatRadius: 50,
+  threatMemoryS: 30,
+  tripSeconds: [45, 90] as [number, number],
+  searchRadius: 140,
+  /** Chance per zombie nearby that a scavenger doesn't come back, up to maxLoss. */
+  lossPerZombie: 0.01,
+  maxLoss: 0.4,
+  /** Of those caught out, this share more come home bitten. */
+  bittenShare: 0.5,
+  bittenIncubation: [40, 120] as [number, number],
+  /** What each returning scavenger brings, as a range. */
+  loot: { rations: [3, 9], materials: [0, 4], medicine: [0, 0.6], ammo: [0, 1], fuel: [0, 1.5] },
+  shieldPerProtector: 0.04,
+  maxShield: 0.5,
+  protectorsPerGuard: 4,
 } as const;
 
 export const CLOCK = {

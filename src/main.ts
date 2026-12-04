@@ -124,6 +124,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   inspector.onNewSubject = () => folder.open(el('inspector'));
   inspector.onBeginRoute = (from, resource) => controls.beginRoute(from, resource);
   inspector.onSelect = (selection) => controls.select(selection);
+  el('escort-chip').addEventListener('click', () => controls.escortNow());
   const orders = new OrderBar(el('orders'), sim, controls, (x, y) => renderer.groundToScreen(x, y));
   const briefing = new Briefing(el('briefing'), sim, (x, y) => controls.flyTo(x, y));
   const army = new ArmyPanel(el('army'), sim, (id) => controls.targetRequest(id));
@@ -200,6 +201,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
         selection: controls.selection,
         alerts: currentAlerts,
         lasso: controls.lasso,
+        lassoArea: controls.lassoArea,
         drafts: controls.drafts,
         routePreview: controls.routePreview,
         paused: controls.speed === 0,

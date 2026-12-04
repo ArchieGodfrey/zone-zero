@@ -35,8 +35,8 @@ a day lasts 12 minutes at 1×), from 06:00 on day 1.
    offered. You pick it whenever you like; nothing pauses.
 5. **Win**, by any of three routes, each with its progress shown under *Ways to win* in the story
    panel:
-   - **Hold out** until the Army's relief column arrives at 06:00 on day 4 (three nights).
-   - **Eradicate**: no zombies and no carriers anywhere, any time from day 2. Progress is the
+   - **Hold out** until the Army's relief column arrives at 06:00 on day 8 (a week).
+   - **Eradicate**: no zombies and no carriers anywhere, any time from day 4. Progress is the
      outbreaks contained so far (unconfirmed reports included).
    - **Cure**: secure a hospital, gather **samples** (quarantined carriers, cured patients, sealed
      homes that turn, and some zombies put down), and let the staffed hospital research them, using
@@ -524,12 +524,11 @@ gains −40%) · Field hospitals (every shelter treats the infected).
 ## 13. Unlocks: earning new capabilities
 
 Most of the toolkit starts locked and is earned during the run (`sim/unlocks.ts` is the registry;
-each unlock lists every way to earn it, and the first one met grants it). Every unlock has a **tier**,
-the first day it can arrive: anything earned sooner is held and handed over at that dawn ("New at
-dawn: …"). Tier 1 is the simple civil toolkit; tier 2 (day 2) the planning tools, specialist squads
-and research; tier 3 (day 3) the armoured carrier, the helicopter and vaccination. Trays only show
-today's cards plus a "more to come" card; the Command tray appears with its first unlock. Locked cards stay in the
-trays, greyed, saying how to earn them; *Capabilities* (K) lists everything with progress bars.
+each unlock lists every way to earn it, and the first one met grants it). Capabilities aren't tied
+to days: anything can be earned at any time, once what it builds on is held (`requires`); earned
+early, it waits for its prerequisites and arrives with them. Trays show only what has been earned,
+plus a card pointing to the tree; the Command tray appears with its first unlock. *Capabilities* (K) lists
+everything, with progress towards each way of earning it.
 
 | Source | How |
 |---|---|
@@ -558,17 +557,35 @@ What there is to earn:
 
 The run is shaped so the first hour is learnable and the last day is the climax, not a wind-down.
 
-- **Day 1** is small: one reported outbreak, one nest at the first nightfall, tier-1 unlocks only.
+- **The run is a week.** Day 1 is small: one reported outbreak, one nest at the first nightfall,
+  police patrols already out, private traffic on the roads that thins as fear spreads. The Army
+  can't be asked for anything until day 2: word of the outbreak takes time to reach them.
   The tutorial is six steps; everything else is taught by one-off **hints** (`ui/hints.ts`) the
   first time it matters (the plan bar, securing, panic, the first unlock, night, the dawn review,
   forecasts, the Army).
-- **Each dawn** brings a burst of new capabilities and a commendation.
+- **Each dawn** brings a commendation, and with it often a doctrine that unlocks something.
 - **Set pieces** (`sim/setpieces.ts`) are announced hours ahead and marked on the map and in *Coming
-  up*: on day 2, about 30 survivors reach the cordon at 12:00, a few of them carriers (screen them);
-  on day 3 Army intelligence announces a horde of about 60 arriving at dusk from one side. In endless
-  a larger horde comes every dusk. They arrive well inside the cordon, so stragglers don't count as
+  up*, on a schedule through the week (`SETPIECE_SCHEDULE`): survivors reach the cordon at noon on
+  days 2, 4 and 6, a few of them carriers (screen them); hordes announced at dawn arrive at dusk on
+  days 3 and 5, and the largest on the last night, day 7. In endless a larger horde comes every dusk. They arrive well inside the cordon, so stragglers don't count as
   breaches.
-- Nests grow each night (one more nest and more zombies per day).
+- Nests grow through the week: one more every two nights, a little bigger each night.
+
+## 14a. Orders for units and buildings
+
+Selecting units opens their panel on the right and replaces the bottom card with what they can do:
+**Move** (the default: a click sends them), **Escort** (click a person, or the button that appears
+when hovering over people: they follow that group until it reaches its shelter or home),
+**Patrol** (squads walk a loop of stops; cars circle wherever they're sent), **Gather** (collect
+every discovered find, nearest first, then return) and **Scout** (keep heading for the nearest
+unexplored ground). With units selected the cursor is an arrow for Move and a shield for Escort.
+
+Shelters have a **People** tab for **duties**. Up to 30% of the people inside can help: scavengers
+search nearby buildings and come back with food and supplies (and news of finds nearby), with a
+risk of not coming back, or coming back bitten, that grows with the zombies around; protectors man
+the doors, softening every blow and, with ammo, firing like extra guards. On **Auto** (the default)
+a building scavenges when its food would run out within about four hours and the street is quiet,
+and protects when threatened. Set by hand, the player chooses how many do each.
 
 ## 15. Small screens and touch
 
@@ -598,7 +615,8 @@ Shift+click queues orders; double-click or double-tap zooms in, a two-finger tap
 rotations snap to 45° with a north-up compass (N); the cursor shows what a click would do; and the
 last order can be undone for 8 s (Ctrl+Z).
 
-The **capabilities tree** (K) lays every unlock out by day across and kind down, with lines from
+The **capabilities tree** (K) lays every unlock out by depth across (basic, advanced, expert: how
+many prerequisites lead to it) and kind down, with lines from
 each to what it unlocks (`requires` in `sim/unlocks.ts`). A capability earned before its
 prerequisites waits for them. Tiles show state (held, arriving, earnable, later) with a progress
 ring and small icons for how each is earned; tapping one shows its detail. Plans in force are on

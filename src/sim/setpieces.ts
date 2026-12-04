@@ -1,6 +1,6 @@
 import { CELL } from '../map/grid.ts';
 import { elapsedMinutes } from './clock.ts';
-import { SETPIECES } from './config.ts';
+import { SETPIECE_SCHEDULE, SETPIECES } from './config.ts';
 import { UNREACHED } from './flowfield.ts';
 import type { Forecast, SetPieceKind, World } from './world.ts';
 
@@ -13,8 +13,9 @@ type Side = (typeof SIDES)[number];
 const INSET_CELLS = 30;
 
 /**
- * Scheduled events that give each day a shape: survivors at the cordon on day 2 to screen, and a
- * horde announced at dawn on day 3 that arrives at dusk, with another every dusk after in endless.
+ * Scheduled events that give the week a shape (SETPIECE_SCHEDULE): survivors at the cordon to
+ * screen, and hordes announced at dawn that arrive at dusk, growing to the last night; in endless,
+ * a horde every dusk.
  * Each is forecast hours ahead and marked on the map so there is something to plan for.
  */
 export function updateSetPieces(w: World): void {
@@ -28,14 +29,14 @@ export function updateSetPieces(w: World): void {
   // Endless runs get a new horde every dusk, each larger than the last.
   if (w.endless && !w.forecasts.some((f) => !f.done && f.kind === 'horde')) {
     const stage = now < at(w.stage, SETPIECES.horde.arriveHour) ? w.stage : w.stage + 1;
-    schedule(w, 'horde', stage, SETPIECES.horde.size + SETPIECES.horde.growth * Math.max(0, stage - 2));
+    const last = SETPIECE_SCHEDULE[SETPIECE_SCHEDULE.length - 1];
+    schedule(w, 'horde', stage, last.size + SETPIECES.horde.growth * Math.max(0, stage + 1 - last.day));
   }
 }
 
 function plan(w: World): void {
   w.setPiecesPlanned = true;
-  schedule(w, 'convoy', 1, SETPIECES.convoy.people);
-  schedule(w, 'horde', 2, SETPIECES.horde.size);
+  for (const p of SETPIECE_SCHEDULE) schedule(w, p.kind, p.day - 1, p.size);
 }
 
 function schedule(w: World, kind: SetPieceKind, stage: number, size: number): void {

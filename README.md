@@ -62,7 +62,7 @@ only downloads a daily live if its map is missing (e.g. when running locally).
 | Shift+drag · R | Circle an area, up to 150 m (grows from where you press), for directives, plus the units in it; click a home for its own directive buttons |
 | Right-click | Let go of everything: deselect and drop the current tool |
 | Left-click with units selected | Send them there: squads hold it (or run supplies from a producing building), vehicles drive there; an empty van picks up a squad clicked. Shift+click queues the order after the current one |
-| Click a unit | Selects it and the camera follows it, until you move the camera |
+| Click a unit | Selects it and the camera follows it, until you move the camera. The card at the bottom has its jobs: Move, Escort, Patrol, Gather, Scout. Hover over people with units selected to escort them |
 | Shift+1–9 · 1–9 | Save the selected units as a control group · select it (twice: go there). The strip by the dock does the same by touch |
 | Ctrl+Z | Take back the last order within 8 s (also the Undo button) |
 | N | North up (or the compass button); free rotations settle onto the nearest 45° |

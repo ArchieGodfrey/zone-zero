@@ -22,9 +22,14 @@ export function rank(w: World): number {
 
 export type RequestCheck = { ok: true } | { ok: false; reason: string };
 
+/** Requests can be made from this day index (0 is day 1). */
+const ARMY_FROM_STAGE = 1;
+
 export function canRequest(w: World, id: RequestId): RequestCheck {
   const spec = ARMY[id];
   if (!w.canAct) return { ok: false, reason: 'not now' };
+  // Word of the outbreak takes a day to reach the people who can send help.
+  if (w.stage < ARMY_FROM_STAGE) return { ok: false, reason: 'reaches the Army from day 2: your reports are still on their way' };
   if (rank(w) > spec.rank) return { ok: false, reason: `needs national priority #${spec.rank} or better` };
   if (w.standing < spec.cost) return { ok: false, reason: `needs ${spec.cost} standing` };
   const ready = w.requestReadyAt[id] ?? -Infinity;

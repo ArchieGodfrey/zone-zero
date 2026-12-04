@@ -9,7 +9,7 @@ const { values } = parseArgs({
   options: {
     map: { type: 'string', default: 'york' },
     seed: { type: 'string', default: '1' },
-    minutes: { type: 'string', default: '40' },
+    minutes: { type: 'string', default: '90' },
     report: { type: 'string', default: '120' },
     autopilot: { type: 'boolean', default: false },
   },

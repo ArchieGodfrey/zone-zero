@@ -9,7 +9,7 @@ import { runScenario, type RunSummary } from './harness.ts';
 
 /**
  * Runs many seeds at once, one worker thread per core, and prints a table plus totals.
- * `npm run balance -- --seeds 16 --minutes 40 [--no-autopilot]`
+ * `npm run balance -- --seeds 16 --minutes 90 [--no-autopilot]`
  */
 
 interface Job {
@@ -30,7 +30,7 @@ if (!isMainThread) {
       map: { type: 'string', default: 'york' },
       seeds: { type: 'string', default: '16' },
       from: { type: 'string', default: '1' },
-      minutes: { type: 'string', default: '40' },
+      minutes: { type: 'string', default: '90' },
       'no-autopilot': { type: 'boolean', default: false },
     },
   });

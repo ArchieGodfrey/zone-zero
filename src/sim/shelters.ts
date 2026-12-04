@@ -1,3 +1,4 @@
+import { effectiveGuards, protectorShield } from './duties.ts';
 import { stockShelter, storeOf } from './supplies.ts';
 import { emptyStock } from './types.ts';
 import { completeStructure } from './structures.ts';
@@ -96,6 +97,9 @@ export function createShelters(w: World): void {
       stock: 0,
       store: emptyStock(),
       hungry: false,
+      duties: { auto: true, scavenge: 0, protect: 0 },
+      scavenging: { out: 0, back: 0 },
+      protectors: 0,
       starvingCarry: 0,
       crewTimer: 0,
       sirenReadyAt: 0,
@@ -172,7 +176,7 @@ export function damageShelter(w: World, s: Shelter, amount: number): void {
     w.say('shelter-attacked', 'warn', `${s.name} is under attack`, s);
   }
   s.lastAttackedAt = w.t;
-  s.hp -= amount;
+  s.hp -= amount * (1 - protectorShield(s));
   if (s.hp <= 0) overrun(w, s);
 }
 
@@ -194,7 +198,7 @@ export function updateShelters(w: World, dt: number): void {
     produce(w, s, dt);
     if (s.hungry) starve(w, s, dt);
     if (w.t - s.lastAttackedAt > SHELTER.regenDelay) s.hp = Math.min(maxHp(w, s), s.hp + SHELTER.regenPerSec * dt);
-    if (s.guards > 0) guard(w, s, dt);
+    if (effectiveGuards(s) > 0) guard(w, s, dt);
     if (KIND_TRAITS[s.kind].fireCrew) repairBarricades(w, s, dt);
   }
 }
@@ -372,7 +376,7 @@ function guard(w: World, s: Shelter, dt: number): void {
   store.ammo -= 1;
   const lit = s.floodlights ? 0 : NIGHT.squadAccuracy * w.dark;
   fire(w, s.x, s.y, target, SHELTER.guardAccuracy + w.mods.squadAccuracy - lit);
-  s.guardCooldown = SHELTER.guardReload[s.guards - 1];
+  s.guardCooldown = SHELTER.guardReload[effectiveGuards(s) - 1];
 }
 
 function repairBarricades(w: World, s: Shelter, dt: number): void {

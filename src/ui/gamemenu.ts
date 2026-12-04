@@ -11,6 +11,7 @@ const TOGGLES: { key: Toggle; label: string; tip: string }[] = [
   { key: 'shadows', label: 'Shadows', tip: 'Sun and moon shadows. Turn off if the game runs slowly.' },
   { key: 'ghosts', label: 'See people through buildings', tip: 'Faint silhouettes of anyone hidden behind a building.' },
   { key: 'alertArrows', label: 'Off-screen alert arrows', tip: 'Arrows at the screen edge pointing to urgent alerts you can’t see.' },
+  { key: 'invertX', label: 'Invert camera turning', tip: 'Right-dragging left turns the view the other way.' },
 ];
 
 const ZOOM_SPEEDS = [0.5, 0.75, 1, 1.5, 2];

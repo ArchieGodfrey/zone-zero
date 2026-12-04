@@ -15,7 +15,8 @@ import type { Directive } from '../sim/types.ts';
 import { costHtml, esc, resourceIcon } from './dom.ts';
 import { circle, directiveButtons } from './orders.ts';
 import { recordUndo } from './undo.ts';
-import { ROUTE_KEEP_STEP, routeHtml, storeSummary, suppliesHtml, tabsHtml, type BuildingTab } from './buildingpanel.ts';
+import { peopleHtml, ROUTE_KEEP_STEP, routeHtml, storeSummary, suppliesHtml, tabsHtml, type BuildingTab } from './buildingpanel.ts';
+import { dutyTargets, spareHands } from '../sim/duties.ts';
 import { isHqShelter, nodeByRef } from '../sim/supplies.ts';
 import type { Resource } from '../sim/types.ts';
 
@@ -127,9 +128,11 @@ export class Inspector {
       <div class="sub">${hq ? 'Command post · ' : ''}${traits.label}${s.overrun ? ' · <b class="danger">OVERRUN</b>' : ''}${s.secured ? ' · <b class="good">Secured</b>' : ''}${s.hungry ? ' · <b class="danger">Hungry</b>' : ''}</div>
       <div class="bar"><i style="width:${hpPct}%"></i></div>
       <div class="glance"><span data-tip="Sheltering">👥 ${headcount(s)}/${s.capacity}</span>${storeSummary(this.sim, s)}</div>`;
-    const tabs = tabsHtml(this.tab, ['overview', 'supplies', 'upgrades']);
+    const tabs = tabsHtml(this.tab, ['overview', 'people', 'supplies', 'upgrades']);
     const body =
-      this.tab === 'supplies'
+      this.tab === 'people'
+        ? peopleHtml(this.sim, s)
+        : this.tab === 'supplies'
         ? suppliesHtml(this.sim, hq ? 'hq' : `s:${s.id}`, s)
         : this.tab === 'upgrades'
           ? `<div class="actions">${buttons}</div>${this.shelterPlans(s)}`
@@ -149,7 +152,7 @@ export class Inspector {
     const w = this.sim.world;
     const lorries = w.vehicles.filter((v) => !v.dead && v.kind === 'lorry');
     const busy = lorries.filter((v) => v.job).length;
-    const tabs = tabsHtml(this.tab === 'upgrades' ? 'overview' : this.tab, ['overview', 'supplies']);
+    const tabs = tabsHtml(this.tab === 'upgrades' || this.tab === 'people' ? 'overview' : this.tab, ['overview', 'supplies']);
     const body =
       this.tab === 'supplies'
         ? suppliesHtml(this.sim, 'hq', null)
@@ -326,6 +329,19 @@ export class Inspector {
     const sel = this.current;
     const d = target.dataset;
     if (d.tab) this.tab = d.tab as BuildingTab;
+    if (sel?.kind === 'shelter' && (d.dutyAuto || d.duty)) {
+      const s = sel.shelter;
+      const now = dutyTargets(this.sim.world, s);
+      // Switching to hand starts from what auto was doing.
+      const next = { ...s.duties, ...(s.duties.auto ? { scavenge: now.scavenge, protect: now.protect } : {}) };
+      if (d.dutyAuto) next.auto = d.dutyAuto === '1';
+      if (d.duty) {
+        const [duty, dir] = d.duty.split('|');
+        const key = duty as 'scavenge' | 'protect';
+        next[key] = Math.max(0, Math.min(spareHands(s), next[key] + Number(dir)));
+      }
+      this.sim.setDuties(s, next);
+    }
     if (d.prio) {
       const [ref, r, n] = d.prio.split('|');
       this.sim.setSupplyPriority(ref, r as Resource, Number(n) as 0 | 1 | 2);

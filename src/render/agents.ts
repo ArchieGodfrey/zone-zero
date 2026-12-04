@@ -1,3 +1,4 @@
+import { indoors } from '../sim/logistics.ts';
 import {
   BoxGeometry,
   CapsuleGeometry,
@@ -208,7 +209,7 @@ export class Agents {
         place(this.people, s.x + Math.cos(a) * spread, s.y + Math.sin(a) * spread, s.vx, s.vy, s.id + k, colour);
       }
     }
-    for (const c of w.crews) if (!c.dead) place(this.people, c.x, c.y, c.vx, c.vy, c.id, CREW_COLOR);
+    for (const c of w.crews) if (!c.dead && !indoors(w, c)) place(this.people, c.x, c.y, c.vx, c.vy, c.id, CREW_COLOR);
     this.people.end(ghosts);
     this.zombies.end(ghosts);
 
