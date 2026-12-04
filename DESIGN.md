@@ -74,7 +74,9 @@ cool grey memory, and a pale rim marks where sight ends.
 A vision map is rebuilt twice a second from everything that can see. Squads and patrol cars see in
 a **cone**: 1.6× their radius within 55° either side of where they're looking (their direction of
 travel, or a slow scan either side when standing), and 0.45× all round. The cones are drawn on the
-ground. Everything else sees a circle:
+ground. A unit standing still turns to face any zombie it can **hear** (within 25 m, even behind
+it) or one in sight that is closing in, and keeps facing it for 3 s instead of scanning. Everything
+else sees a circle:
 
 | Observer | Radius (day) |
 |---|---|
@@ -399,10 +401,13 @@ A carrier on board who turns damages the bus; an overrun bus scatters its passen
 |---|---|---|
 | **Watchtower** | 50 materials | Sees 70 m all round, unaffected by night |
 | **Gun nest** | 60 materials + 20 ammo | Shoots zombies within 26 m from central ammo; the noise draws zombies a little |
-| **Siren** | 25 materials | Sounds for 60 s once built: every zombie within ~480 m of street walks to it, ignoring everything but prey in reach. Then it is removed |
 | **Supply depot** | 80 materials | A forward base for crews, new squads and supply runs |
 
 Demolishing a structure refunds half its cost.
+
+**Sirens** belong to buildings: any open shelter can *Sound the siren* (25 materials). For 60 s every
+zombie within about 480 m of street walks to its door, ignoring everything but prey in reach; then
+it needs 120 s to recharge. Lure hordes away from people, or into a gun nest.
 
 ---
 

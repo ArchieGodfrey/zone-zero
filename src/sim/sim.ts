@@ -362,6 +362,8 @@ export class Sim {
 
   private orderStructure(kind: StructureKind, x: number, y: number): boolean {
     const w = this.world;
+    // Sirens are sounded from buildings (a shelter upgrade), not built.
+    if (kind === 'siren') return false;
     const cell = this.buildCell(x, y);
     if (cell < 0) {
       w.say('info', 'warn', 'That needs open ground inside the cordon');

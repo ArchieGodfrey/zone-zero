@@ -146,7 +146,8 @@ export class Units {
     for (const s of list) {
       if (s.dead) continue;
       live.add(s.id);
-      if (this.structures.has(s.id)) continue;
+      // A building's siren is just the sound: its rings are drawn, but there's nothing to model.
+      if (this.structures.has(s.id) || s.building >= 0) continue;
       const g = buildStructure(s.kind);
       g.position.set(s.x, 0, s.y);
       this.parent.add(g);

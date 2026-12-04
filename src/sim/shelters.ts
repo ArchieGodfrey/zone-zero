@@ -1,9 +1,10 @@
+import { completeStructure } from './structures.ts';
 import { reportOutbreak } from './outbreaks.ts';
 import { polygonArea, polygonCentroid } from '../map/geom.ts';
 import { CELL, entranceCells } from '../map/grid.ts';
 import type { PoiKind } from '../map/types.ts';
 import { fire } from './combat.ts';
-import { BARRICADE, NIGHT, PANIC, PRODUCTION, SHELTER, SQUAD, UNSTAFFED_OUTPUT } from './config.ts';
+import { BARRICADE, NIGHT, PANIC, PRODUCTION, SHELTER, SQUAD, UNSTAFFED_OUTPUT, SIREN, SIREN_PREVIEW_M, STRUCTURES } from './config.ts';
 import { openDoor } from './homes.ts';
 import { headline } from './narrative.ts';
 import { addPanic } from './panic.ts';
@@ -46,7 +47,7 @@ export const KIND_TRAITS: Record<PoiKind, KindTraits> = {
   fuel: { ...BASE, label: 'Petrol station', capability: 'Fuel for cars and buses; the pumps keep running unstaffed', capacityMul: 0.4 },
 };
 
-export type UpgradeId = 'walls' | 'guards' | 'screening' | 'dispensary' | 'floodlights' | 'repair';
+export type UpgradeId = 'walls' | 'guards' | 'screening' | 'dispensary' | 'floodlights' | 'repair' | 'siren';
 
 export interface UpgradeOption {
   id: UpgradeId;
@@ -93,6 +94,7 @@ export function createShelters(w: World): void {
       stock: 0,
       starvingCarry: 0,
       crewTimer: 0,
+      sirenReadyAt: 0,
     });
   }
 }
@@ -224,6 +226,13 @@ export function upgradeOptions(w: World, s: Shelter): UpgradeOption[] {
       cost: s.guards < SHELTER.maxGuards ? SHELTER.guardsCost[s.guards] : null,
     },
   ];
+  const recharge = Math.ceil(s.sirenReadyAt - w.t);
+  options.push({
+    id: 'siren',
+    label: recharge > 0 ? `Siren recharging (${recharge} s)` : 'Sound the siren',
+    detail: `For a minute, every zombie within ~${SIREN_PREVIEW_M} m of street comes here`,
+    cost: recharge > 0 ? null : STRUCTURES.siren.cost,
+  });
   if (w.equipment.has('floodlights') && !s.floodlights) {
     options.push({ id: 'floodlights', label: 'Install floodlights', detail: 'Full view around the building, day and night', cost: SHELTER.floodlightsCost });
   }
@@ -267,6 +276,13 @@ export function applyUpgrade(w: World, s: Shelter, id: UpgradeId): boolean {
     case 'floodlights':
       s.floodlights = true;
       break;
+    case 'siren': {
+      const door = openDoor(w, s.doors);
+      const siren = completeStructure(w, 'siren', door >= 0 ? door : s.doors[0]);
+      siren.building = s.id;
+      s.sirenReadyAt = w.t + SIREN.seconds + SIREN.recharge;
+      break;
+    }
   }
   refreshAccepting(w, s);
   return true;

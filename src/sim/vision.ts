@@ -27,6 +27,7 @@ export function computeVision(w: World): void {
   stamp(w.hq.x, w.hq.y, VISION.hq * night);
   const cone = (u: Looker, radius: number) => {
     const r = radius * scale;
+    faceThreat(w, u, r * VISION.cone.range);
     stampCircle(w, u.x, u.y, r * VISION.cone.near);
     stampCone(w, u.x, u.y, lookDirection(w, u), r * VISION.cone.range, VISION.cone.halfAngle);
   };
@@ -72,12 +73,35 @@ export interface Looker {
   vx: number;
   vy: number;
   heading: number;
+  /** Until when it keeps facing a threat it turned to, instead of scanning. */
+  alertUntil?: number;
 }
 
-/** Where a unit is looking: its direction of travel, or a slow scan either side of it when still. */
+/**
+ * Where a unit is looking: its direction of travel; when still, a threat it has turned to face,
+ * or otherwise a slow scan either side of its heading.
+ */
 export function lookDirection(w: World, u: Looker): number {
-  if (Math.abs(u.vx) + Math.abs(u.vy) > 0.25) return Math.atan2(u.vy, u.vx);
+  if (moving(u)) return Math.atan2(u.vy, u.vx);
+  if ((u.alertUntil ?? 0) > w.t) return u.heading;
   return u.heading + Math.sin(w.t * VISION.cone.scanSpeed + u.id) * VISION.cone.scanSwing;
+}
+
+const moving = (u: Looker) => Math.abs(u.vx) + Math.abs(u.vy) > 0.25;
+
+/**
+ * A unit standing still turns to face trouble: any zombie it can hear close by, even behind it,
+ * or one in sight (seen by anything of yours) that is closing in within its cone's reach.
+ */
+function faceThreat(w: World, u: Looker, sightRange: number): void {
+  if (moving(u)) return;
+  const heard = w.zombieHash.nearest(u.x, u.y, VISION.hearing, (z) => !z.dead);
+  const seen =
+    heard ??
+    w.zombieHash.nearest(u.x, u.y, sightRange, (z) => !z.dead && z.visible && (u.x - z.x) * z.vx + (u.y - z.y) * z.vy > 0);
+  if (!seen) return;
+  u.heading = Math.atan2(seen.y - u.y, seen.x - u.x);
+  u.alertUntil = w.t + VISION.alertSeconds;
 }
 
 function stampCone(w: World, x: number, y: number, angle: number, radius: number, halfAngle: number): void {

@@ -21,6 +21,7 @@ export function completeStructure(w: World, kind: StructureKind, cell: number): 
     until: kind === 'siren' ? w.t + SIREN.seconds : Infinity,
     lastAttackedAt: -Infinity,
     dead: false,
+    building: -1,
   };
   w.structures.push(s);
   w.structureVersion++;

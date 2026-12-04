@@ -30,10 +30,9 @@ const TOOL_KEYS: Record<string, Tool> = {
   '5': 'demolish',
   '6': 'watchtower',
   '7': 'gunNest',
-  '8': 'siren',
   '9': 'depot',
 };
-const STRUCTURE_TOOLS: ReadonlySet<Tool> = new Set(['watchtower', 'gunNest', 'siren', 'depot']);
+const STRUCTURE_TOOLS: ReadonlySet<Tool> = new Set(['watchtower', 'gunNest', 'depot']);
 const BUILD_TOOLS: ReadonlySet<Tool> = new Set(['barricade', 'checkpoint', 'demolish', ...STRUCTURE_TOOLS]);
 const TOOL_LABEL: Record<Tool, string> = {
   select: 'Select',

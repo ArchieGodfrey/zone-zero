@@ -1,5 +1,5 @@
 import { Previews, type PreviewKind } from '../render/previews.ts';
-import { BARRICADE, COST, CREW, GUN_NEST, SIREN_PREVIEW_M, STRUCTURES, VEHICLES, WATCHTOWER, type VehicleKind } from '../sim/config.ts';
+import { BARRICADE, COST, CREW, GUN_NEST, STRUCTURES, VEHICLES, WATCHTOWER, type VehicleKind } from '../sim/config.ts';
 import type { Sim } from '../sim/sim.ts';
 import { STRUCTURE_TEXT } from '../sim/structures.ts';
 import type { Cost } from '../sim/types.ts';
@@ -61,15 +61,6 @@ const BUILD: Item[] = [
     tip: `${STRUCTURE_TEXT.gunNest.effect}. Its gunfire draws zombies a little.`,
     cost: () => STRUCTURES.gunNest.cost,
     action: { tool: 'gunNest' },
-  },
-  {
-    id: 'siren',
-    name: STRUCTURE_TEXT.siren.name,
-    key: '8',
-    blurb: `Lures zombies ~${SIREN_PREVIEW_M} m`,
-    tip: `${STRUCTURE_TEXT.siren.effect}. Lure hordes away from people, or into a gun nest.`,
-    cost: () => STRUCTURES.siren.cost,
-    action: { tool: 'siren' },
   },
   {
     id: 'depot',

@@ -180,7 +180,7 @@ export const GUN_NEST = { range: 26, reload: 0.9, accuracy: 0.6 } as const;
 export const SIREN_PREVIEW_M = 400;
 
 /** A siren draws every zombie within earshot for its duration, then falls silent and is removed. */
-export const SIREN = { seconds: 60, reachCost: 1600 } as const;
+export const SIREN = { seconds: 60, reachCost: 1600, recharge: 120 } as const;
 
 export type VehicleKind = 'car' | 'van' | 'bus';
 
@@ -292,6 +292,10 @@ export const VISION = {
   checkpoint: 30,
   civilian: 10,
   crew: 16,
+  /** Units hear a zombie this close, even behind them, and turn to face it. */
+  hearing: 25,
+  /** How long a unit keeps facing a threat before going back to scanning. */
+  alertSeconds: 3,
   /** Finds are only spotted by scouts: squads, the command post, drones and intel. */
   scoutRadius: 45,
   radiosBonus: 0.3,

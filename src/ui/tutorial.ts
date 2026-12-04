@@ -58,6 +58,19 @@ export class Tutorial {
       else if (action === 'skip') this.finish();
     });
     window.addEventListener('resize', () => this.place());
+    // While the tour is up the game waits: its shortcuts (Space, Enter to begin) are held back.
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (this.index < 0) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.key === 'Escape') this.finish();
+        else if (e.key === 'Enter' || e.key === 'ArrowRight') this.go(this.index + 1);
+        else if (e.key === 'ArrowLeft') this.go(this.index - 1);
+      },
+      true,
+    );
   }
 
   /** Starts the tour if this player hasn't seen it. */

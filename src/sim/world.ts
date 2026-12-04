@@ -64,6 +64,8 @@ export type Mission =
     };
 
 export interface Squad extends Point {
+  /** Until when it keeps facing a threat it turned to (see vision.ts). */
+  alertUntil?: number;
   id: number;
   postX: number;
   postY: number;
@@ -145,6 +147,8 @@ export interface Shelter extends Point {
   starvingCarry: number;
   /** Fire crews repair in whole hit points; this accumulates the fraction. */
   crewTimer: number;
+  /** When the building's siren can sound again. */
+  sirenReadyAt: number;
 }
 
 export interface Home extends Point {
@@ -220,6 +224,8 @@ export interface Job extends Point {
 export type CrewState = 'idle' | 'travel' | 'work' | 'return';
 
 export interface Crew extends Point {
+  /** Until when it keeps facing a threat it turned to (see vision.ts). */
+  alertUntil?: number;
   id: number;
   hp: number;
   state: CrewState;
@@ -243,11 +249,15 @@ export interface Structure extends Point {
   until: number;
   lastAttackedAt: number;
   dead: boolean;
+  /** A siren sounded from a building rather than built: the shelter id, or -1. */
+  building: number;
 }
 
 export type VehicleState = 'idle' | 'driving' | 'patrolling' | 'loading' | 'evacuating';
 
 export interface Vehicle extends Point {
+  /** Until when it keeps facing a threat it turned to (see vision.ts). */
+  alertUntil?: number;
   id: number;
   kind: VehicleKind;
   hp: number;

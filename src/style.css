@@ -975,11 +975,11 @@ button.stat {
 
 /* --- First-time tutorial --- */
 
+/* Blocks the game underneath until the tour is finished or skipped. */
 #tutorial {
   position: fixed;
   inset: 0;
   z-index: 30;
-  pointer-events: none;
 }
 
 #tutorial.centred {

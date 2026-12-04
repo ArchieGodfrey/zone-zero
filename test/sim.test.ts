@@ -518,6 +518,23 @@ describe('squads', () => {
     assert.ok(Math.hypot(squad.x - x, squad.y - y) < 3);
   });
 
+  it('turns to face a zombie it hears behind it', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    clearOutbreak(sim);
+    const squad = w.squads[0];
+    sim.setBehaviour([squad], [], { stance: 'hold' });
+    run(sim, 2);
+    squad.heading = 0;
+    // Behind it, inside hearing but beyond rifle range checks don't matter: it should look round.
+    const z = w.spawnZombie(squad.x - 18, squad.y);
+    z.speed = 0;
+    run(sim, 1.5);
+    const facing = Math.cos(squad.heading - Math.atan2(z.y - squad.y, z.x - squad.x));
+    assert.ok(facing > 0.9, `facing ${facing.toFixed(2)}`);
+  });
+
   it('runs supplies from a building to the command post', () => {
     const sim = newSim();
     const w = sim.world;
@@ -655,16 +672,17 @@ describe('logistics', () => {
     assert.ok(w.stock.ammo < 80);
   });
 
-  it('draws zombies to a sounding siren', () => {
+  it('draws zombies to a siren sounded from a building', () => {
     const sim = newSim();
     const w = sim.world;
     sim.begin();
     clearOutbreak(sim);
     w.squads = [];
     w.stock.materials = 500;
-    const cell = w.grid.nearestOpen(w.grid.cellAt(w.hq.x - 120, w.hq.y - 120), 10);
-    assert.ok(sim.build('siren', w.grid.centreX(cell), w.grid.centreY(cell)));
-    for (let t = 0; t < 200 && !w.structures.some((s) => s.kind === 'siren'); t++) run(sim, 1);
+    const school = w.shelters.find((s) => s.active && s.kind !== 'police');
+    assert.ok(school);
+    assert.ok(sim.upgradeShelter(school, 'siren'), 'sounded from a building straight away');
+    assert.equal(sim.upgradeShelter(school, 'siren'), false, 'then it needs to recharge');
     const siren = w.structures.find((s) => s.kind === 'siren');
     assert.ok(siren);
     // Nobody else nearby: a zombie with prey in reach would chase that instead.
