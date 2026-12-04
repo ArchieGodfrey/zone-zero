@@ -1,0 +1,29 @@
+{
+  "name": "zone-zero",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc",
+    "fetch-map": "node scripts/fetch-osm.ts",
+    "simulate": "node scripts/simulate.ts",
+    "test": "node --test 'test/*.test.ts'",
+    "check": "tsc && node --test 'test/*.test.ts'",
+    "balance": "node scripts/balance.ts",
+    "fetch-dailies": "node scripts/fetch-dailies.ts"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.0",
+    "@fontsource/barlow-condensed": "^5.3.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}

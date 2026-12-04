@@ -1,0 +1,669 @@
+import {
+  Color,
+  ColorManagement,
+  DirectionalLight,
+  HemisphereLight,
+  LinearSRGBColorSpace,
+  PCFSoftShadowMap,
+  Scene,
+  WebGLRenderer,
+} from 'three';
+import type { Pt } from '../map/types.ts';
+import { GUN_NEST, NIGHT as NIGHT_RULES, SIREN_PREVIEW_M, SQUAD, VEHICLES, VISION, WATCHTOWER, type StructureKind } from '../sim/config.ts';
+import type { Hotspot } from '../sim/hotspots.ts';
+import type { Find, Home, Shelter, Squad, Vehicle, World } from '../sim/world.ts';
+import { Agents } from './agents.ts';
+import { Badges, CRITICAL, FIND_MARKER_Z } from './badges.ts';
+import { Buildings } from './buildings.ts';
+import { CameraRig } from './camera.ts';
+import { minuteOfDay } from '../sim/clock.ts';
+import { nearestBase } from '../sim/logistics.ts';
+import { settings } from '../ui/settings.ts';
+import { Ground, type DebugOverlay } from './ground.ts';
+import { ALERT_COLOR, COLOR, STRUCTURE_COLOR, WORLD } from './palette.ts';
+import { Sketch } from './sketch.ts';
+import { Trees } from './trees.ts';
+import { Units } from './units.ts';
+import { Doors } from './doors.ts';
+import { lookDirection, type Looker } from '../sim/vision.ts';
+import type { Draft } from '../ui/drafts.ts';
+import type { Base } from '../sim/logistics.ts';
+
+export type { DebugOverlay };
+
+export type Selection =
+  | { kind: 'shelter'; shelter: Shelter }
+  | { kind: 'home'; home: Home }
+  /** A lassoed area (ground polygon) and the units inside it, or units picked by clicking. */
+  | { kind: 'group'; squads: Squad[]; vehicles: Vehicle[]; area: Pt[] | null }
+  | null;
+
+export interface View {
+  debug: DebugOverlay;
+  selection: Selection;
+  alerts: Hotspot[];
+  /** The lasso being drawn, in screen pixels. */
+  lasso: { x: number; y: number }[] | null;
+  /** Placements awaiting confirmation. */
+  drafts: readonly Draft[];
+  /** While recruiting: the bases units can set out from, and which one is chosen ('nearest' for none). */
+  bases: { list: readonly Base[]; chosen: string } | null;
+  /** While choosing where a unit should go: from the unit to the pointer. */
+  routePreview: { from: { x: number; y: number }; to: { x: number; y: number } } | null;
+}
+
+// Palette colours are authored as the exact sRGB values to show; skip linear conversion.
+ColorManagement.enabled = false;
+
+const FLIGHT_MS = 450;
+const ROTATE_MS = 320;
+const PICK_ALERT_PX = 26;
+const PICK_FIND_PX = 20;
+const MAX_ZOOM = 40;
+const MAX_PIXEL_RATIO = 2;
+const PULSE_MS = 1200;
+const PULSE_MIN_PX = 14;
+const PULSE_GROW_PX = 30;
+const SHADOW_MAP = 2048;
+const SHADOW_MIN_M = 80;
+const SHADOW_MAX_M = 1400;
+const SUN_DISTANCE = 700;
+const HORIZON_FADE_RAD = (10 * Math.PI) / 180;
+const LOW_SUN_RAD = (28 * Math.PI) / 180;
+const SUN_MAX_RAD = (58 * Math.PI) / 180;
+const MOON_MAX_RAD = (40 * Math.PI) / 180;
+const LOW_SUN = new Color(0xff9a52);
+const TWILIGHT_SKY = new Color(0xffa27a);
+const SUNRISE_MIN = 5 * 60;
+const SUNSET_MIN = 21 * 60;
+const GRADE_STRENGTH = 0.55;
+const ROUTE_ARC_SEGMENTS = 28;
+const ROUTE_DASH_MS = 700;
+/** The UI accent (quarantine yellow), for things that are the player's to choose. */
+const ACCENT = 0xe8de34;
+const SEND_TO_COLOUR = 0x4fd1c5;
+const DRAFT_REACH: Record<StructureKind, number> = { watchtower: WATCHTOWER.vision, gunNest: GUN_NEST.range, siren: SIREN_PREVIEW_M, depot: 6 };
+const DAY = { sun: 3.4, sunColour: new Color(0xfff1dc), sky: new Color(0xdfe8ff), groundLight: new Color(0x4a4232), hemi: 1.0 };
+const NIGHT = { sun: 1.3, sunColour: new Color(0x9fb4e6), sky: new Color(0x5a6c9c), groundLight: new Color(0x1a1f2c), hemi: 1.1 };
+const NO_SQUADS: ReadonlySet<Squad> = new Set();
+const NO_VEHICLES: ReadonlySet<Vehicle> = new Set();
+
+interface Turn {
+  from: number;
+  to: number;
+  elapsed: number;
+}
+
+interface Flight {
+  from: { x: number; y: number; zoom: number };
+  to: { x: number; y: number; zoom: number };
+  elapsed: number;
+}
+
+/**
+ * Draws the world in 3D with three.js: an orthographic camera at the classic isometric angle (or
+ * straight down), lit buildings and figures, a fog-of-war overlay on the ground, and HTML badges
+ * and a 2D canvas on top for markers that must stay screen-sized.
+ */
+export class Renderer {
+  readonly canvas: HTMLCanvasElement;
+  private readonly gl: WebGLRenderer;
+  private readonly scene = new Scene();
+  private readonly rig = new CameraRig();
+  private readonly world: World;
+  private readonly ground: Ground;
+  private readonly buildings: Buildings;
+  private readonly trees: Trees;
+  private readonly doors: Doors;
+  private readonly agents: Agents;
+  private readonly units: Units;
+  private readonly badges: Badges;
+  private readonly overhead = new Sketch({ onTop: true, renderOrder: 1000 });
+  private readonly screen: HTMLCanvasElement;
+  /** A full-screen colour wash that warms dawn and dusk. */
+  private readonly grade = document.createElement('div');
+  /** A red pulse at the screen's edges while something critical is happening. */
+  private readonly urgency = document.createElement('div');
+  private readonly screenCtx: CanvasRenderingContext2D;
+  private readonly sun = new DirectionalLight(0xffffff, DAY.sun);
+  private readonly hemi = new HemisphereLight(DAY.sky, DAY.groundLight, DAY.hemi);
+  private readonly hqAnchor: { x: number; y: number; z: number };
+  private shadowReach = 0;
+  private flight: Flight | null = null;
+  private turn: Turn | null = null;
+
+  constructor(stage: HTMLElement, w: World) {
+    this.world = w;
+    this.gl = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.gl.outputColorSpace = LinearSRGBColorSpace;
+    this.gl.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
+    this.gl.shadowMap.enabled = true;
+    this.gl.shadowMap.type = PCFSoftShadowMap;
+    this.canvas = this.gl.domElement;
+    this.scene.background = new Color(WORLD.sky);
+
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
+    this.sun.shadow.bias = -0.0015;
+    this.sun.shadow.normalBias = 0.4;
+    this.sun.shadow.camera.near = 1;
+    this.sun.shadow.camera.far = 2400;
+    this.scene.add(this.sun, this.sun.target, this.hemi);
+
+    this.ground = new Ground(this.scene, w);
+    this.buildings = new Buildings(this.scene, w);
+    this.trees = new Trees(this.scene, w);
+    this.doors = new Doors(this.scene, w);
+    this.agents = new Agents(this.scene);
+    this.units = new Units(this.scene);
+    this.scene.add(this.overhead.mesh);
+
+    this.screen = document.createElement('canvas');
+    this.screen.className = 'screen-fx';
+    this.screenCtx = this.screen.getContext('2d') as CanvasRenderingContext2D;
+    this.badges = new Badges(w);
+    this.grade.className = 'colour-grade';
+    this.urgency.className = 'urgency';
+    stage.append(this.canvas, this.grade, this.urgency, this.screen, this.badges.root);
+
+    const hq = w.hqBuilding;
+    const at = hq ? (hq.kind === 'home' ? w.homes[hq.id] : w.shelters[hq.id]) : w.hq;
+    this.hqAnchor = { x: at.x, y: at.y, z: hq ? this.buildings.heightOf(hq.kind, hq.id) : 0 };
+
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    this.fit();
+  }
+
+  /** Where clicks on incident pins, edge arrows and find markers go. */
+  setIncidentHandlers(handlers: {
+    onAlert: (a: Hotspot) => void;
+    onFind: (f: Find) => void;
+    onFocus: (x: number, y: number) => void;
+    onPickBase: (ref: string) => void;
+  }): void {
+    this.badges.onPickBase = handlers.onPickBase;
+    this.badges.onAlert = handlers.onAlert;
+    this.badges.onFind = handlers.onFind;
+    this.badges.onFocus = handlers.onFocus;
+  }
+
+  /** Where zombies that slipped out of view were last seen. */
+  lastSeen(w: World): { x: number; y: number; count: number; age: number }[] {
+    return this.agents.lastSeenSpots(w);
+  }
+
+  get zoom(): number {
+    return this.rig.zoom;
+  }
+
+  get isometric(): boolean {
+    return this.rig.iso;
+  }
+
+  setView(iso: boolean): void {
+    this.rig.setIso(iso);
+  }
+
+  /** Turns the camera 45° per step, animated, around the centre of the screen. */
+  rotate(step: number): void {
+    const from = this.rig.angle;
+    const to = (this.turn?.to ?? from) + (step * Math.PI) / 4;
+    this.turn = { from, to, elapsed: 0 };
+  }
+
+  /** Turns the camera continuously, e.g. while right-dragging. */
+  rotateBy(radians: number): void {
+    this.turn = null;
+    this.rig.angle += radians;
+    this.rig.update();
+  }
+
+  frame(w: World, view: View, dtMs: number): void {
+    this.advanceTurn(dtMs);
+    this.advanceFlight(dtMs);
+    this.rig.advance(dtMs);
+    this.rig.update();
+    const now = performance.now();
+    const zoom = this.zoom;
+    const sel = view.selection;
+
+    this.light(w);
+    this.ground.sync(w, view.debug, now);
+    const building = sel?.kind === 'shelter' ? { kind: 'shelter' as const, id: sel.shelter.id } : sel?.kind === 'home' ? { kind: 'home' as const, id: sel.home.id } : null;
+    this.buildings.sync(w, now, building);
+    this.trees.sync(w, now);
+    this.doors.sync(w, now);
+    this.agents.sync(w, zoom, this.rig.iso && settings.ghosts, sel?.kind === 'group' ? new Set(sel.squads) : NO_SQUADS);
+
+    const marks = this.ground.marks.begin();
+    const overhead = this.overhead.begin();
+    this.drawAlerts(view.alerts, now);
+    this.drawSelection(w, view, building);
+    this.units.sync(w, marks, zoom, sel?.kind === 'group' ? new Set(sel.vehicles) : NO_VEHICLES);
+    this.drawShots(w);
+    if (settings.routeArcs) this.drawRoutes(w);
+    this.drawRoutePreview(view, now);
+    this.drawSight(w);
+    this.drawDrafts(view.drafts);
+    this.drawSendTo(w);
+    if (view.bases) this.drawBases(view.bases.list, view.bases.chosen, now);
+    this.agents.drawArrows(overhead, zoom);
+    this.agents.drawLastSeen(overhead, w, zoom);
+    marks.end();
+    overhead.end();
+
+    this.gl.render(this.scene, this.rig.camera);
+    this.badges.sync(
+      w,
+      (x, y, z) => this.rig.toScreen(x, y, z),
+      (s) => this.buildings.heightOf('shelter', s.id),
+      this.hqAnchor,
+      { width: this.rig.width, height: this.rig.height },
+      zoom,
+      now,
+      sel?.kind === 'shelter' ? sel.shelter : null,
+    );
+    this.drawScreen(view);
+    const size = { width: this.rig.width, height: this.rig.height };
+    const toScreen = (x: number, y: number, z: number) => this.rig.toScreen(x, y, z);
+    this.badges.syncOrders(w, toScreen, size);
+    this.badges.syncBases(view.bases?.list ?? null, view.bases?.chosen ?? '', toScreen, size);
+    this.badges.syncIncidents(view.alerts, w.finds.filter((f) => f.discovered && !f.collected), (x, y, z) => this.rig.toScreen(x, y, z), { width: this.rig.width, height: this.rig.height }, settings.alertArrows);
+    this.urgency.classList.toggle('on', view.alerts.some((a) => a.urgency >= CRITICAL && a.kind !== 'outbreak' && w.status === 'running'));
+  }
+
+  fit(): void {
+    const size = this.world.map.size;
+    this.rig.target = { x: size / 2, y: size / 2 };
+    this.rig.zoom = 1;
+    this.rig.update();
+    const corners = [this.rig.toScreen(0, 0), this.rig.toScreen(size, 0), this.rig.toScreen(0, size), this.rig.toScreen(size, size)];
+    const xs = corners.map((c) => c.x);
+    const ys = corners.map((c) => c.y);
+    const zoom = Math.min(this.rig.width / (Math.max(...xs) - Math.min(...xs)), this.rig.height / (Math.max(...ys) - Math.min(...ys))) * 0.92;
+    this.focus(size / 2, size / 2, zoom);
+    this.flight = null;
+  }
+
+  focus(x: number, y: number, zoom: number): void {
+    this.rig.target = { x, y };
+    this.rig.zoom = Math.min(MAX_ZOOM, Math.max(this.minZoom, zoom));
+    this.rig.update();
+  }
+
+  flyTo(x: number, y: number, zoom = this.zoom): void {
+    this.flight = { from: { ...this.rig.target, zoom: this.zoom }, to: { x, y, zoom: Math.min(MAX_ZOOM, zoom) }, elapsed: 0 };
+  }
+
+  screenToGround(px: number, py: number): { x: number; y: number } {
+    return this.rig.toGround(px, py);
+  }
+
+  groundToScreen(x: number, y: number, z = 0): { x: number; y: number } {
+    return this.rig.toScreen(x, y, z);
+  }
+
+  /** The alert ring under a screen point, if any. */
+  alertAtScreen(px: number, py: number, alerts: Hotspot[]): Hotspot | undefined {
+    let best: Hotspot | undefined;
+    let bestD = PICK_ALERT_PX;
+    for (const a of alerts) {
+      const p = this.groundToScreen(a.x, a.y);
+      const d = Math.hypot(p.x - px, p.y - py);
+      if (d < bestD) {
+        best = a;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  /** The discovered, uncollected find whose marker is under a screen point, if any. */
+  findAtScreen(px: number, py: number): Find | undefined {
+    return this.world.finds.find((f) => {
+      if (!f.discovered || f.collected) return false;
+      const p = this.groundToScreen(f.x, f.y, FIND_MARKER_Z);
+      return Math.hypot(p.x - px, p.y - py) < PICK_FIND_PX;
+    });
+  }
+
+  /** Picks by the building's whole drawn shape, walls included. */
+  shelterAtScreen(px: number, py: number): Shelter | undefined {
+    const id = this.buildings.pick(this.rig.ray(px, py), 'shelter', (i) => this.world.shelters[i].active);
+    return id === undefined ? undefined : this.world.shelters[id];
+  }
+
+  homeAtScreen(px: number, py: number): Home | undefined {
+    const id = this.buildings.pick(this.rig.ray(px, py), 'home', (i) => this.world.homes[i].active);
+    return id === undefined ? undefined : this.world.homes[id];
+  }
+
+  pan(dx: number, dy: number): void {
+    this.flight = null;
+    const cx = this.rig.width / 2;
+    const cy = this.rig.height / 2;
+    const a = this.rig.toGround(cx, cy);
+    const b = this.rig.toGround(cx - dx, cy - dy);
+    this.rig.target = { x: this.rig.target.x + b.x - a.x, y: this.rig.target.y + b.y - a.y };
+    this.rig.update();
+  }
+
+  zoomAt(px: number, py: number, factor: number): void {
+    this.flight = null;
+    const before = this.rig.toGround(px, py);
+    this.rig.zoom = Math.min(MAX_ZOOM, Math.max(this.minZoom, this.zoom * factor));
+    this.rig.update();
+    const after = this.rig.toGround(px, py);
+    this.rig.target = { x: this.rig.target.x + before.x - after.x, y: this.rig.target.y + before.y - after.y };
+    this.rig.update();
+  }
+
+  previewLine(x0: number, y0: number, x1: number, y1: number, ok: boolean): void {
+    this.ground.preview
+      .begin()
+      .line(
+        [
+          [x0, y0],
+          [x1, y1],
+        ],
+        0.25,
+        3,
+        ok ? COLOR.barricadeTop : COLOR.barricadeWeak,
+        0.7,
+      )
+      .end();
+  }
+
+  previewRadius(x: number, y: number, radius: number, color: number, ok = true): void {
+    const c = ok ? color : COLOR.danger;
+    this.ground.preview
+      .begin()
+      .disc(x, y, radius, 0.22, c, 0.1, 64)
+      .ring(x, y, radius, 0.25, 2 / this.zoom, c, 0.8, 64)
+      .end();
+  }
+
+  clearPreview(): void {
+    this.ground.preview.begin().end();
+  }
+
+  private get minZoom(): number {
+    return (Math.min(this.rig.width, this.rig.height) / this.world.map.size) * 0.3;
+  }
+
+  private resize(): void {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    this.gl.setSize(width, height);
+    const ratio = this.gl.getPixelRatio();
+    this.screen.width = Math.round(width * ratio);
+    this.screen.height = Math.round(height * ratio);
+    this.screen.style.width = `${width}px`;
+    this.screen.style.height = `${height}px`;
+    this.screenCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    this.rig.resize(width, height);
+  }
+
+  /**
+   * The sun crosses the sky with the clock (east at dawn, south at noon, west at dusk), low and
+   * orange at the ends of the day so shadows stretch; the moon takes the same path overnight.
+   * The light fades out near the horizon so the hand-over between them is invisible.
+   */
+  private light(w: World): void {
+    const dark = w.dark;
+    const sky = skyAt(minuteOfDay(w));
+    this.sun.castShadow = settings.shadows;
+    const fade = Math.min(1, Math.sin(sky.elevation) / Math.sin(HORIZON_FADE_RAD));
+    const low = Math.min(1, sky.elevation / LOW_SUN_RAD);
+    if (sky.moon) {
+      this.sun.intensity = NIGHT.sun * fade;
+      this.sun.color.copy(NIGHT.sunColour);
+    } else {
+      this.sun.intensity = DAY.sun * fade;
+      this.sun.color.copy(LOW_SUN).lerp(DAY.sunColour, low);
+    }
+    const twilight = 4 * dark * (1 - dark);
+    this.hemi.intensity = DAY.hemi + (NIGHT.hemi - DAY.hemi) * dark;
+    this.hemi.color.copy(DAY.sky).lerp(NIGHT.sky, dark).lerp(TWILIGHT_SKY, twilight * 0.85);
+    this.hemi.groundColor.copy(DAY.groundLight).lerp(NIGHT.groundLight, dark);
+    this.ground.setLight(dark, twilight);
+    this.grade.style.opacity = (twilight * GRADE_STRENGTH).toFixed(3);
+
+    const { x, y } = this.rig.target;
+    const ce = Math.cos(sky.elevation);
+    this.sun.position.set(x + Math.cos(sky.azimuth) * ce * SUN_DISTANCE, Math.sin(sky.elevation) * SUN_DISTANCE, y + Math.sin(sky.azimuth) * ce * SUN_DISTANCE);
+    this.sun.target.position.set(x, 0, y);
+    this.sun.target.updateMatrixWorld();
+    const reach = Math.min(SHADOW_MAX_M, Math.max(SHADOW_MIN_M, this.rig.reach * 0.8));
+    if (Math.abs(reach - this.shadowReach) > this.shadowReach * 0.1) {
+      this.shadowReach = reach;
+      const cam = this.sun.shadow.camera;
+      cam.left = -reach;
+      cam.right = reach;
+      cam.top = reach;
+      cam.bottom = -reach;
+      cam.updateProjectionMatrix();
+    }
+  }
+
+  private drawAlerts(alerts: Hotspot[], now: number): void {
+    const marks = this.ground.marks;
+    const px = 1 / this.zoom;
+    const phase = (now % PULSE_MS) / PULSE_MS;
+    // One soft ring marks the spot under each incident's pin.
+    for (const a of alerts) {
+      const color = ALERT_COLOR[a.kind];
+      marks.ring(a.x, a.y, (PULSE_MIN_PX + PULSE_GROW_PX * phase) * px, 0.3, 2.5 * px, color, (1 - phase) * 0.7);
+      marks.disc(a.x, a.y, 3 * px, 0.3, color, 0.9, 16);
+    }
+  }
+
+  private drawSelection(w: World, view: View, building: { kind: 'home' | 'shelter'; id: number } | null): void {
+    const px = 1 / this.zoom;
+    const marks = this.ground.marks;
+    const overhead = this.overhead;
+    const sel = view.selection;
+    if (sel?.kind === 'group') {
+      if (sel.area) {
+        // Filled on the ground, outlined on top so tall blocks don't hide the edge.
+        marks.poly(sel.area, 0.2, 0xffffff, 0.06);
+        overhead.line(sel.area, 0.2, 2 * px, 0xffffff, 0.85, true);
+      }
+      for (const s of sel.squads) {
+        if (s.dead) continue;
+        marks.ring(s.x, s.y, 14 * px, 0.2, 2.5 * px, 0xffffff);
+        if (s.mission.kind === 'defend') {
+          marks.ring(s.postX, s.postY, SQUAD.leash, 0.2, 1.5 * px, COLOR.squad, 0.35, 96);
+        } else {
+          const target = w.shelters[s.mission.shelterId];
+          marks.segment(w.hq.x, w.hq.y, target.x, target.y, 0.2, 2 * px, COLOR.hq, 0.6);
+        }
+        if (s.path && s.pathIndex < s.path.length) {
+          const route: Pt[] = [[s.x, s.y]];
+          for (let k = s.pathIndex; k < s.path.length; k++) route.push([w.grid.centreX(s.path[k]), w.grid.centreY(s.path[k])]);
+          marks.line(route, 0.2, 2 * px, 0xffffff, 0.5, false, false);
+        }
+      }
+    }
+    if (!building) return;
+    const shape = this.buildings.footprint(building.kind, building.id);
+    if (!shape) return;
+    const { ring, height } = shape;
+    overhead.line(ring, height + 0.05, 2.5 * px, 0xffffff, 0.9, true);
+    overhead.line(ring, 0.05, 2 * px, 0xffffff, 0.6, true);
+    // Corner posts: thin quads facing the camera, so the outline reads as a box.
+    const right = this.rig.heading;
+    const ox = Math.cos(right) * px;
+    const oy = -Math.sin(right) * px;
+    for (const [x, y] of ring) overhead.quad(x - ox, y - oy, 0, x + ox, y + oy, 0, x + ox, y + oy, height, x - ox, y - oy, height, 0xffffff, 0.6);
+  }
+
+  /** Animated arcs from each crew, squad and vehicle on the move to where it is going. */
+  /** Dashes run on sim time, so they hold still while the game is paused. */
+  private drawRoutes(w: World): void {
+    const px = 1 / this.zoom;
+    const phase = ((w.t * 1000) % ROUTE_DASH_MS) / ROUTE_DASH_MS;
+    const arc = (x0: number, y0: number, x1: number, y1: number, colour: number, alpha: number) =>
+      this.overhead.arc(x0, y0, x1, y1, Math.min(40, Math.hypot(x1 - x0, y1 - y0) * 0.22), 2.5 * px, 9 * px, colour, alpha, ROUTE_ARC_SEGMENTS, phase);
+    const busy = new Set<number>();
+    for (const c of w.crews) {
+      if (c.dead || c.state !== 'travel') continue;
+      const job = w.jobs.find((j) => j.id === c.jobId);
+      if (!job || job.cells.length === 0) continue;
+      busy.add(job.id);
+      arc(c.x, c.y, w.grid.centreX(job.cells[0]), w.grid.centreY(job.cells[0]), COLOR.crew, 0.9);
+    }
+    for (const job of w.jobs) {
+      if (busy.has(job.id) || job.crewId >= 0 || job.cells.length === 0) continue;
+      const base = nearestBase(w, job.x, job.y);
+      arc(base.x, base.y, job.x, job.y, COLOR.crew, 0.35);
+    }
+    const toEnd = (u: { x: number; y: number; path: number[] | null; pathIndex: number }, colour: number) => {
+      if (!u.path || u.pathIndex >= u.path.length) return;
+      const end = u.path[u.path.length - 1];
+      arc(u.x, u.y, w.grid.centreX(end), w.grid.centreY(end), colour, 0.85);
+    };
+    for (const s of w.squads) if (!s.dead) toEnd(s, COLOR.squad);
+    for (const v of w.vehicles) if (!v.dead && v.state !== 'patrolling') toEnd(v, COLOR[v.kind]);
+  }
+
+  /** The order being aimed: an arc from the unit to the pointer, always moving to draw the eye. */
+  private drawRoutePreview(view: View, now: number): void {
+    const p = view.routePreview;
+    if (!p) return;
+    const px = 1 / this.zoom;
+    const phase = (now % ROUTE_DASH_MS) / ROUTE_DASH_MS;
+    const height = Math.min(40, Math.hypot(p.to.x - p.from.x, p.to.y - p.from.y) * 0.22);
+    this.overhead.arc(p.from.x, p.from.y, p.to.x, p.to.y, height, 3 * px, 11 * px, 0xffffff, 0.95, ROUTE_ARC_SEGMENTS, phase);
+  }
+
+  /** Where squads and patrol cars are looking: a soft cone on the ground. */
+  private drawSight(w: World): void {
+    const marks = this.ground.marks;
+    const px = 1 / this.zoom;
+    const night = 1 - NIGHT_RULES.visionLoss * w.dark;
+    const cone = (u: Looker, radius: number, colour: number) => {
+      const r = radius * w.mods.vision;
+      const angle = lookDirection(w, u);
+      marks.fan(u.x, u.y, angle, r * VISION.cone.range, VISION.cone.halfAngle, 0.18, colour, 0.08, 1.5 * px, 0.35);
+      marks.ring(u.x, u.y, r * VISION.cone.near, 0.18, 1.2 * px, colour, 0.25, 32);
+    };
+    const nightVision = w.equipment.has('nightvision');
+    for (const s of w.squads) if (!s.dead) cone(s, VISION.squad * (nightVision || s.elite ? 1 : night), COLOR.squad);
+    for (const v of w.vehicles) if (!v.dead && v.kind === 'car') cone(v, VEHICLES.car.vision * Math.max(night, 0.75), COLOR.car);
+  }
+
+  /** Areas sent to one particular shelter: a slow arc from the area to it. */
+  private drawSendTo(w: World): void {
+    const px = 1 / this.zoom;
+    const phase = ((w.t * 1000) % (ROUTE_DASH_MS * 2)) / (ROUTE_DASH_MS * 2);
+    for (const o of w.areaOrders) {
+      if (o.target < 0) continue;
+      const cell = w.grid.cellAt(o.x, o.y);
+      if (cell < 0 || w.directiveGrid[cell] === 0) continue;
+      const s = w.shelters[o.target];
+      this.overhead.arc(o.x, o.y, s.x, s.y, Math.min(30, Math.hypot(s.x - o.x, s.y - o.y) * 0.2), 2 * px, 8 * px, SEND_TO_COLOUR, 0.6, ROUTE_ARC_SEGMENTS, phase);
+    }
+  }
+
+  /** Every base as a ring on the ground; the chosen one pulses in the accent colour. */
+  private drawBases(list: readonly Base[], chosen: string, now: number): void {
+    const marks = this.ground.marks;
+    const px = 1 / this.zoom;
+    const pulse = 0.5 + 0.5 * Math.sin(now / 250);
+    for (const b of list) {
+      const picked = b.ref === chosen;
+      marks.ring(b.x, b.y, 9 + (picked ? pulse * 3 : 0), 0.3, (picked ? 3 : 2) * px, picked ? ACCENT : 0xffffff, picked ? 0.95 : 0.55, 40);
+      marks.disc(b.x, b.y, 2.5, 0.3, picked ? ACCENT : 0xffffff, picked ? 0.9 : 0.5, 16);
+    }
+  }
+
+  /** Unconfirmed placements: outlined in white over the colour of what they'll become. */
+  private drawDrafts(drafts: readonly Draft[]): void {
+    const marks = this.ground.marks;
+    const px = 1 / this.zoom;
+    for (const d of drafts) {
+      if (d.kind === 'barricade') {
+        const line: Pt[] = [
+          [d.x0, d.y0],
+          [d.x1, d.y1],
+        ];
+        marks.line(line, 0.22, 3.2, COLOR.barricadeTop, 0.5);
+        marks.line(line, 0.24, 2 * px, 0xffffff, 0.9, false, false);
+        continue;
+      }
+      const colour = d.tool === 'squad' ? COLOR.squad : d.tool === 'checkpoint' ? COLOR.checkpoint : STRUCTURE_COLOR[d.tool];
+      const reach = d.tool === 'squad' ? SQUAD.leash : d.tool === 'checkpoint' ? 6 : DRAFT_REACH[d.tool];
+      marks.disc(d.x, d.y, 2.5, 0.22, colour, 0.8, 20);
+      marks.ring(d.x, d.y, 2.5, 0.24, 2 * px, 0xffffff, 0.95, 20);
+      marks.ring(d.x, d.y, reach, 0.2, 2 * px, colour, 0.5, 64);
+    }
+  }
+
+  private drawShots(w: World): void {
+    const width = Math.max(0.3, 1 / this.zoom);
+    for (const shot of w.shots) {
+      this.overhead.segment(shot.x0, shot.y0, shot.x1, shot.y1, 1.2, width, shot.hit ? 0xfff1a8 : 0x9aa0a6, 1 - shot.age / 0.12);
+    }
+  }
+
+  /** Screen-space overlays: the lasso being drawn. */
+  private drawScreen(view: View): void {
+    const ctx = this.screenCtx;
+    const { width, height } = this.rig;
+    ctx.clearRect(0, 0, width, height);
+    const lasso = view.lasso;
+    if (lasso && lasso.length > 1) {
+      ctx.beginPath();
+      ctx.moveTo(lasso[0].x, lasso[0].y);
+      for (const p of lasso.slice(1)) ctx.lineTo(p.x, p.y);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.stroke();
+      // The circle grows from where the drag began: mark its centre.
+      const cx = lasso.reduce((t, p) => t + p.x, 0) / lasso.length;
+      const cy = lasso.reduce((t, p) => t + p.y, 0) / lasso.length;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.fill();
+    }
+  }
+
+  private advanceTurn(dtMs: number): void {
+    const t = this.turn;
+    if (!t) return;
+    t.elapsed += dtMs;
+    const k = Math.min(1, t.elapsed / ROTATE_MS);
+    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    this.rig.angle = t.from + (t.to - t.from) * e;
+    if (k >= 1) this.turn = null;
+  }
+
+  private advanceFlight(dtMs: number): void {
+    const f = this.flight;
+    if (!f) return;
+    f.elapsed += dtMs;
+    const t = Math.min(1, f.elapsed / FLIGHT_MS);
+    const e = 1 - (1 - t) ** 3;
+    const lerp = (a: number, b: number) => a + (b - a) * e;
+    this.rig.target = { x: lerp(f.from.x, f.to.x), y: lerp(f.from.y, f.to.y) };
+    this.rig.zoom = lerp(f.from.zoom, f.to.zoom);
+    if (t >= 1) this.flight = null;
+  }
+}
+
+/** Where the sun (or, overnight, the moon) is: azimuth on the ground (0 = east, π/2 = south) and elevation. */
+function skyAt(minute: number): { azimuth: number; elevation: number; moon: boolean } {
+  const day = minute >= SUNRISE_MIN && minute < SUNSET_MIN;
+  const phase = day ? (minute - SUNRISE_MIN) / (SUNSET_MIN - SUNRISE_MIN) : ((minute - SUNSET_MIN + 1440) % 1440) / (1440 - (SUNSET_MIN - SUNRISE_MIN));
+  return {
+    azimuth: Math.PI * phase,
+    elevation: Math.max(0.01, Math.sin(Math.PI * phase) * (day ? SUN_MAX_RAD : MOON_MAX_RAD)),
+    moon: !day,
+  };
+}

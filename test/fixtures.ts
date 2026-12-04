@@ -1,0 +1,48 @@
+import type { Building, MapData, PoiKind, Pt, Road } from '../src/map/types.ts';
+
+export const BLOCK = 60;
+
+const square = (cx: number, cy: number, half: number): Pt[] => [
+  [cx - half, cy - half],
+  [cx + half, cy - half],
+  [cx + half, cy + half],
+  [cx - half, cy + half],
+  [cx - half, cy - half],
+];
+
+/**
+ * A street grid with a road every BLOCK metres and one building per block. Around the centre:
+ * a hospital, with a supermarket to its east and a police station to its west.
+ */
+export function gridTown(size = 600): MapData {
+  const roads: Road[] = [];
+  for (let v = BLOCK / 2; v < size; v += BLOCK) {
+    roads.push({ kind: 'minor', pts: [[v, 0], [v, size]], name: `North Street ${v}` });
+    roads.push({ kind: 'minor', pts: [[0, v], [size, v]], name: `East Street ${v}` });
+  }
+  const middle = Math.floor(size / BLOCK / 2) * BLOCK;
+  const special = new Map<string, { poi: PoiKind; name: string }>([
+    [`${middle},${middle}`, { poi: 'hospital', name: 'Test Hospital' }],
+    [`${middle + BLOCK},${middle}`, { poi: 'supermarket', name: 'Test Market' }],
+    [`${middle - BLOCK},${middle}`, { poi: 'police', name: 'Test Police' }],
+  ]);
+  const buildings: Building[] = [];
+  for (let x = BLOCK; x < size; x += BLOCK) {
+    for (let y = BLOCK; y < size; y += BLOCK) {
+      buildings.push({ pts: square(x, y, 18), levels: 3, ...special.get(`${x},${y}`) });
+    }
+  }
+  return {
+    id: 'test',
+    name: 'Test Town',
+    attribution: '',
+    center: { lat: 0, lon: 0 },
+    size,
+    roads,
+    buildings,
+    water: [],
+    rivers: [],
+    parks: [],
+    pois: [],
+  };
+}

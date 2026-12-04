@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+# Built by the scheduled Pages workflow (npm run fetch-dailies), not committed.
+public/maps/daily/

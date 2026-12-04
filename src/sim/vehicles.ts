@@ -1,0 +1,355 @@
+import { ROAD } from '../map/grid.ts';
+import { isHealthy } from './civilians.ts';
+import { CHECKPOINT, NIGHT, PANIC, VEHICLES, type VehicleKind } from './config.ts';
+import { fire } from './combat.ts';
+import { orderDefend } from './squads.ts';
+import { headline } from './narrative.ts';
+import { checkpointSources } from './checkpoints.ts';
+import { walkPath } from './movement.ts';
+import { recordBreach } from './panic.ts';
+import { findDrivePath } from './pathfind.ts';
+import { nearestBase } from './logistics.ts';
+import type { Point, Squad, Vehicle, World } from './world.ts';
+
+export const VEHICLE_TEXT: Record<VehicleKind, { name: string; effect: string }> = {
+  car: {
+    name: 'Patrol car',
+    effect: 'Fast and far-sighted: patrols the streets around where you send it, scouts the fog and collects finds. Its two officers stop to shoot zombies within 18 m, using your ammo. Burns fuel.',
+  },
+  van: {
+    name: 'Squad van',
+    effect: 'Comes with a squad aboard and drives it wherever you click, where it gets off and takes up its post. Back at base, it carries newly recruited squads to their posts; right-click a squad to pick it up. Burns fuel.',
+  },
+  bus: {
+    name: 'Bus',
+    effect: `Collects up to ${VEHICLES.bus.capacity} residents straight from their homes and drives them out through a checkpoint or the cordon. Burns fuel.`,
+  },
+};
+
+const STREET_BOARDING_M = 15;
+
+export function createVehicle(w: World, kind: VehicleKind, at: Point): Vehicle {
+  const cell = w.grid.nearestOpen(w.grid.cellAt(at.x, at.y), 10);
+  const v: Vehicle = {
+    id: w.newId(),
+    kind,
+    x: w.grid.centreX(cell),
+    y: w.grid.centreY(cell),
+    hp: VEHICLES[kind].hp,
+    state: 'idle',
+    path: null,
+    pathIndex: 0,
+    pickup: null,
+    post: null,
+    pause: 0,
+    engage: true,
+    arrival: 'patrol',
+    cargo: null,
+    dropAt: null,
+    collect: -1,
+    gunCooldown: 0,
+    passengers: 0,
+    carriers: [],
+    boardCarry: 0,
+    stranded: false,
+    heading: 0,
+    vx: 0,
+    vy: 0,
+    lastHitAt: -Infinity,
+    dead: false,
+  };
+  w.vehicles.push(v);
+  return v;
+}
+
+/**
+ * Cars drive to the spot and then patrol the streets around it; buses start collecting people
+ * there and keep shuttling until it is empty.
+ */
+export function orderVehicle(w: World, v: Vehicle, x: number, y: number): boolean {
+  const goal = w.grid.nearestOpen(w.grid.cellAt(x, y), 6);
+  if (goal < 0 || !route(w, v, goal)) return false;
+  const spot = { x: w.grid.centreX(goal), y: w.grid.centreY(goal) };
+  v.state = 'driving';
+  v.pickup = v.kind === 'bus' ? spot : null;
+  v.post = v.kind === 'car' ? spot : null;
+  v.dropAt = v.kind === 'van' && v.cargo ? spot : null;
+  v.collect = -1;
+  return true;
+}
+
+/** Sends an empty van to collect a squad, which waits where it is. */
+export function orderCollect(w: World, v: Vehicle, squad: Squad): boolean {
+  if (v.kind !== 'van' || v.cargo || squad.dead) return false;
+  const goal = w.grid.nearestOpen(w.grid.cellAt(squad.x, squad.y), 6);
+  if (goal < 0 || !route(w, v, goal)) return false;
+  orderDefend(w, squad, squad.x, squad.y);
+  v.state = 'driving';
+  v.collect = squad.id;
+  v.dropAt = null;
+  return true;
+}
+
+/** Takes a squad aboard straight away, e.g. one just recruited at the base the van is parked at. */
+export function board(w: World, v: Vehicle, squad: Squad): void {
+  w.squads = w.squads.filter((s) => s !== squad);
+  squad.path = null;
+  v.cargo = squad;
+}
+
+export function damageVehicle(w: World, v: Vehicle): void {
+  v.hp -= 1;
+  v.lastHitAt = w.t;
+  if (v.hp > 0) return;
+  v.dead = true;
+  if (v.cargo) dismount(w, v, null);
+  // Everyone on board scatters; carriers among them are still carrying it.
+  for (let i = 0; i < v.passengers; i++) {
+    const c = w.spawnCivilian(v.x + w.rng.range(-2, 2), v.y + w.rng.range(-2, 2), 'flee');
+    if (i < v.carriers.length) c.incubation = v.carriers[i];
+  }
+  w.say('squad-overrun', 'danger', `A ${VEHICLE_TEXT[v.kind].name.toLowerCase()} was overrun ${w.places.describe(v.x, v.y)}`, v);
+}
+
+export function updateVehicles(w: World, dt: number): void {
+  for (const v of w.vehicles) {
+    if (v.dead) continue;
+    const ox = v.x;
+    const oy = v.y;
+    tickCarriers(w, v, dt);
+    act(w, v, dt);
+    v.vx = (v.x - ox) / dt;
+    v.vy = (v.y - oy) / dt;
+    if (v.vx !== 0 || v.vy !== 0) v.heading = Math.atan2(v.vy, v.vx);
+  }
+}
+
+function act(w: World, v: Vehicle, dt: number): void {
+  const spec = VEHICLES[v.kind];
+  const cell = w.grid.cellAt(v.x, v.y);
+  // A patrol car stops to fight anything that gets close.
+  if (v.kind === 'car' && shoot(w, v, dt)) return;
+  const moving = v.state === 'driving' || v.state === 'evacuating' || (v.state === 'patrolling' && v.path !== null);
+  if (moving) {
+    const burn = spec.fuelPerSec * dt;
+    if (w.stock.fuel < burn) {
+      if (!v.stranded) w.say('info', 'warn', `A ${VEHICLE_TEXT[v.kind].name.toLowerCase()} has run out of fuel`, v);
+      v.stranded = true;
+      return;
+    }
+    v.stranded = false;
+    w.stock.fuel -= burn;
+    if (!walkPath(w, v, spec.speed * dt, cell, false)) return;
+    if (v.state === 'patrolling') {
+      v.pause = VEHICLES.car.patrolPause;
+      return;
+    }
+  }
+
+  switch (v.state) {
+    case 'driving':
+      if (v.kind === 'van') {
+        arriveVan(w, v);
+        return;
+      }
+      v.state = v.kind === 'bus' && v.pickup ? 'loading' : v.post && v.arrival === 'patrol' ? 'patrolling' : 'idle';
+      v.pause = VEHICLES.car.patrolPause;
+      return;
+    case 'patrolling':
+      patrol(w, v, dt);
+      return;
+    case 'loading':
+      load(w, v, dt);
+      return;
+    case 'evacuating':
+      unload(w, v);
+      return;
+  }
+}
+
+function shoot(w: World, v: Vehicle, dt: number): boolean {
+  const gun = VEHICLES.car.gun;
+  v.gunCooldown -= dt;
+  if (w.stock.ammo < 1 || (!v.engage && v.state === 'driving')) return false;
+  const target = w.zombieHash.nearest(v.x, v.y, gun.range, (z) => !z.dead);
+  if (!target) return false;
+  if (v.gunCooldown <= 0) {
+    w.stock.ammo -= 1;
+    fire(w, v.x, v.y, target, gun.accuracy + w.mods.squadAccuracy - NIGHT.squadAccuracy * w.dark);
+    v.gunCooldown = gun.reload;
+  }
+  return true;
+}
+
+/** At the end of a van's drive: drop its squad, or collect the one it came for, then head back. */
+function arriveVan(w: World, v: Vehicle): void {
+  v.state = 'idle';
+  if (v.cargo && v.dropAt) {
+    dismount(w, v, v.dropAt);
+    const base = nearestBase(w, v.x, v.y);
+    if (route(w, v, w.grid.nearestOpen(w.grid.cellAt(base.x, base.y), 6))) v.state = 'driving';
+    return;
+  }
+  if (v.collect < 0) return;
+  const squad = w.squads.find((s) => s.id === v.collect && !s.dead);
+  v.collect = -1;
+  if (!squad) return;
+  if (Math.hypot(squad.x - v.x, squad.y - v.y) <= VEHICLES.van.boardRange) {
+    board(w, v, squad);
+    w.say('info', 'good', 'Squad aboard the van: right-click where to take it', v);
+  } else {
+    orderCollect(w, v, squad);
+  }
+}
+
+/** The squad aboard gets off beside the van and walks to its post (or holds there if `post` is null). */
+function dismount(w: World, v: Vehicle, post: Point | null): void {
+  const squad = v.cargo;
+  if (!squad) return;
+  v.cargo = null;
+  v.dropAt = null;
+  squad.x = v.x;
+  squad.y = v.y;
+  w.squads.push(squad);
+  orderDefend(w, squad, post?.x ?? v.x, post?.y ?? v.y);
+}
+
+const PATROL_TRIES = 8;
+
+/** Pauses at each stop, then drives to another street within the patrol radius of its post. */
+function patrol(w: World, v: Vehicle, dt: number): void {
+  if (!v.post) {
+    v.state = 'idle';
+    return;
+  }
+  v.pause -= dt;
+  if (v.pause > 0) return;
+  const r = VEHICLES.car.patrolRadius;
+  for (let k = 0; k < PATROL_TRIES; k++) {
+    const a = w.rng.next() * Math.PI * 2;
+    const d = r * (0.4 + 0.6 * w.rng.next());
+    const cell = w.grid.cellAt(v.post.x + Math.cos(a) * d, v.post.y + Math.sin(a) * d);
+    if (cell < 0 || w.grid.terrain[cell] !== ROAD || !w.grid.open(cell) || w.grid.isEdge(cell)) continue;
+    if (route(w, v, cell)) return;
+  }
+  v.pause = VEHICLES.car.patrolPause;
+}
+
+function load(w: World, v: Vehicle, dt: number): void {
+  const spec = VEHICLES.bus;
+  const pickup = v.pickup ?? v;
+  v.boardCarry += spec.loadPerSec * dt;
+  // Keep loading while anyone is left to board and there is room.
+  if (v.boardCarry < 1 && v.passengers < spec.capacity) return;
+  let boarded = false;
+  while (v.boardCarry >= 1 && v.passengers < spec.capacity && boardOne(w, v, pickup)) {
+    v.boardCarry -= 1;
+    boarded = true;
+  }
+  if (boarded && v.passengers < spec.capacity) return;
+  v.boardCarry = 0;
+  if (v.passengers === 0) {
+    v.state = 'idle';
+    v.pickup = null;
+    w.say('info', 'info', `Bus finished ${w.places.describe(pickup.x, pickup.y)}: nobody left to collect`, v);
+    return;
+  }
+  const exit = nearestExit(w, v);
+  if (exit < 0 || !route(w, v, exit)) {
+    v.state = 'idle';
+    return;
+  }
+  v.state = 'evacuating';
+}
+
+/** Takes one person aboard: from the street beside the bus first, then from the nearest occupied home. */
+function boardOne(w: World, v: Vehicle, pickup: Point): boolean {
+  const street = w.civilians.find((c) => !c.dead && c.intent !== 'flee' && Math.hypot(c.x - v.x, c.y - v.y) < STREET_BOARDING_M);
+  if (street) {
+    street.dead = true;
+    v.passengers++;
+    if (!isHealthy(street)) v.carriers.push(street.incubation);
+    return true;
+  }
+  let best = -1;
+  let bestD: number = VEHICLES.bus.pickupRadius;
+  for (const h of w.homes) {
+    if (!h.active || h.breached || h.residents + h.incubating.length === 0) continue;
+    const d = Math.hypot(h.x - pickup.x, h.y - pickup.y);
+    if (d < bestD) {
+      best = h.id;
+      bestD = d;
+    }
+  }
+  if (best < 0) return false;
+  const h = w.homes[best];
+  const carrierChance = h.incubating.length / (h.residents + h.incubating.length);
+  if (h.incubating.length > 0 && w.rng.next() < carrierChance) v.carriers.push(h.incubating.pop() as number);
+  else h.residents--;
+  v.passengers++;
+  return true;
+}
+
+function unload(w: World, v: Vehicle): void {
+  const cell = w.grid.cellAt(v.x, v.y);
+  const atCheckpoint = w.checkpointOf[cell] >= 0 || w.checkpoints.some((c) => Math.hypot(c.x - v.x, c.y - v.y) < 8);
+  const healthy = v.passengers - v.carriers.length;
+  w.stats.evacuated += healthy;
+  w.day.evacuated += healthy;
+  let caught = 0;
+  for (const _ of v.carriers) {
+    const detect = CHECKPOINT.detectIncubating * (w.panic >= PANIC.bands.panicked ? 1 - PANIC.screeningMissWhenPanicked : 1);
+    if (atCheckpoint && w.rng.next() < detect) {
+      caught++;
+      w.stats.quarantined++;
+    } else {
+      recordBreach(w, 'An infected bus passenger left the zone', v);
+    }
+  }
+  w.say('info', 'good', `A bus evacuated ${v.passengers} people${caught ? `; ${caught} carriers quarantined` : ''}`, v);
+  if (v.passengers >= 20) headline(w, 'evacuation', w.places.describe(v.x, v.y));
+  v.passengers = 0;
+  v.carriers = [];
+  if (v.pickup && route(w, v, w.grid.nearestOpen(w.grid.cellAt(v.pickup.x, v.pickup.y), 6))) {
+    v.state = 'driving';
+    return;
+  }
+  const base = nearestBase(w, v.x, v.y);
+  route(w, v, w.grid.nearestOpen(w.grid.cellAt(base.x, base.y), 6));
+  v.state = 'driving';
+  v.pickup = null;
+}
+
+function tickCarriers(w: World, v: Vehicle, dt: number): void {
+  if (v.carriers.length === 0) return;
+  for (let i = 0; i < v.carriers.length; i++) v.carriers[i] -= dt;
+  const turned = v.carriers.filter((t) => t <= 0).length;
+  if (turned === 0) return;
+  v.carriers = v.carriers.filter((t) => t > 0);
+  v.passengers -= turned;
+  for (let i = 0; i < turned; i++) w.spawnZombie(v.x + w.rng.range(-2, 2), v.y + w.rng.range(-2, 2));
+  w.stats.turned += turned;
+  w.say('shelter-outbreak', 'danger', `A passenger turned on board a bus ${w.places.describe(v.x, v.y)}`, v);
+  damageVehicle(w, v);
+}
+
+function nearestExit(w: World, v: Vehicle): number {
+  const targets = w.checkpoints.length > 0 ? checkpointSources(w) : w.exitCells;
+  let best = -1;
+  let bestD = Infinity;
+  for (const c of targets) {
+    const d = Math.hypot(w.grid.centreX(c) - v.x, w.grid.centreY(c) - v.y);
+    if (d < bestD && w.grid.open(c)) {
+      best = c;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+function route(w: World, v: Vehicle, goal: number): boolean {
+  if (goal < 0) return false;
+  v.path = findDrivePath(w.grid, w.grid.cellAt(v.x, v.y), goal);
+  v.pathIndex = 0;
+  return v.path !== null;
+}

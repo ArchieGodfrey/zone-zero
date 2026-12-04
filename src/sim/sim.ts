@@ -1,0 +1,510 @@
+import { pointInPolygon } from '../map/geom.ts';
+import { buildGrid, CELL, type Grid } from '../map/grid.ts';
+import type { MapData, Pt } from '../map/types.ts';
+import { request, type RequestId } from './army.ts';
+import { updateArmy } from './army.ts';
+import { canPlaceCheckpoint, removeCheckpointNear } from './checkpoints.ts';
+import { isHealthy, updateCivilians } from './civilians.ts';
+import { updateDarkness } from './clock.ts';
+import { ALERTS, BARRICADE, CHECKPOINT, COST, CREW, DEMOLISH_RADIUS, SHOT_TTL, SQUAD, STRUCTURES, TICK, VEHICLES, type StructureKind, type VehicleKind } from './config.ts';
+import { addJob, baseFor, cancelJobsNear, createCrew, updateCrews } from './logistics.ts';
+import { STRUCTURE_TEXT, updateStructures } from './structures.ts';
+import { board, createVehicle, orderCollect, orderVehicle, updateVehicles, VEHICLE_TEXT } from './vehicles.ts';
+import { setAreaDirective, setZoneDirective } from './directives.ts';
+import { beginDay, checkOutcome, choosePerk, startCampaign, updateCampaign } from './director.ts';
+import { collectFinds } from './exploration.ts';
+import { updateFields } from './fields.ts';
+import { createHomes, updateHomes } from './homes.ts';
+import { updatePanic } from './panic.ts';
+import type { PerkId } from './perks.ts';
+import { applyUpgrade, createShelters, KIND_TRAITS, updateShelters, type UpgradeId } from './shelters.ts';
+import { createSquad, orderDefend, orderSupplyRun, updateSquads } from './squads.ts';
+import { scaleCost, type Cost, type Directive } from './types.ts';
+import { updateVision } from './vision.ts';
+import { updateLure } from './virus.ts';
+import { World, type Behaviour, type Home, type Point, type Shelter, type Squad, type Vehicle } from './world.ts';
+
+const BUILD_SNAP_CELLS = 2;
+const VAN_AT_BASE_M = 25;
+import { updateZombies } from './zombies.ts';
+
+/**
+ * Everything the player can do, as plain data. Recording these with the tick they happened on
+ * is enough to replay a run exactly, because the simulation is deterministic.
+ */
+export type Action =
+  | { kind: 'begin' }
+  | { kind: 'barricade'; x0: number; y0: number; x1: number; y1: number }
+  | { kind: 'demolish'; x: number; y: number }
+  | { kind: 'checkpoint'; x: number; y: number }
+  | { kind: 'squad'; x: number; y: number; from?: string }
+  | { kind: 'build'; structure: StructureKind; x: number; y: number }
+  | { kind: 'crew'; from?: string }
+  | { kind: 'vehicle'; vehicle: VehicleKind; from?: string; near?: Point }
+  | { kind: 'drive'; vehicles: number[]; x: number; y: number }
+  | { kind: 'collect'; vehicle: number; squad: number }
+  | { kind: 'behaviour'; squads: number[]; vehicles: number[]; set: Behaviour }
+  | { kind: 'defend'; squads: number[]; x: number; y: number }
+  | { kind: 'supply'; squads: number[]; shelter: number }
+  | { kind: 'disband'; squads: number[] }
+  | { kind: 'zone-directive'; directive: Directive }
+  | { kind: 'area-directive'; polygon: Pt[]; directive: Directive | null; target: number }
+  | { kind: 'upgrade'; shelter: number; upgrade: UpgradeId }
+  | { kind: 'perk'; perk: PerkId }
+  | { kind: 'army'; request: RequestId; x: number; y: number };
+
+export interface LoggedAction {
+  tick: number;
+  action: Action;
+}
+
+/** The game's public surface: the UI reads `world` and changes it only through actions. */
+export class Sim {
+  readonly world: World;
+  readonly log: LoggedAction[] = [];
+
+  constructor(map: MapData, grid: Grid, seed: number) {
+    this.world = new World(map, grid, seed);
+    createShelters(this.world);
+    createHomes(this.world);
+    startCampaign(this.world);
+  }
+
+  /** Rebuilds a run from its seed and action log, stopping at `untilTick`. */
+  static replay(map: MapData, seed: number, log: readonly LoggedAction[], untilTick: number): Sim {
+    const sim = new Sim(map, buildGrid(map), seed);
+    for (const entry of log) {
+      if (entry.tick > untilTick) break;
+      sim.runUntil(entry.tick);
+      sim.apply(entry.action);
+    }
+    sim.runUntil(untilTick);
+    return sim;
+  }
+
+  runUntil(tick: number): void {
+    while (this.world.ticks < tick && this.world.status === 'running') this.step(TICK);
+  }
+
+  step(dt: number): void {
+    const w = this.world;
+    if (w.status !== 'running') return;
+    w.t += dt;
+    w.ticks++;
+    updateDarkness(w);
+    w.zombieHash.clear();
+    w.civHash.clear();
+    for (const z of w.zombies) w.zombieHash.insert(z);
+    for (const c of w.civilians) if (isHealthy(c)) w.civHash.insert(c);
+
+    updateVision(w, dt);
+    updateLure(w, dt);
+    updateFields(w, dt);
+    updateSquads(w, dt);
+    updateCrews(w, dt);
+    updateVehicles(w, dt);
+    updateStructures(w, dt);
+    updateShelters(w, dt);
+    updateHomes(w, dt);
+    updateZombies(w, dt);
+    updateCivilians(w, dt);
+    collectFinds(w);
+    updateArmy(w, dt);
+    updatePanic(w, dt, this.calmingBuildings());
+    this.cleanup(dt);
+    updateCampaign(w);
+    checkOutcome(w);
+  }
+
+  /** Records and performs an action. Failed actions are recorded too, so replays match exactly. */
+  apply(action: Action): unknown {
+    this.log.push({ tick: this.world.ticks, action });
+    return this.perform(action);
+  }
+
+  begin(): void {
+    this.apply({ kind: 'begin' });
+  }
+
+  get squadCost(): Cost {
+    return scaleCost(COST.squad, this.world.mods.squadCost);
+  }
+
+  barricadeCost(x0: number, y0: number, x1: number, y1: number): number {
+    return this.placeableBarricadeCells(x0, y0, x1, y1).length * COST.barricade.materials;
+  }
+
+  placeBarricadeLine(x0: number, y0: number, x1: number, y1: number): number {
+    return this.apply({ kind: 'barricade', x0, y0, x1, y1 }) as number;
+  }
+
+  demolish(x: number, y: number): number {
+    return this.apply({ kind: 'demolish', x, y }) as number;
+  }
+
+  canPlaceCheckpoint(x: number, y: number): boolean {
+    return canPlaceCheckpoint(this.world, x, y);
+  }
+
+  placeCheckpoint(x: number, y: number): boolean {
+    return this.apply({ kind: 'checkpoint', x, y }) as boolean;
+  }
+
+  /** `from`: a base ref (see baseList) to set out from; nearest to (x, y) if omitted. */
+  placeSquad(x: number, y: number, from?: string): Squad | undefined {
+    return this.apply({ kind: 'squad', x, y, from }) as Squad | undefined;
+  }
+
+  canBuild(x: number, y: number): boolean {
+    return this.buildCell(x, y) >= 0;
+  }
+
+  /** The open cell a structure ordered at a point would go on (clicks just off a pavement snap to it), or -1. */
+  private buildCell(x: number, y: number): number {
+    const { grid } = this.world;
+    const cell = grid.nearestOpen(grid.cellAt(x, y), BUILD_SNAP_CELLS);
+    if (cell < 0 || !grid.inZone(cell) || grid.isEdge(cell) || this.blueprintCells().has(cell)) return -1;
+    if (this.world.structures.some((s) => s.cell === cell)) return -1;
+    return cell;
+  }
+
+  build(structure: StructureKind, x: number, y: number): boolean {
+    return this.apply({ kind: 'build', structure, x, y }) as boolean;
+  }
+
+  recruitCrew(from?: string): boolean {
+    return this.apply({ kind: 'crew', from }) as boolean;
+  }
+
+  /** `from`: a base ref; otherwise the base nearest `near` (or the command post). */
+  commissionVehicle(vehicle: VehicleKind, from?: string, near?: Point): Vehicle | undefined {
+    return this.apply({ kind: 'vehicle', vehicle, from, near }) as Vehicle | undefined;
+  }
+
+  drive(vehicles: Vehicle[], x: number, y: number): number {
+    return this.apply({ kind: 'drive', vehicles: vehicles.map((v) => v.id), x, y }) as number;
+  }
+
+  setBehaviour(squads: Squad[], vehicles: Vehicle[], set: Behaviour): void {
+    this.apply({ kind: 'behaviour', squads: squads.map((s) => s.id), vehicles: vehicles.map((v) => v.id), set });
+  }
+
+  collect(van: Vehicle, squad: Squad): boolean {
+    return this.apply({ kind: 'collect', vehicle: van.id, squad: squad.id }) as boolean;
+  }
+
+  /** A van comes with its own squad. */
+  vehicleCost(kind: VehicleKind): Cost {
+    const own = VEHICLES[kind].cost;
+    if (kind !== 'van') return own;
+    const out: Cost = { ...own };
+    for (const [r, v] of Object.entries(this.squadCost) as [keyof Cost, number][]) out[r] = (out[r] ?? 0) + v;
+    return out;
+  }
+
+  orderDefend(squads: Squad[], x: number, y: number): number {
+    return this.apply({ kind: 'defend', squads: squads.map((s) => s.id), x, y }) as number;
+  }
+
+  orderSupplyRun(squads: Squad[], shelter: Shelter): number {
+    return this.apply({ kind: 'supply', squads: squads.map((s) => s.id), shelter: shelter.id }) as number;
+  }
+
+  disbandSquads(squads: Squad[]): void {
+    this.apply({ kind: 'disband', squads: squads.map((s) => s.id) });
+  }
+
+  setZoneDirective(directive: Directive): void {
+    this.apply({ kind: 'zone-directive', directive });
+  }
+
+  setAreaDirective(polygon: Pt[], directive: Directive | null, target = -1): void {
+    this.apply({ kind: 'area-directive', polygon, directive, target });
+  }
+
+  upgradeShelter(shelter: Shelter, upgrade: UpgradeId): boolean {
+    return this.apply({ kind: 'upgrade', shelter: shelter.id, upgrade }) as boolean;
+  }
+
+  choosePerk(perk: PerkId): boolean {
+    return this.apply({ kind: 'perk', perk }) as boolean;
+  }
+
+  requestArmy(id: RequestId, x = this.world.hq.x, y = this.world.hq.y): boolean {
+    return this.apply({ kind: 'army', request: id, x, y }) as boolean;
+  }
+
+  shelterAt(x: number, y: number): Shelter | undefined {
+    return this.world.shelters.find((s) => s.active && pointInPolygon(x, y, s.pts));
+  }
+
+  homeAt(x: number, y: number): Home | undefined {
+    return this.world.homes.find((h) => h.active && pointInPolygon(x, y, h.pts));
+  }
+
+  private perform(a: Action): unknown {
+    const w = this.world;
+    const squads = (ids: number[]) => w.squads.filter((s) => !s.dead && ids.includes(s.id));
+    switch (a.kind) {
+      case 'begin':
+        return beginDay(w);
+      case 'barricade':
+        return this.barricade(a.x0, a.y0, a.x1, a.y1);
+      case 'demolish':
+        return this.removeAt(a.x, a.y);
+      case 'checkpoint':
+        return this.orderCheckpoint(a.x, a.y);
+      case 'squad':
+        return this.recruit(a.x, a.y, a.from);
+      case 'build':
+        return this.orderStructure(a.structure, a.x, a.y);
+      case 'crew': {
+        if (!w.spend(CREW.cost, 'a work crew')) return false;
+        const base = baseFor(w, a.from ?? 'hq', w.hq.x, w.hq.y);
+        createCrew(w, base.x, base.y);
+        w.say('info', 'good', `A new work crew is ready at ${base.name}`, base);
+        return true;
+      }
+      case 'vehicle': {
+        if (!w.spend(this.vehicleCost(a.vehicle), `a ${VEHICLE_TEXT[a.vehicle].name.toLowerCase()}`)) return undefined;
+        const near = a.near ?? w.hq;
+        const base = baseFor(w, a.from, near.x, near.y);
+        const v = createVehicle(w, a.vehicle, base);
+        if (a.vehicle === 'van') board(w, v, createSquad(w, v.x, v.y));
+        w.say('info', 'good', `${VEHICLE_TEXT[a.vehicle].name} ready at ${base.name}${a.vehicle === 'van' ? ' with a squad aboard' : ''}`, v);
+        return v;
+      }
+      case 'behaviour': {
+        for (const s of w.squads) {
+          if (!a.squads.includes(s.id)) continue;
+          if (a.set.stance) s.stance = a.set.stance;
+          if (a.set.fallBack !== undefined) s.fallBack = a.set.fallBack;
+        }
+        for (const v of w.vehicles) {
+          if (!a.vehicles.includes(v.id)) continue;
+          if (a.set.engage !== undefined) v.engage = a.set.engage;
+          if (a.set.arrival) {
+            v.arrival = a.set.arrival;
+            if (v.arrival === 'hold' && v.state === 'patrolling') v.state = 'idle';
+            if (v.arrival === 'patrol' && v.state === 'idle' && v.post) v.state = 'patrolling';
+          }
+        }
+        return true;
+      }
+      case 'collect': {
+        const v = w.vehicles.find((x) => x.id === a.vehicle && !x.dead);
+        const squad = w.squads.find((s) => s.id === a.squad && !s.dead);
+        return !!v && !!squad && orderCollect(w, v, squad);
+      }
+      case 'drive': {
+        const vehicles = w.vehicles.filter((v) => !v.dead && a.vehicles.includes(v.id));
+        const ok = vehicles.filter((v) => orderVehicle(w, v, a.x, a.y)).length;
+        if (ok < vehicles.length) w.say('info', 'warn', "A vehicle can't reach that spot by road");
+        return ok;
+      }
+      case 'defend':
+        return this.defend(squads(a.squads), a.x, a.y);
+      case 'supply': {
+        const shelter = w.shelters[a.shelter];
+        const ok = squads(a.squads).filter((s) => orderSupplyRun(w, s, shelter)).length;
+        if (ok === 0) w.say('info', 'warn', `${shelter.name} has nothing to collect`);
+        else w.say('supply', 'info', `${ok} squad(s) running supplies from ${shelter.name}`, shelter);
+        return ok;
+      }
+      case 'disband':
+        for (const s of squads(a.squads)) {
+          s.dead = true;
+          if (!s.elite) w.gain(scaleCost(this.squadCost, SQUAD.disbandRefund));
+        }
+        return undefined;
+      case 'zone-directive':
+        return setZoneDirective(w, a.directive);
+      case 'area-directive':
+        return setAreaDirective(w, a.polygon, a.directive, a.target);
+      case 'upgrade':
+        return applyUpgrade(w, w.shelters[a.shelter], a.upgrade);
+      case 'perk':
+        return choosePerk(w, a.perk);
+      case 'army':
+        return request(w, a.request, a.x, a.y);
+    }
+  }
+
+  /** Pays for a barricade line and queues it; a crew builds it cell by cell, starting nearest HQ. */
+  private barricade(x0: number, y0: number, x1: number, y1: number): number {
+    const w = this.world;
+    if (!w.canAct) return 0;
+    let cells = this.placeableBarricadeCells(x0, y0, x1, y1);
+    const affordable = Math.min(cells.length, Math.floor(w.stock.materials / COST.barricade.materials));
+    if (affordable < cells.length) w.say('info', 'warn', 'Not enough materials for the whole barricade');
+    if (affordable === 0) return 0;
+    cells = cells.slice(0, affordable);
+    const nearStart = Math.hypot(w.grid.centreX(cells[0]) - w.hq.x, w.grid.centreY(cells[0]) - w.hq.y);
+    const nearEnd = Math.hypot(w.grid.centreX(cells[cells.length - 1]) - w.hq.x, w.grid.centreY(cells[cells.length - 1]) - w.hq.y);
+    if (nearEnd < nearStart) cells.reverse();
+    w.stock.materials -= affordable * COST.barricade.materials;
+    addJob(w, 'barricade', cells, Math.min(255, Math.round(BARRICADE.hp * w.mods.barricadeHp)));
+    return affordable;
+  }
+
+  private orderCheckpoint(x: number, y: number): boolean {
+    const w = this.world;
+    if (!canPlaceCheckpoint(w, x, y) || this.blueprintCells().has(w.grid.cellAt(x, y))) {
+      w.say('info', 'warn', `Checkpoints go on open ground within ${CHECKPOINT.maxEdgeCells * 3} m of the cordon`);
+      return false;
+    }
+    if (!w.spend(COST.checkpoint, 'a checkpoint')) return false;
+    addJob(w, 'checkpoint', [w.grid.cellAt(x, y)]);
+    return true;
+  }
+
+  private orderStructure(kind: StructureKind, x: number, y: number): boolean {
+    const w = this.world;
+    const cell = this.buildCell(x, y);
+    if (cell < 0) {
+      w.say('info', 'warn', 'That needs open ground inside the cordon');
+      return false;
+    }
+    if (!w.spend(STRUCTURES[kind].cost, STRUCTURE_TEXT[kind].name.toLowerCase())) return false;
+    addJob(w, kind, [cell]);
+    return true;
+  }
+
+  /** Cells already promised to an unbuilt order. */
+  private blueprintCells(): Set<number> {
+    return new Set(this.world.jobs.flatMap((j) => j.cells));
+  }
+
+  /** Removes barricades (refunding 1 material each) and any checkpoint under the cursor. */
+  private removeAt(x: number, y: number): number {
+    const w = this.world;
+    const { grid } = w;
+    const r = Math.ceil(DEMOLISH_RADIUS / CELL);
+    const centre = grid.cellAt(x, y);
+    if (centre < 0 || !w.canAct) return 0;
+    const cx = centre % grid.w;
+    const cy = Math.floor(centre / grid.w);
+    let removed = 0;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const i = grid.cellAt((cx + dx + 0.5) * CELL, (cy + dy + 0.5) * CELL);
+        if (i < 0 || grid.barricade[i] === 0) continue;
+        if (Math.hypot(grid.centreX(i) - x, grid.centreY(i) - y) > DEMOLISH_RADIUS) continue;
+        grid.barricade[i] = 0;
+        removed++;
+      }
+    }
+    if (removed > 0) {
+      w.stock.materials += removed;
+      w.barricadesChanged();
+    }
+    if (removeCheckpointNear(w, x, y, DEMOLISH_RADIUS)) removed++;
+    removed += cancelJobsNear(w, x, y, DEMOLISH_RADIUS, (job, cells) => {
+      if (job.kind === 'barricade') w.gain({ materials: cells * COST.barricade.materials });
+      else w.gain(job.kind === 'checkpoint' ? COST.checkpoint : STRUCTURES[job.kind].cost);
+    });
+    for (const s of w.structures) {
+      if (s.dead || Math.hypot(s.x - x, s.y - y) > DEMOLISH_RADIUS) continue;
+      s.dead = true;
+      w.gain(scaleCost(STRUCTURES[s.kind].cost, 0.5));
+      w.structureVersion++;
+      removed++;
+    }
+    return removed;
+  }
+
+  /** Recruits a squad at the nearest base; it marches to where it was placed. */
+  private recruit(x: number, y: number, from?: string): Squad | undefined {
+    const w = this.world;
+    const cell = w.grid.cellAt(x, y);
+    if (cell < 0 || !w.grid.open(cell) || w.grid.isEdge(cell)) return undefined;
+    if (!w.spend(this.squadCost, 'a squad')) return undefined;
+    const base = baseFor(w, from, x, y);
+    // An empty van parked at that base gives the new squad a lift.
+    const van = w.vehicles.find((v) => v.kind === 'van' && !v.dead && v.state === 'idle' && !v.cargo && Math.hypot(base.x - v.x, base.y - v.y) < VAN_AT_BASE_M);
+    if (van) {
+      const squad = createSquad(w, van.x, van.y);
+      board(w, van, squad);
+      if (orderVehicle(w, van, x, y)) return squad;
+      // No road there: it walks instead.
+      van.cargo = null;
+      w.squads.push(squad);
+      if (!orderDefend(w, squad, x, y)) w.say('info', 'warn', "The new squad can't reach that spot; it is holding at base");
+      return squad;
+    }
+    const squad = createSquad(w, base.x, base.y);
+    if (!orderDefend(w, squad, x, y)) w.say('info', 'warn', "The new squad can't reach that spot; it is holding at base");
+    return squad;
+  }
+
+  /** Posts the squads in a ring around a point; returns how many could get there. */
+  private defend(squads: Squad[], x: number, y: number): number {
+    let ok = 0;
+    squads.forEach((s, k) => {
+      // The player's order replaces any plan to go back to an old post.
+      s.returnTo = null;
+      const angle = (k / squads.length) * Math.PI * 2;
+      const r = squads.length > 1 ? SQUAD.defendSpacing : 0;
+      if (orderDefend(this.world, s, x + Math.cos(angle) * r, y + Math.sin(angle) * r)) ok++;
+    });
+    if (ok < squads.length) this.world.say('info', 'warn', "Some squads can't reach that spot");
+    return ok;
+  }
+
+  private calmingBuildings(): number {
+    let n = 0;
+    for (const s of this.world.shelters) if (s.active && !s.overrun && KIND_TRAITS[s.kind].calming) n++;
+    return n;
+  }
+
+  private placeableBarricadeCells(x0: number, y0: number, x1: number, y1: number): number[] {
+    const { grid } = this.world;
+    const blocked = new Set(this.world.squads.map((s) => grid.cellAt(s.x, s.y)));
+    for (const c of this.world.checkpoints) for (const i of c.cells) blocked.add(i);
+    for (const i of this.blueprintCells()) blocked.add(i);
+    return lineCells(grid, x0, y0, x1, y1).filter((i) => !grid.solid(i) && grid.barricade[i] === 0 && !blocked.has(i));
+  }
+
+  private cleanup(dt: number): void {
+    const w = this.world;
+    w.zombies = w.zombies.filter((z) => !z.dead);
+    w.civilians = w.civilians.filter((c) => !c.dead);
+    w.squads = w.squads.filter((s) => !s.dead);
+    w.crews = w.crews.filter((c) => !c.dead);
+    w.vehicles = w.vehicles.filter((v) => !v.dead);
+    for (const s of w.shots) s.age += dt;
+    w.shots = w.shots.filter((s) => s.age < SHOT_TTL);
+    w.bashes = w.bashes.filter((b) => w.t - b.t < ALERTS.bashSeconds);
+  }
+}
+
+export function lineCells(grid: Grid, x0: number, y0: number, x1: number, y1: number): number[] {
+  const clamp = (v: number, max: number) => Math.min(max - 1, Math.max(0, Math.floor(v / CELL)));
+  let cx = clamp(x0, grid.w);
+  let cy = clamp(y0, grid.h);
+  const ex = clamp(x1, grid.w);
+  const ey = clamp(y1, grid.h);
+  const dx = Math.abs(ex - cx);
+  const dy = -Math.abs(ey - cy);
+  const sx = cx < ex ? 1 : -1;
+  const sy = cy < ey ? 1 : -1;
+  let err = dx + dy;
+  const cells: number[] = [];
+  for (;;) {
+    cells.push(cy * grid.w + cx);
+    if (cx === ex && cy === ey) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) {
+      err += dy;
+      cx += sx;
+    }
+    if (e2 <= dx) {
+      err += dx;
+      cy += sy;
+    }
+  }
+  return cells;
+}
+
+export const selectIn = <T extends { x: number; y: number }>(items: T[], polygon: Pt[]): T[] =>
+  items.filter((i) => pointInPolygon(i.x, i.y, polygon));

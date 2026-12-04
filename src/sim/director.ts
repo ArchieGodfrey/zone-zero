@@ -1,0 +1,337 @@
+import { polygonArea } from '../map/geom.ts';
+import { CELL } from '../map/grid.ts';
+import type { PoiKind } from '../map/types.ts';
+import { isHealthy } from './civilians.ts';
+import { dayIndex, elapsedMinutes, updateDarkness } from './clock.ts';
+import { CAMPAIGN, CIVILIAN, CLOCK, CREW, OBJECTIVE_REWARD, SCORE, STANDING } from './config.ts';
+import { createCrew } from './logistics.ts';
+import { placeFinds } from './exploration.ts';
+import { settleRouteFields } from './fields.ts';
+import { UNREACHED } from './flowfield.ts';
+import { homeHeadcount, openDoor, openHomes, populateHomes } from './homes.ts';
+import { briefingFor, headline } from './narrative.ts';
+import { OBJECTIVES, type ObjectiveId } from './objectives.ts';
+import { PERKS, rollPerks, type PerkId } from './perks.ts';
+import { activateShelters, headcount } from './shelters.ts';
+import { computeVision } from './vision.ts';
+import { mutate, mutationOrder } from './virus.ts';
+import { emptyDayStats, type Home, type World } from './world.ts';
+
+const PERK_CHOICES = 3;
+const HQ_SEARCH_M = 450;
+const SITE_ATTEMPTS = 120;
+const MINUTES_PER_DAY = 24 * 60;
+const FIRST_NIGHTFALL_MIN = CLOCK.nightfall - CLOCK.startMinute;
+const ERADICATION_BONUS = 1000;
+
+/** Sets up the whole map, the opening outbreak and the hidden ones to come; pauses on a briefing. */
+export function startCampaign(w: World): void {
+  const { grid } = w;
+  grid.setZone({ x0: 0, y0: 0, x1: grid.w, y1: grid.h });
+  w.zoneVersion++;
+  w.exitCells = [];
+  for (let i = 0; i < grid.w * grid.h; i++) if (grid.isEdge(i) && !grid.solid(i)) w.exitCells.push(i);
+  // Doors are only usable if they connect to the street network, which this map answers.
+  w.exitField.compute(w.exitCells);
+  placeCommandPost(w);
+  activateShelters(w);
+  const homes = openHomes(w, () => true);
+  settleRouteFields(w);
+  const km2 = (grid.w * grid.h * CELL * CELL) / 1e6;
+  const residents = populate(w, homes, CIVILIAN.densityPerKm2 * km2);
+  w.startPopulation = safeInZone(w);
+  w.day = emptyDayStats();
+  w.day.population = w.startPopulation;
+
+  placeFinds(w);
+  for (let i = 0; i < CREW.starting; i++) createCrew(w, w.hq.x + i * 2, w.hq.y);
+  w.mutationOrder = mutationOrder(w.rng);
+  w.rivals = STANDING.rivals.map((name) => ({
+    name,
+    standing: Math.round(w.rng.range(...STANDING.rivalStart)),
+    rate: w.rng.range(...STANDING.rivalRate),
+  }));
+
+  const site = firstOutbreakSite(w);
+  const at = { x: grid.centreX(site), y: grid.centreY(site) };
+  for (let i = 0; i < CAMPAIGN.visibleZombies; i++) {
+    const p = w.pointIn(site);
+    w.spawnZombie(p.x, p.y);
+  }
+  seedCarriers(w, at, CAMPAIGN.hiddenCarriers);
+  const place = w.places.describe(at.x, at.y);
+  w.outbreaks.push({ ...at, t: 0, place });
+  w.reveals.push({ ...at, radius: 50, until: Infinity });
+  w.say('outbreak', 'danger', `Outbreak reported ${place}`, at);
+
+  w.objective = w.rng.pick(Object.keys(OBJECTIVES) as ObjectiveId[]);
+  w.briefing = briefingFor([place], residents, w.shelters.filter((s) => s.active).length, grid.w * CELL / 1000);
+  updateDarkness(w);
+  computeVision(w);
+  w.status = 'preparing';
+}
+
+/** Ends the briefing and lets time run. */
+export function beginDay(w: World): void {
+  if (w.status !== 'preparing') return;
+  w.status = 'running';
+  // The first report's location stays in view only for the briefing.
+  w.reveals = w.reveals.filter((r) => r.until !== Infinity);
+  w.say('stage-started', 'info', 'Day 1: the response is under way');
+}
+
+/** Clock-driven events: nightfall (mutation and new nests) and the dawn review. */
+export function updateCampaign(w: World): void {
+  const minutes = elapsedMinutes(w);
+  const nightfalls = minutes < FIRST_NIGHTFALL_MIN ? 0 : 1 + Math.floor((minutes - FIRST_NIGHTFALL_MIN) / MINUTES_PER_DAY);
+  if (nightfalls > w.nightfallsSeen) {
+    w.nightfallsSeen = nightfalls;
+    nightfall(w);
+  }
+  if (dayIndex(w) > w.stage) review(w);
+}
+
+function nightfall(w: World): void {
+  mutate(w);
+  const nests = CAMPAIGN.nestsPerNight + w.stage;
+  const places: string[] = [];
+  for (let i = 0; i < nests; i++) {
+    const cell = nestSite(w);
+    if (cell < 0) continue;
+    for (let k = 0; k < CAMPAIGN.nestZombies + CAMPAIGN.nestGrowth * w.stage; k++) {
+      const p = w.pointIn(cell);
+      w.spawnZombie(p.x, p.y);
+    }
+    seedCarriers(w, { x: w.grid.centreX(cell), y: w.grid.centreY(cell) }, CAMPAIGN.nestCarriers + w.stage);
+    places.push(compass(w, w.grid.centreX(cell), w.grid.centreY(cell)));
+  }
+  w.say('nightfall', 'warn', `Night falls. Unconfirmed reports of attacks ${[...new Set(places)].join(' and ')}.`);
+  headline(w, 'nightfall');
+}
+
+function review(w: World): void {
+  w.stage = dayIndex(w);
+  const safeShare = safeInZone(w) / Math.max(1, w.startPopulation);
+  const objective = w.objective ? OBJECTIVES[w.objective] : null;
+  const met = objective !== null && !objective.failed(w);
+  const review = reviewStanding(w);
+  const gained = Math.round(review.safe + review.panic + (met ? STANDING.reviewObjective : 0));
+  w.gainStanding(Math.round(review.safe + review.panic), 'review');
+  if (met) w.gainStanding(STANDING.reviewObjective, 'objectives');
+  if (met && objective) {
+    w.objectivesMet++;
+    w.gain(OBJECTIVE_REWARD);
+  }
+  w.gain(CAMPAIGN.dawnBonus);
+  w.say(
+    'review',
+    'good',
+    `Dawn review, day ${w.stage + 1}: ${Math.round(safeShare * 100)}% of the city is safe; standing ${gained >= 0 ? '+' : ''}${gained}.${objective ? ` Request "${objective.title}" ${met ? 'achieved' : 'missed'}.` : ''}`,
+  );
+
+  if (w.stage + 1 >= CAMPAIGN.reliefDay) {
+    w.status = 'won';
+    headline(w, 'relief');
+    w.say('run-won', 'good', `The Army's relief column has reached the city. ${saved(w).toLocaleString()} people saved.`);
+    return;
+  }
+  w.perkChoices = rollPerks(w, PERK_CHOICES);
+  w.say('review', 'info', 'A commendation is available: choose one when you are ready.');
+  w.day = emptyDayStats();
+  w.day.population = safeInZone(w);
+  w.dayStartTick = w.ticks;
+  w.startLedgerDay();
+  w.objective = w.rng.pick(Object.keys(OBJECTIVES) as ObjectiveId[]);
+}
+
+/** What the next dawn review would award for the city's state right now, before the request. */
+export function reviewStanding(w: World): { safe: number; panic: number; safeShare: number } {
+  const safeShare = safeInZone(w) / Math.max(1, w.startPopulation);
+  return {
+    safeShare,
+    safe: safeShare * STANDING.reviewSafeShare,
+    panic: -w.day.peakPanic / STANDING.reviewPanicPer,
+  };
+}
+
+export function checkOutcome(w: World): void {
+  if (w.status !== 'running') return;
+  if (w.day.breaches >= CAMPAIGN.breachesAllowed) {
+    w.status = 'lost';
+    w.say('run-lost', 'danger', 'Containment failed. The infection has escaped the cordon.');
+    return;
+  }
+  if (w.ticks % 20 !== 0) return;
+  if (safeInZone(w) < w.startPopulation * CAMPAIGN.fallenBelowShare) {
+    w.status = 'lost';
+    w.say('run-lost', 'danger', 'The city has fallen. Too few people are left to save.');
+    return;
+  }
+  if (w.stage + 1 >= CAMPAIGN.eradicationFromDay && isEradicated(w)) {
+    w.status = 'won';
+    w.eradicated = true;
+    headline(w, 'day-secured');
+    w.say('run-won', 'good', `The infection has been eradicated. ${saved(w).toLocaleString()} people saved.`);
+  }
+}
+
+export function choosePerk(w: World, id: PerkId): boolean {
+  if (!w.canAct || !w.perkChoices.includes(id)) return false;
+  PERKS[id].apply(w);
+  w.perks.push(id);
+  w.perkChoices = [];
+  return true;
+}
+
+export function isEradicated(w: World): boolean {
+  return (
+    w.zombies.length === 0 &&
+    w.civilians.every(isHealthy) &&
+    w.shelters.every((s) => s.incubating.length === 0) &&
+    w.homes.every((h) => h.incubating.length === 0)
+  );
+}
+
+/** People who are neither infected nor already gone, plus everyone safely evacuated. */
+export function safeInZone(w: World): number {
+  let n = 0;
+  for (const c of w.civilians) if (isHealthy(c)) n++;
+  for (const h of w.homes) if (h.active && !h.breached) n += h.residents;
+  for (const s of w.shelters) if (s.active && !s.overrun) n += s.occupants;
+  return n + w.stats.evacuated;
+}
+
+export function sheltered(w: World): number {
+  return w.shelters.reduce((n, s) => n + (s.active && !s.overrun ? headcount(s) : 0), 0);
+}
+
+export function atHome(w: World): number {
+  return w.homes.reduce((n, h) => n + (h.active && !h.breached ? homeHeadcount(h) : 0), 0);
+}
+
+export function saved(w: World): number {
+  return safeInZone(w);
+}
+
+export function score(w: World): number {
+  const days = w.status === 'won' ? CAMPAIGN.reliefDay - 1 : w.stage;
+  return Math.max(
+    0,
+    Math.round(
+      saved(w) +
+        days * SCORE.perDay +
+        w.objectivesMet * SCORE.perObjective -
+        w.stats.breaches * SCORE.perBreach +
+        w.standing +
+        (w.eradicated ? ERADICATION_BONUS : 0),
+    ),
+  );
+}
+
+/**
+ * Requisitions a building near the centre as the command post: a police station if there is one,
+ * otherwise another public building, otherwise the largest nearby block.
+ */
+function placeCommandPost(w: World): void {
+  const { grid } = w;
+  const cx = grid.w * 1.5;
+  const cy = grid.h * 1.5;
+  const near = (x: number, y: number) => Math.hypot(x - cx, y - cy);
+  const reachable = (doors: number[]) => doors.filter((d) => w.exitField.dist[d] !== UNREACHED);
+  const preference: PoiKind[] = ['police', 'fire', 'community', 'school', 'hospital'];
+  for (const kind of preference) {
+    const s = w.shelters
+      .filter((x) => x.kind === kind && near(x.x, x.y) < HQ_SEARCH_M && reachable(x.doors).length > 0)
+      .sort((a, b) => near(a.x, a.y) - near(b.x, b.y))[0];
+    if (s) return setHq(w, 'shelter', s.id, s, reachable(s.doors));
+  }
+  const home = w.homes
+    .filter((h) => near(h.x, h.y) < HQ_SEARCH_M && reachable(h.doors).length > 0)
+    .sort((a, b) => polygonArea(b.pts) * b.levels - polygonArea(a.pts) * a.levels)[0];
+  if (home) return setHq(w, 'home', home.id, home, reachable(home.doors));
+  const cell = grid.nearestOpen(grid.cellAt(cx, cy), 80);
+  w.hq = { x: grid.centreX(cell), y: grid.centreY(cell) };
+}
+
+function setHq(w: World, kind: 'shelter' | 'home', id: number, at: { x: number; y: number }, doors: number[]): void {
+  const door = doors.reduce((a, b) =>
+    Math.hypot(w.grid.centreX(a) - at.x, w.grid.centreY(a) - at.y) <= Math.hypot(w.grid.centreX(b) - at.x, w.grid.centreY(b) - at.y) ? a : b,
+  );
+  w.hqBuilding = { kind, id };
+  w.hq = { x: w.grid.centreX(door), y: w.grid.centreY(door) };
+}
+
+function populate(w: World, homes: Home[], target: number): number {
+  const hqHome = w.hqBuilding?.kind === 'home' ? w.hqBuilding.id : -1;
+  const connected = homes.filter((h) => h.id !== hqHome && h.doors.some((d) => w.exitField.dist[d] !== UNREACHED));
+  const placed = populateHomes(w, connected, target);
+  // Some people are out and about when the day starts.
+  let onStreet = Math.min(CIVILIAN.maxStreetOnSpawn, Math.round(placed * CIVILIAN.streetShare));
+  for (let tries = 0; onStreet > 0 && tries < onStreet * 4 && connected.length > 0; tries++) {
+    const h = w.rng.pick(connected);
+    if (h.residents <= 0) continue;
+    const door = openDoor(w, h.doors);
+    if (door < 0) continue;
+    h.residents--;
+    const p = w.pointIn(door);
+    w.spawnCivilian(p.x, p.y, 'idle');
+    onStreet--;
+  }
+  return placed;
+}
+
+/** Infects residents of homes near a site; nobody knows who they are until they turn. */
+function seedCarriers(w: World, at: { x: number; y: number }, n: number): void {
+  const nearby = w.homes.filter((h) => h.active && h.residents > 0 && Math.hypot(h.x - at.x, h.y - at.y) <= CAMPAIGN.carrierRadius);
+  for (let i = 0; i < n && nearby.length > 0; i++) {
+    const h = w.rng.pick(nearby);
+    if (h.residents <= 0) continue;
+    h.residents--;
+    h.incubating.push(w.rng.range(...CAMPAIGN.carrierIncubation));
+  }
+}
+
+const usableSite = (w: World, cell: number) => {
+  if (cell < 0 || w.exitField.dist[cell] === UNREACHED) return false;
+  const x = cell % w.grid.w;
+  const y = Math.floor(cell / w.grid.w);
+  return Math.min(x, w.grid.w - 1 - x, y, w.grid.h - 1 - y) * CELL >= CAMPAIGN.minSiteEdgeMetres;
+};
+
+/** Day 1 begins at a hospital within reach of the command post, if there is one. */
+function firstOutbreakSite(w: World): number {
+  const near = (x: number, y: number) => Math.hypot(x - w.hq.x, y - w.hq.y);
+  const hospitals = w.shelters.filter((s) => s.kind === 'hospital' && near(s.x, s.y) > 120 && near(s.x, s.y) < 600);
+  if (hospitals.length > 0) {
+    const door = w.rng.pick(hospitals).doors.find((d) => usableSite(w, d));
+    if (door !== undefined) return door;
+  }
+  for (let attempt = 0; attempt < SITE_ATTEMPTS; attempt++) {
+    const h = w.rng.pick(w.homes);
+    const d = near(h.x, h.y);
+    if (d < 150 || d > 450) continue;
+    const cell = w.grid.nearestOpen(h.cell, 15);
+    if (usableSite(w, cell)) return cell;
+  }
+  return w.grid.nearestOpen(w.grid.cellAt(w.hq.x + 200, w.hq.y), 40);
+}
+
+/** Somewhere nobody is watching, well away from the command post. */
+function nestSite(w: World): number {
+  for (let attempt = 0; attempt < SITE_ATTEMPTS; attempt++) {
+    const h = w.rng.pick(w.homes);
+    if (Math.hypot(h.x - w.hq.x, h.y - w.hq.y) < CAMPAIGN.minNestDistanceFromHq) continue;
+    const cell = w.grid.nearestOpen(h.cell, 15);
+    if (usableSite(w, cell) && w.visible[cell] === 0) return cell;
+  }
+  return -1;
+}
+
+function compass(w: World, x: number, y: number): string {
+  const dx = x - w.map.size / 2;
+  const dy = y - w.map.size / 2;
+  if (Math.hypot(dx, dy) < w.map.size * 0.15) return 'near the centre';
+  const names = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
+  const sector = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+  return `in the ${names[(sector + 8) % 8]}`;
+}

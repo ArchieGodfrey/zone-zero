@@ -1,0 +1,161 @@
+import { CELL } from '../map/grid.ts';
+import { infect, isHealthy } from './civilians.ts';
+import { zombieAttackFactor, zombieSpeedFactor } from './clock.ts';
+import { ZOMBIE } from './config.ts';
+import { UNREACHED } from './flowfield.ts';
+import { damageHome, occupiedHomeAt } from './homes.ts';
+import { clearLine, distance, moveToward, wander } from './movement.ts';
+import { recordBreach } from './panic.ts';
+import { damageShelter, isOccupied } from './shelters.ts';
+import { damageSquad } from './squads.ts';
+import { damageCrew } from './logistics.ts';
+import { activeSirens, damageStructure } from './structures.ts';
+import { damageVehicle } from './vehicles.ts';
+import type { World, Zombie } from './world.ts';
+
+export function updateZombies(w: World, dt: number): void {
+  for (const z of w.zombies) {
+    if (z.dead) continue;
+    const ox = z.x;
+    const oy = z.y;
+    act(w, z, dt);
+    z.vx = (z.x - ox) / dt;
+    z.vy = (z.y - oy) / dt;
+  }
+}
+
+function act(w: World, z: Zombie, dt: number): void {
+  const { grid } = w;
+  z.cooldown -= dt;
+  const speed = z.speed * zombieSpeedFactor(w);
+  const cell = grid.cellAt(z.x, z.y);
+  if (cell < 0 || grid.isEdge(cell)) {
+    z.dead = true;
+    recordBreach(w, 'A zombie crossed the quarantine line', z);
+    return;
+  }
+
+  const prey = w.civHash.nearest(
+    z.x,
+    z.y,
+    ZOMBIE.lungeRange,
+    (c) => !c.dead && isHealthy(c) && clearLine(grid, z.x, z.y, c.x, c.y, true),
+  );
+  if (prey) {
+    if (distance(prey, z) <= ZOMBIE.biteRange) {
+      if (ready(w, z)) infect(w, prey);
+    } else {
+      moveToward(w, z, prey.x, prey.y, speed * dt, cell);
+    }
+    return;
+  }
+
+  const squad = w.squads.find(
+    (s) => !s.dead && distance(s, z) <= ZOMBIE.lungeRange && clearLine(grid, z.x, z.y, s.x, s.y, true),
+  );
+  if (squad) {
+    if (distance(squad, z) <= ZOMBIE.biteRange + 0.5) {
+      if (ready(w, z)) damageSquad(w, squad);
+    } else {
+      moveToward(w, z, squad.x, squad.y, speed * dt, cell);
+    }
+    return;
+  }
+
+  const target = nearestTarget(w, z);
+  if (target) {
+    if (distance(target.at, z) <= ZOMBIE.biteRange + 1) {
+      if (ready(w, z)) target.hit();
+    } else {
+      moveToward(w, z, target.at.x, target.at.y, speed * dt, cell);
+    }
+    return;
+  }
+
+  const shelterId = w.doorOf[cell];
+  if (shelterId >= 0 && isOccupied(w.shelters[shelterId])) {
+    if (ready(w, z)) damageShelter(w, w.shelters[shelterId], 1);
+    return;
+  }
+  const home = occupiedHomeAt(w, cell);
+  if (home) {
+    if (ready(w, z)) damageHome(w, home);
+    return;
+  }
+
+  // A siren drowns out everything else within earshot.
+  const toSiren = w.sirenField.ready && w.sirenField.dist[cell] !== UNREACHED && activeSirens(w).length > 0 ? w.sirenField.next(cell) : -1;
+  if (toSiren >= 0) {
+    advance(w, z, toSiren, speed * dt, cell);
+    return;
+  }
+
+  const hunting = w.zombieField.dist[cell] === UNREACHED ? -1 : w.zombieField.next(cell);
+  if (hunting >= 0) {
+    advance(w, z, hunting, speed * dt, cell);
+    return;
+  }
+  // Nothing in sight: roam the lure map (by night, or as a pack), otherwise loiter.
+  const lured = w.lureField.ready && w.lureField.dist[cell] !== UNREACHED ? w.lureField.next(cell) : -1;
+  if (lured >= 0 && (w.dark > 0.3 || w.mutations.includes('pack'))) {
+    advance(w, z, lured, speed * ROAM_PACE * dt, cell);
+    return;
+  }
+  if (w.zombies.length < ZOMBIE.hordePressureAt && nearCordon(w, z)) z.heading = Math.atan2(zoneCentreY(w) - z.y, zoneCentreX(w) - z.x);
+  wander(w, z, speed * (w.dark > 0.3 ? 0.5 : DAY_LOITER) * dt, cell);
+}
+
+/** Crews, vehicles and structures in lunging range, nearest first; they get attacked like squads. */
+function nearestTarget(w: World, z: Zombie): { at: { x: number; y: number }; hit: () => void } | null {
+  let best: { at: { x: number; y: number }; hit: () => void } | null = null;
+  let bestD: number = ZOMBIE.lungeRange;
+  const consider = (at: { x: number; y: number }, hit: () => void) => {
+    const d = distance(at, z);
+    if (d < bestD && clearLine(w.grid, z.x, z.y, at.x, at.y, true)) {
+      best = { at, hit };
+      bestD = d;
+    }
+  };
+  for (const c of w.crews) if (!c.dead) consider(c, () => damageCrew(w, c));
+  for (const v of w.vehicles) if (!v.dead) consider(v, () => damageVehicle(w, v));
+  for (const s of w.structures) if (!s.dead) consider(s, () => damageStructure(w, s));
+  return best;
+}
+
+const ROAM_PACE = 0.7;
+const DAY_LOITER = 0.2;
+
+function advance(w: World, z: Zombie, next: number, step: number, cell: number): void {
+  const { grid } = w;
+  if (grid.barricade[next] > 0) {
+    if (ready(w, z)) damageBarricade(w, next);
+    return;
+  }
+  moveToward(w, z, grid.centreX(next) + z.jx, grid.centreY(next) + z.jy, step, cell);
+}
+
+const zoneCentreX = (w: World) => ((w.grid.zone.x0 + w.grid.zone.x1) / 2) * CELL;
+const zoneCentreY = (w: World) => ((w.grid.zone.y0 + w.grid.zone.y1) / 2) * CELL;
+
+function nearCordon(w: World, z: Zombie): boolean {
+  const r = w.grid.zone;
+  const d = Math.min(z.x - r.x0 * CELL, r.x1 * CELL - z.x, z.y - r.y0 * CELL, r.y1 * CELL - z.y);
+  return d < ZOMBIE.wanderEdgeMetres;
+}
+
+function ready(w: World, z: Zombie): boolean {
+  if (z.cooldown > 0) return false;
+  z.cooldown = ZOMBIE.attackCooldown * zombieAttackFactor(w);
+  return true;
+}
+
+function damageBarricade(w: World, i: number): void {
+  const at = { x: w.grid.centreX(i), y: w.grid.centreY(i) };
+  w.grid.barricade[i]--;
+  w.barricadeVersion++;
+  w.bashes.push({ ...at, t: w.t });
+  if (w.grid.barricade[i] === 0) {
+    w.barricadesChanged();
+    w.say('barricade-broken', 'warn', `A barricade was broken ${w.places.describe(at.x, at.y)}`, at);
+  }
+}

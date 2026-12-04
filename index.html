@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Zone Zero</title>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="menu" hidden></div>
+    <div id="loading" hidden></div>
+
+    <header id="topbar" class="game-ui">
+      <div class="cluster" id="resources" aria-label="Supplies"></div>
+
+      <div class="cluster time">
+        <div class="clock" data-tip="In-game time. A day lasts 12 minutes at 1×.&#10;Night (21:00–05:00): zombies are faster and roam; everyone sees less.&#10;Each nightfall the virus mutates and new nests break out in the fog.">
+          <b id="t-day">Day 1</b>
+          <span id="t-clock">Briefing</span>
+        </div>
+        <div class="speed" role="group" aria-label="Game speed">
+          <button data-speed="0" data-tip="Pause (Space)">❚❚</button>
+          <button data-speed="1" class="active" data-tip="Normal speed">1×</button>
+          <button data-speed="2" data-tip="Double speed">2×</button>
+          <button data-speed="4" data-tip="Four times speed">4×</button>
+        </div>
+      </div>
+
+      <div class="cluster status">
+        <div class="dropdown" id="population">
+          <button class="stat" data-tip="Healthy people plus everyone evacuated. Below a quarter of the starting population, the city falls.">
+            <b id="t-safe">0</b><span>safe ▾</span>
+          </button>
+          <div class="menu">
+            <div data-tip="Residents indoors. Homes are quiet but weak."><span>At home</span><b id="t-home">0</b></div>
+            <div data-tip="Healthy people out on the streets: they also act as your eyes."><span>On the streets</span><b id="t-street">0</b></div>
+            <div data-tip="People in shelters. They staff production but eat rations."><span>In shelters</span><b id="t-sheltered">0</b></div>
+            <div data-tip="People who left through the cordon or a checkpoint."><span>Evacuated</span><b id="t-evacuated">0</b></div>
+          </div>
+        </div>
+        <button class="stat zombies" id="sighted-toggle"><b id="t-zombies">0</b><span>sighted</span></button>
+        <div class="panic" id="panic-toggle" role="button" tabindex="0">
+          <span>Panic</span><em id="t-panic-band">Calm</em>
+          <div class="meter" id="t-panic"><i></i></div>
+        </div>
+        <div class="stat" data-tip="Breaches today: infected people or zombies that crossed the cordon.&#10;12 in one day loses the run. Each costs standing."><b id="t-breaches">0/12</b><span>breaches</span></div>
+        <button class="stat standing" id="army-toggle" data-tip="Standing with the Army and your national priority rank (M)">
+          <b><span id="t-standing">0</span> <small id="t-rank">#1</small></b><span>standing</span>
+        </button>
+      </div>
+
+      <div class="cluster burger">
+        <button id="menu-toggle" aria-label="Menu" data-tip="Menu (Esc)">☰</button>
+      </div>
+    </header>
+
+    <aside id="panel" class="game-ui">
+      <header class="brand drag-handle"><h1>ZONE ZERO</h1><span id="title"></span></header>
+      <section id="situation" hidden></section>
+      <section>
+        <h3 data-tip="What everyone in the city is told to do, unless you've given their street an area order.">Zone-wide directive</h3>
+        <div id="zone-directive" class="segmented"></div>
+      </section>
+      <section>
+        <h3 data-tip="A secondary goal for today, judged at dawn. Meeting it earns supplies, score and standing.">The Minister's request</h3>
+        <div id="objective"></div>
+      </section>
+      <section id="commendation" hidden></section>
+    </aside>
+
+    <aside id="logbox" class="game-ui">
+      <header class="drag-handle">
+        <h3>Log</h3>
+        <button id="log-toggle" class="link" data-tip="Minimise">▾</button>
+      </header>
+      <ol id="log"></ol>
+    </aside>
+
+    <aside id="army" class="game-ui" hidden></aside>
+    <section id="briefing" class="game-ui" hidden></section>
+    <div id="toasts" class="game-ui" aria-live="polite"></div>
+    <div id="feedback" class="game-ui" role="status"></div>
+    <aside id="inspector" class="game-ui" hidden></aside>
+    <div id="modal" hidden></div>
+    <div id="game-menu" class="game-ui" hidden></div>
+    <div id="agent-card" class="game-ui" hidden></div>
+    <div id="cycle-menu" class="game-ui hover-menu" hidden></div>
+    <div id="top-menu" class="game-ui hover-menu" hidden></div>
+    <div id="plan" class="game-ui" hidden></div>
+    <div id="orders" class="game-ui" hidden></div>
+
+    <nav id="cycle" class="game-ui" aria-label="What Tab cycles through">
+      <span class="key" data-tip="Tab: next · Shift+Tab: previous">Tab</span>
+      <button data-cycle="alerts" class="active"><i></i>Alerts <b data-count="alerts">0</b></button>
+      <button data-cycle="zombies"><i></i>Hordes <b data-count="zombies">0</b></button>
+      <button data-cycle="squads"><i></i>Units <b data-count="squads">0</b></button>
+      <button data-cycle="shelters"><i></i>Shelters <b data-count="shelters">0</b></button>
+      <button data-cycle="finds"><i></i>Finds <b data-count="finds">0</b></button>
+    </nav>
+
+    <div id="tray" class="game-ui" hidden></div>
+    <nav id="dock" class="game-ui">
+      <div class="group">
+        <button data-tool="select" class="active" data-tip="Select (1) · Shift+drag to circle an area"><span class="key">1</span>Select</button>
+        <button class="tray-button" data-tray="build" data-tip="Build (B)"><span class="key">B</span><span class="tray-label">Build</span><i aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></i></button>
+        <button class="tray-button" data-tray="units" data-tip="Units (U)"><span class="key">U</span><span class="tray-label">Units</span><i aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></i></button>
+        <button data-tool="demolish" data-tip="Demolish (5): refunds part of the cost, unbuilt orders in full"><span class="key">5</span>Demolish</button>
+      </div>
+      <div class="group">
+        <button id="dock-army" data-tip="Army liaison (M)"><span class="key">M</span>Army</button>
+      </div>
+    </nav>
+
+    <nav id="camera" class="game-ui" aria-label="Camera">
+      <button id="rotate-left" data-tip="Rotate left (Q)">⟲</button>
+      <button id="view-toggle" data-tip="2D / 3D (V)">2D</button>
+      <button id="rotate-right" data-tip="Rotate right (E)">⟳</button>
+      <button id="fit" data-tip="Fit the city (F)">⤢</button>
+    </nav>
+
+    <footer id="attribution" class="game-ui"></footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

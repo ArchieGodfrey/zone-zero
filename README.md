@@ -1,0 +1,95 @@
+# Zone Zero
+
+A roguelike zombie-containment game on real streets. An outbreak starts inside a small quarantine
+zone. Barricade streets, deploy squads that hunt on their own, and fortify shelters where civilians
+take refuge. Secure the zone, pick a commendation, and the line moves outward over new streets with
+new outbreaks. Hold all four zones to win.
+
+See [DESIGN.md](DESIGN.md) for the mechanics in detail and the ideas list.
+
+## Run
+
+```sh
+npm install
+npm run dev            # http://localhost:5173
+npm run check          # typecheck + tests
+npm run simulate -- --seed 1 --autopilot              # one headless run, narrated
+npm run balance -- --seeds 16                          # many seeds in parallel (one per core) with a summary table
+```
+
+## Where the map comes from
+
+The landing page offers:
+
+- **Daily outbreak.** A city that changes every day, the same for everyone, including the seed. The
+  last week's dailies can be replayed from *Previous days*. The city list is `src/map/daily.ts`.
+- **Scenarios.** Hand-made missions on bundled maps with a fixed outbreak (`src/map/scenarios.ts`,
+  maps in `public/maps/`). Add a map with
+  `npm run fetch-map -- --id soho --name "Soho" --lat=51.5136 --lon=-0.1365 --size 1600`
+  (pass negative coordinates with `=`), then give it a scenario entry.
+- **Custom location.** A UK postcode, outcode or town (looked up via postcodes.io), or `lat, lon`
+  anywhere, plus a 0.25, 0.5 or 0.75 mile radius for the final zone.
+
+Live areas are downloaded from the public Overpass API (several mirrors, with retries) and cached in
+IndexedDB. Best scores for each daily and scenario are kept in the browser's `localStorage`.
+
+URLs are shareable: `?daily`, `?daily=2026-12-04`, `?map=york`, `?q=YO1 7HH&miles=0.5`. Add
+`&seed=N` to replay an outbreak exactly.
+
+## Deploy to GitHub Pages
+
+The site is static and builds with relative paths (`vite.config.ts`), so it works from a project
+page such as `https://<user>.github.io/zone-zero/`. `.github/workflows/pages.yml` type-checks, tests,
+builds and publishes `dist/` on every push to `main`: in the repository's settings, set
+**Pages → Source** to **GitHub Actions**. To build by hand: `npm run build`, then serve `dist/`.
+
+The same workflow also runs every day at 00:15 UTC. Before building it runs `npm run fetch-dailies`,
+which pre-builds the daily outbreak maps for the past week, today and tomorrow into
+`public/maps/daily/` (cached between runs, not committed). The game loads those instantly and only
+downloads a daily live if its map is missing, e.g. when running locally or if the build couldn't
+reach the map servers that day.
+
+## Controls
+
+| Input | |
+|---|---|
+| Left-drag · two-finger scroll · WASD / arrows | Pan |
+| Right-drag sideways · Q / E | Rotate the camera (smoothly; Q/E turn 45°) |
+| Wheel · pinch | Zoom |
+| Click | Select a squad, vehicle or whole building; click a person or zombie for a card on what they're doing and feeling; click an alert ring or a find marker for a situation report |
+| Shift+drag | Circle an area (grows from where you press) for directives, plus the units in it; click a home for its own directive buttons |
+| Right-click | Send the selected squads there (on a producing building: a supply run); selected vehicles drive there (a bus starts collecting residents) |
+| 1 – 9 | Select · Barricade · Checkpoint · Squad · Demolish · Watchtower · Gun nest · Siren · Depot (grouped in the dock's Build and Units menus) |
+| Tab · Shift+Tab | Next / previous of whichever chip above the dock is active. Hover a chip for a list of everything in it (click an entry to fly there and select it); click a chip to pin its list and make it what Tab cycles |
+| M | Army liaison |
+| V · F | 2D/3D · fit the city |
+| Enter · Backspace | Confirm drafted placements · undo the last one |
+| Space · Esc · O | Begin / pause · cancel (drafts first), or open the ☰ menu · debug overlays |
+
+Click a message at the top of the screen to fly to where it happened.
+
+Runs are deterministic: the same scenario (map + seed) and the same orders at the same ticks always
+play out identically. **Restart scenario** (☰ menu or the end screen) starts the same seed again.
+The ☰ menu (or `Esc` with nothing selected) pauses and holds the settings. Panels can be dragged by
+their titles; the log in the bottom left can be minimised.
+In development builds, `window.__zoneZero` exposes the running sim for console debugging.
+
+## Code layout
+
+```
+src/map/      OSM conversion (shared by the browser and scripts), grid, daily city, geocoding, cache, loader
+src/sim/      game rules, no DOM; one system per file; World holds the state; Sim is the facade
+  config.ts     every gameplay tunable
+  director.ts   the campaign: opening, nightfall, dawn review, win/lose, score
+  zombies.ts civilians.ts squads.ts shelters.ts   the per-tick systems
+  fields.ts     pathfinding maps (zombie / evacuation / hunt), rebuilt in slices across ticks
+  hotspots.ts   zombie clusters and alerts for the camera and indicators
+  events.ts     typed narrative events that the toasts, log and alerts read
+  logistics.ts  work crews and construction orders; vehicles.ts and structures.ts alongside
+src/render/   three.js: orthographic camera rig, ground and fog overlay, merged buildings, instanced
+              people and trees, structures and vehicles, HTML badges, screen-space arrows
+src/ui/       controls, HUD, toasts, inspector, perk/end-of-run modal, menu
+test/         node:test suites (`npm test`); Node runs the TypeScript directly
+```
+
+Map data © OpenStreetMap contributors, ODbL.

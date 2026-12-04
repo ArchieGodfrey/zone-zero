@@ -1,0 +1,621 @@
+import type { Grid } from '../map/grid.ts';
+import type { MapData, PoiKind, Pt } from '../map/types.ts';
+import { CIVILIAN, STARTING_STOCK, VIRUS, ZOMBIE, type StructureKind, type VehicleKind } from './config.ts';
+import { EventLog, type EventKind, type Severity } from './events.ts';
+import { FlowField } from './flowfield.ts';
+import type { ObjectiveId } from './objectives.ts';
+import type { MutationId } from './virus.ts';
+import type { PanicBand, PanicSource } from './panic.ts';
+import type { PerkId } from './perks.ts';
+import { PlaceIndex } from './places.ts';
+import { Rng } from './rng.ts';
+import { SpatialHash } from './spatial.ts';
+import { RESOURCES, emptyStock, type Cost, type Directive, type Intent, type Resource, type Stock } from './types.ts';
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface Body extends Point {
+  id: number;
+  /** Per-agent offset from cell centres so crowds spread across a street instead of single-filing. */
+  jx: number;
+  jy: number;
+  heading: number;
+  /** Last tick's velocity in m/s, for drawing direction and walk cycles. */
+  vx: number;
+  vy: number;
+  dead: boolean;
+}
+
+export interface Zombie extends Body {
+  speed: number;
+  cooldown: number;
+  hp: number;
+  /** In view of an observer this tick; only visible zombies are drawn, counted and alerted on. */
+  visible: boolean;
+  /** Sighted at least once, which counts as evidence toward standing. */
+  seen: boolean;
+}
+
+export interface Civilian extends Body {
+  speed: number;
+  intent: Intent;
+  /** Shelter id this person was sent to, or -1 for the nearest open one. */
+  targetShelter: number;
+  /** Seconds until turning; -1 when healthy. */
+  incubation: number;
+  /** Counts down an idle stroll or a flight from a zombie. */
+  timer: number;
+}
+
+export type SquadMode = 'hold' | 'hunt' | 'move' | 'return' | 'supply';
+
+export type Mission =
+  | { kind: 'defend' }
+  | {
+      kind: 'supply';
+      shelterId: number;
+      phase: 'outbound' | 'loading' | 'inbound';
+      timer: number;
+      cargo: number;
+      resource: Resource | null;
+    };
+
+export interface Squad extends Point {
+  id: number;
+  postX: number;
+  postY: number;
+  hp: number;
+  magazine: number;
+  cooldown: number;
+  path: number[] | null;
+  pathIndex: number;
+  /** True while carrying out a player move order, which takes priority over hunting. */
+  ordered: boolean;
+  mode: SquadMode;
+  mission: Mission;
+  heading: number;
+  vx: number;
+  vy: number;
+  lastHitAt: number;
+  dead: boolean;
+  /** National Guard: tougher, better shots, bring their own ammo, and leave at leavesAt. */
+  elite: boolean;
+  leavesAt: number;
+  /** Hunt around the post, or hold it and only shoot what comes in range. */
+  stance: Stance;
+  /** Retreat to the nearest base to recover when badly hurt. */
+  fallBack: boolean;
+  /** The post to go back to once recovered, while falling back. */
+  returnTo: Point | null;
+}
+
+export interface AreaOrder extends Point {
+  id: number;
+  directive: Directive;
+  /** Shelter everyone was sent to, or -1. */
+  target: number;
+  t: number;
+}
+
+export type Stance = 'hunt' | 'hold';
+export type Arrival = 'patrol' | 'hold';
+
+/** Standing orders the player can change on units, so they react without micromanagement. */
+export interface Behaviour {
+  stance?: Stance;
+  fallBack?: boolean;
+  /** Patrol cars: stop to fight what they meet on the way (false: only once they arrive). */
+  engage?: boolean;
+  arrival?: Arrival;
+}
+
+export interface Shelter extends Point {
+  /** Index into World.shelters, also stored in World.doorOf. */
+  id: number;
+  kind: PoiKind;
+  name: string;
+  pts: Pt[];
+  levels: number;
+  doors: number[];
+  capacity: number;
+  occupants: number;
+  /** Incubation timers of infected people sheltering unnoticed. */
+  incubating: number[];
+  hp: number;
+  walls: number;
+  guards: number;
+  screening: boolean;
+  treatment: boolean;
+  floodlights: boolean;
+  /** Seen at least once; police stations deploy their squad when first seen. */
+  discovered: boolean;
+  overrun: boolean;
+  active: boolean;
+  accepting: boolean;
+  lastAttackedAt: number;
+  guardCooldown: number;
+  /** Production waiting to be collected by a supply run. */
+  stock: number;
+  /** Fractional people leaving while rations are out. */
+  starvingCarry: number;
+  /** Fire crews repair in whole hit points; this accumulates the fraction. */
+  crewTimer: number;
+}
+
+export interface Home extends Point {
+  /** Index into World.homes, also stored in World.homeDoorOf. */
+  id: number;
+  cell: number;
+  pts: Pt[];
+  levels: number;
+  doors: number[];
+  residents: number;
+  incubating: number[];
+  hp: number;
+  maxHp: number;
+  breached: boolean;
+  active: boolean;
+  lastAttackedAt: number;
+  releaseTimer: number;
+  targetShelter: number;
+}
+
+export interface Checkpoint extends Point {
+  id: number;
+  cells: number[];
+}
+
+export type FindKind = 'cache' | 'survivors' | 'intel' | 'equipment';
+export type EquipmentId = 'floodlights' | 'radios' | 'vehicles' | 'nightvision';
+
+export interface Find extends Point {
+  id: number;
+  kind: FindKind;
+  /** Where a squad has to stand to collect it. */
+  cell: number;
+  homeId: number;
+  cache: Cost;
+  survivors: number;
+  equipment: EquipmentId | null;
+  discovered: boolean;
+  collected: boolean;
+}
+
+export interface Reveal extends Point {
+  radius: number;
+  until: number;
+}
+
+export interface Strike extends Point {
+  at: number;
+}
+
+export interface Rival {
+  name: string;
+  standing: number;
+  /** Standing gained per in-game hour. */
+  rate: number;
+}
+
+export type JobKind = 'barricade' | 'checkpoint' | StructureKind;
+
+/** A construction order: paid for when placed, built on site by a work crew. */
+export interface Job extends Point {
+  id: number;
+  kind: JobKind;
+  /** Cells still to build, in order: a barricade's line, or the single cell of anything else. */
+  cells: number[];
+  /** Seconds of work left on the current cell (or on the whole structure). */
+  work: number;
+  crewId: number;
+  /** For barricades: the hit points each cell gets. */
+  hp: number;
+}
+
+export type CrewState = 'idle' | 'travel' | 'work' | 'return';
+
+export interface Crew extends Point {
+  id: number;
+  hp: number;
+  state: CrewState;
+  jobId: number;
+  path: number[] | null;
+  pathIndex: number;
+  heading: number;
+  vx: number;
+  vy: number;
+  lastHitAt: number;
+  dead: boolean;
+}
+
+export interface Structure extends Point {
+  id: number;
+  kind: StructureKind;
+  cell: number;
+  hp: number;
+  cooldown: number;
+  /** When a siren falls silent and is removed; Infinity for everything else. */
+  until: number;
+  lastAttackedAt: number;
+  dead: boolean;
+}
+
+export type VehicleState = 'idle' | 'driving' | 'patrolling' | 'loading' | 'evacuating';
+
+export interface Vehicle extends Point {
+  id: number;
+  kind: VehicleKind;
+  hp: number;
+  state: VehicleState;
+  path: number[] | null;
+  pathIndex: number;
+  /** Where a bus collects people; it keeps shuttling until nobody is left there. */
+  /** Patrol cars: stop to fight on the way, or press on and fight only on arrival. */
+  engage: boolean;
+  /** Patrol cars: what to do once there. */
+  arrival: Arrival;
+  /** A squad riding in a van; it is out of World.squads until it gets off. */
+  cargo: Squad | null;
+  /** Where the squad aboard gets off and takes up its post. */
+  dropAt: Point | null;
+  /** Id of the squad a van is driving over to collect, or -1. */
+  collect: number;
+  gunCooldown: number;
+  /** Where a patrol car was sent; it keeps circling the streets around it. */
+  post: Point | null;
+  /** Seconds before a patrolling car sets off for its next stop. */
+  pause: number;
+  pickup: Point | null;
+  passengers: number;
+  /** Incubation timers of carriers on board, unknown to the driver. */
+  carriers: number[];
+  /** Fractional boarding progress while loading. */
+  boardCarry: number;
+  /** Out of fuel: stopped where it is until there is fuel again. */
+  stranded: boolean;
+  heading: number;
+  vx: number;
+  vy: number;
+  lastHitAt: number;
+  dead: boolean;
+}
+
+export interface Shot {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  hit: boolean;
+  age: number;
+}
+
+export interface Outbreak extends Point {
+  t: number;
+  place: string;
+}
+
+export interface Bash extends Point {
+  t: number;
+}
+
+export type Status = 'preparing' | 'running' | 'won' | 'lost';
+
+export const STANDING_SOURCES = ['sightings', 'kills', 'quarantines', 'survivors', 'review', 'objectives', 'breaches', 'strikes', 'requests'] as const;
+export type StandingSource = (typeof STANDING_SOURCES)[number];
+const emptyLedger = (): Record<StandingSource, number> =>
+  Object.fromEntries(STANDING_SOURCES.map((s) => [s, 0])) as Record<StandingSource, number>;
+
+export interface Mods {
+  barricadeHp: number;
+  squadAccuracy: number;
+  squadCost: number;
+  carry: number;
+  shelterHp: number;
+  production: number;
+  civSpeed: number;
+  squadSpeed: number;
+  vision: number;
+  panicGain: number;
+  fieldHospitals: boolean;
+}
+
+const DEFAULT_MODS: Mods = {
+  barricadeHp: 1,
+  squadAccuracy: 0,
+  squadCost: 1,
+  carry: 1,
+  shelterHp: 1,
+  production: 1,
+  civSpeed: 1,
+  squadSpeed: 1,
+  vision: 1,
+  panicGain: 1,
+  fieldHospitals: false,
+};
+
+export interface DayStats {
+  breaches: number;
+  homesBreached: number;
+  sheltersOverrun: number;
+  evacuated: number;
+  peakPanic: number;
+  population: number;
+}
+
+export const emptyDayStats = (): DayStats => ({
+  breaches: 0,
+  homesBreached: 0,
+  sheltersOverrun: 0,
+  evacuated: 0,
+  peakPanic: 0,
+  population: 0,
+});
+
+export interface TargetField {
+  field: FlowField;
+  usedAt: number;
+}
+
+/** All mutable game state. Systems in sibling files read and update it each tick. */
+export class World {
+  readonly map: MapData;
+  readonly grid: Grid;
+  readonly rng: Rng;
+  readonly events = new EventLog();
+  readonly places: PlaceIndex;
+  readonly mods: Mods = { ...DEFAULT_MODS };
+
+  readonly zombieField: FlowField;
+  readonly homeField: FlowField;
+  readonly shelterField: FlowField;
+  readonly exitField: FlowField;
+  readonly huntField: FlowField;
+  /** Leads zombies within earshot of an active siren to it. */
+  readonly sirenField: FlowField;
+  /** Where aimless zombies drift: occupied homes at night, pack gathering points, unwatched targets. */
+  readonly lureField: FlowField;
+  readonly targetFields = new Map<number, TargetField>();
+
+  readonly zombieHash = new SpatialHash<Zombie>(6);
+  readonly civHash = new SpatialHash<Civilian>(6);
+  /** Shelter id for each cell that is a shelter entrance, else -1. */
+  readonly doorOf: Int16Array;
+  /** Home id for each cell that is a home entrance, else -1. */
+  readonly homeDoorOf: Int32Array;
+  /** Further homes for door cells shared by neighbouring buildings (the first is in homeDoorOf). */
+  readonly sharedHomeDoors = new Map<number, number[]>();
+  /** Checkpoint id for each cell a checkpoint covers, else -1. */
+  readonly checkpointOf: Int32Array;
+  /** Area directives painted by the player; see directiveCode. */
+  readonly directiveGrid: Uint8Array;
+  /** Scratch buffer: cells within sensing range of a zombie, rebuilt with each zombie field. */
+  readonly senseMask: Uint8Array;
+  /** 1 where something of ours can currently see. */
+  readonly visible: Uint8Array;
+  /** 1 where something of ours has ever seen. */
+  readonly explored: Uint8Array;
+
+  zombies: Zombie[] = [];
+  civilians: Civilian[] = [];
+  squads: Squad[] = [];
+  shelters: Shelter[] = [];
+  homes: Home[] = [];
+  checkpoints: Checkpoint[] = [];
+  jobs: Job[] = [];
+  crews: Crew[] = [];
+  structures: Structure[] = [];
+  vehicles: Vehicle[] = [];
+  /** Bumped when structures or blueprints change, so the renderer redraws them. */
+  structureVersion = 0;
+  finds: Find[] = [];
+  reveals: Reveal[] = [];
+  strikes: Strike[] = [];
+  readonly equipment = new Set<EquipmentId>();
+  shots: Shot[] = [];
+  outbreaks: Outbreak[] = [];
+  bashes: Bash[] = [];
+  exitCells: number[] = [];
+  /** Where supply runs deliver: a door of the HQ building. */
+  hq: Point = { x: 0, y: 0 };
+  /** The building requisitioned as the command post. */
+  hqBuilding: { kind: 'shelter' | 'home'; id: number } | null = null;
+  /** Standing gained or lost, by where it came from, over the whole run and since the last dawn. */
+  readonly ledger: Record<StandingSource, number> = emptyLedger();
+  ledgerToday: Record<StandingSource, number> = emptyLedger();
+  /** Hourly samples of your standing and each rival's, for the liaison chart. */
+  readonly standingHistory: { hour: number; you: number; rivals: number[] }[] = [];
+
+  t = 0;
+  ticks = 0;
+  /** Tick at which the current day's review happened (or the run began): where "restart day" rewinds to. */
+  dayStartTick = 0;
+  /** Zero-based day index; day N runs from 06:00 to 06:00. */
+  stage = 0;
+  /** 0 by day, 1 at full night; refreshed every tick. */
+  dark = 0;
+  nightfallsSeen = 0;
+  visionTimer = 0;
+  lureTimer = 0;
+  startPopulation = 0;
+  standing = 0;
+  rivals: Rival[] = [];
+  readonly requestReadyAt: Record<string, number> = {};
+  medicsUntil = -Infinity;
+  eradicated = false;
+  mutations: MutationId[] = [];
+  mutationOrder: MutationId[] = [];
+  status: Status = 'preparing';
+  readonly stock: Stock = { ...STARTING_STOCK };
+  zoneDirective: Directive = 'stay';
+  panic = 0;
+  lastIncidentAt = -Infinity;
+  lastStayOrderAt = -Infinity;
+  lastHeadlineAt = -Infinity;
+  panicBandSeen: PanicBand = 'calm';
+  starving = false;
+
+  briefing: string[] = [];
+  objective: ObjectiveId | null = null;
+  objectivesMet = 0;
+  perkChoices: PerkId[] = [];
+  perks: PerkId[] = [];
+
+  readonly stats = {
+    evacuated: 0,
+    quarantined: 0,
+    breaches: 0,
+    turned: 0,
+    kills: 0,
+    bitten: 0,
+    cured: 0,
+    homesBreached: 0,
+    sheltersOverrun: 0,
+    squadsLost: 0,
+    peakPanic: 0,
+    sighted: 0,
+    findsCollected: 0,
+    survivorsFound: 0,
+    strikeCasualties: 0,
+    gathered: emptyStock(),
+  };
+  day: DayStats = emptyDayStats();
+
+  fieldTimer = 0;
+  routesDirty = true;
+  sheltersDirty = false;
+  homesDirty = false;
+  sheltersBuiltAt = -Infinity;
+  homesBuiltAt = -Infinity;
+  barricadeVersion = 0;
+  zoneVersion = 0;
+  directiveVersion = 0;
+  /** Area orders still in force, for labelling them on the map; the directive grid is the truth. */
+  areaOrders: AreaOrder[] = [];
+  /** Recent change in panic by cause (fading over about a minute), for the panic breakdown. */
+  panicFlow: Partial<Record<PanicSource, number>> = {};
+  checkpointVersion = 0;
+  private nextId = 1;
+
+  constructor(map: MapData, grid: Grid, seed: number) {
+    this.map = map;
+    this.grid = grid;
+    this.rng = new Rng(seed);
+    this.places = new PlaceIndex(map);
+    this.zombieField = new FlowField(grid, 'bash');
+    this.homeField = new FlowField(grid, 'block');
+    this.shelterField = new FlowField(grid, 'block');
+    this.exitField = new FlowField(grid, 'block');
+    this.huntField = new FlowField(grid, 'ignore');
+    this.sirenField = new FlowField(grid, 'bash');
+    this.lureField = new FlowField(grid, 'bash');
+    const cells = grid.w * grid.h;
+    this.doorOf = new Int16Array(cells).fill(-1);
+    this.homeDoorOf = new Int32Array(cells).fill(-1);
+    this.checkpointOf = new Int32Array(cells).fill(-1);
+    this.directiveGrid = new Uint8Array(cells);
+    this.senseMask = new Uint8Array(cells);
+    this.visible = new Uint8Array(cells);
+    this.explored = new Uint8Array(cells);
+  }
+
+  get canAct(): boolean {
+    return this.status === 'running' || this.status === 'preparing';
+  }
+
+  newId(): number {
+    return this.nextId++;
+  }
+
+  say(kind: EventKind, severity: Severity, text: string, at?: Point): void {
+    this.events.emit(this.t, kind, severity, text, at);
+  }
+
+  canAfford(cost: Cost): boolean {
+    return RESOURCES.every((r) => this.stock[r] >= (cost[r] ?? 0));
+  }
+
+  /** Pays the cost if the player can act and afford it, else explains why not. */
+  spend(cost: Cost, what: string): boolean {
+    if (!this.canAct) return false;
+    if (!this.canAfford(cost)) {
+      const short = RESOURCES.filter((r) => this.stock[r] < (cost[r] ?? 0));
+      this.say('info', 'warn', `Not enough ${short.join(' and ')} for ${what}`);
+      return false;
+    }
+    for (const r of RESOURCES) this.stock[r] -= cost[r] ?? 0;
+    return true;
+  }
+
+  gain(cost: Cost): void {
+    for (const r of RESOURCES) this.stock[r] += cost[r] ?? 0;
+  }
+
+  /** Every change to standing goes through here, so the liaison can show where it came from. */
+  gainStanding(amount: number, source: StandingSource): void {
+    this.standing += amount;
+    this.ledger[source] += amount;
+    this.ledgerToday[source] += amount;
+  }
+
+  startLedgerDay(): void {
+    this.ledgerToday = emptyLedger();
+  }
+
+  barricadesChanged(): void {
+    this.barricadeVersion++;
+    this.routesDirty = true;
+    this.fieldTimer = 0;
+  }
+
+  spawnZombie(x: number, y: number): Zombie {
+    const runner = this.mutations.includes('runners') && this.rng.next() < VIRUS.runnerShare;
+    const z: Zombie = {
+      ...this.body(x, y),
+      speed: this.rng.range(...ZOMBIE.speed) * (runner ? VIRUS.runnerSpeed : 1),
+      cooldown: 0,
+      hp: this.mutations.includes('brutes') ? VIRUS.bruteHp : 1,
+      visible: false,
+      seen: false,
+    };
+    this.zombies.push(z);
+    return z;
+  }
+
+  spawnCivilian(x: number, y: number, intent: Intent, targetShelter = -1): Civilian {
+    const c: Civilian = {
+      ...this.body(x, y),
+      speed: this.rng.range(...CIVILIAN.run) * this.mods.civSpeed,
+      intent,
+      targetShelter,
+      incubation: -1,
+      timer: intent === 'idle' ? this.rng.range(...CIVILIAN.idleSeconds) : intent === 'flee' ? CIVILIAN.fleeSeconds : 0,
+    };
+    this.civilians.push(c);
+    return c;
+  }
+
+  /** A random spot inside a cell, so agents spawned together don't stack. */
+  pointIn(cell: number): Point {
+    return {
+      x: this.grid.centreX(cell) + this.rng.range(-1.2, 1.2),
+      y: this.grid.centreY(cell) + this.rng.range(-1.2, 1.2),
+    };
+  }
+
+  private body(x: number, y: number): Body {
+    return {
+      id: this.newId(),
+      x,
+      y,
+      jx: this.rng.range(-1.2, 1.2),
+      jy: this.rng.range(-1.2, 1.2),
+      heading: this.rng.next() * Math.PI * 2,
+      vx: 0,
+      vy: 0,
+      dead: false,
+    };
+  }
+}

@@ -1,0 +1,358 @@
+/** Every gameplay tunable lives here; DESIGN.md explains the intent behind the numbers. */
+import type { PoiKind } from '../map/types.ts';
+import type { Cost, Resource, Stock } from './types.ts';
+
+export const TICK = 1 / 20;
+export const DEMOLISH_RADIUS = 4.5;
+export const SHOT_TTL = 0.12;
+/** Shared per-tick budget, in expanded cells, for rebuilding pathfinding maps. */
+export const FIELD_BUDGET_PER_TICK = 60_000;
+
+export const STARTING_STOCK: Stock = { materials: 400, rations: 120, ammo: 220, medicine: 10, fuel: 120 };
+
+export const COST = {
+  barricade: { materials: 3 },
+  checkpoint: { materials: 60 },
+  squad: { materials: 80, ammo: 40 },
+} satisfies Record<string, Cost>;
+
+export const BARRICADE = { hp: 30, bashCost: 600, weakBelow: 10 } as const;
+
+export const ZOMBIE = {
+  speed: [1.1, 1.9],
+  senseCost: 1100,
+  fieldInterval: 0.5,
+  biteRange: 1.2,
+  lungeRange: 5,
+  attackCooldown: 1,
+  /** Head start subtracted from a zombie's reach toward quiet, occupied homes. */
+  homeStealthCost: 650,
+  shelterNoiseCost: 150,
+  /** Aimless zombies this close to the cordon turn back inward, so breaches come from pursuit. */
+  wanderEdgeMetres: 40,
+  /** …unless the outbreak has grown this large, when the horde pushes through the cordon. */
+  hordePressureAt: 40,
+} as const;
+
+export const CIVILIAN = {
+  walk: 1.4,
+  wander: 0.5,
+  run: [2.0, 2.9],
+  symptomaticSlowdown: 0.35,
+  awareRadius: 20,
+  awareCheckEveryTicks: 10,
+  incubation: [6, 14],
+  symptomaticAt: 3,
+  densityPerKm2: 1800,
+  streetShare: 0.1,
+  maxStreetOnSpawn: 500,
+  idleSeconds: [5, 25],
+  fleeSeconds: 4,
+  fleeLookRadius: 30,
+} as const;
+
+export const HOME = {
+  /** Front doors per home; zombies break in and residents come and go only there. */
+  doors: 1,
+  baseHp: 10,
+  hpPerLevel: 5,
+  maxHp: 50,
+  releaseInterval: 0.6,
+  breachZombieShare: 0.35,
+  maxBreachZombies: 8,
+  maxBreachSurvivors: 20,
+} as const;
+
+export const SQUAD = {
+  hp: 8,
+  magazine: 30,
+  reload: 0.7,
+  accuracy: 0.65,
+  range: 24,
+  reloadPerSec: 2,
+  rationsPerSec: 0.02,
+  overrunZombies: 2,
+  speed: 3.0,
+  /** How far from its post a defending squad will roam to hunt. */
+  leash: 120,
+  huntCost: 900,
+  arriveRadius: 0.8,
+  disbandRefund: 0.5,
+  carry: 60,
+  loadSeconds: 3,
+  minPickup: 15,
+  defendSpacing: 7,
+  /** With fall back on, a squad this hurt (share of max HP) retreats to the nearest base. */
+  fallBackAt: 0.35,
+  /** HP regained per second at a base, once nothing has hit it for healDelay seconds. */
+  healPerSec: 0.15,
+  healDelay: 5,
+  baseRadius: 15,
+} as const;
+
+export const SHELTER = {
+  /** One entrance per this much footprint, up to maxDoors. */
+  m2PerDoor: 600,
+  maxDoors: 4,
+  capacityPerM2Level: 0.08,
+  minCapacity: 10,
+  maxCapacity: 400,
+  baseHp: 80,
+  wallsHpBonus: 0.75,
+  maxWalls: 3,
+  maxGuards: 3,
+  regenPerSec: 0.5,
+  regenDelay: 6,
+  guardRange: 22,
+  guardReload: [1.4, 1.0, 0.7],
+  guardAccuracy: 0.6,
+  insideOutbreakShare: 0.3,
+  overrunZombieShare: 0.5,
+  maxSpawnOnOverrun: 40,
+  maxSurvivorsOnOverrun: 80,
+  attackAlertInterval: 15,
+  rationsPerOccupantPerSec: 0.003,
+  starvingLeavePerSec: 0.15,
+  stockCap: 150,
+  /** Output scales with building size relative to this capacity (between 0.3× and 2×)… */
+  productionReferenceCapacity: 100,
+  /** …and with staffing: an empty building runs at unstaffedShare, full output at fullStaff people. */
+  unstaffedShare: 0,
+  fullStaff: 20,
+  trickleShare: 0.3,
+  trickleSafeRadius: 30,
+  fireCrewRadius: 90,
+  fireCrewRepairPerSec: 0.5,
+  fireCrewCells: 20,
+  wallsCost: [{ materials: 60 }, { materials: 120 }, { materials: 200 }] as Cost[],
+  guardsCost: [
+    { materials: 60, ammo: 30 },
+    { materials: 100, ammo: 30 },
+    { materials: 160, ammo: 30 },
+  ] as Cost[],
+  screeningCost: { materials: 50 } as Cost,
+  dispensaryCost: { materials: 60, medicine: 5 } as Cost,
+  floodlightsCost: { materials: 50 } as Cost,
+  repairPerHp: 0.5,
+  reclaimShare: 0.75,
+} as const;
+
+export const PRODUCTION: Partial<Record<PoiKind, { resource: Resource; perSec: number }>> = {
+  supermarket: { resource: 'rations', perSec: 0.9 },
+  school: { resource: 'rations', perSec: 0.15 },
+  hardware: { resource: 'materials', perSec: 1.0 },
+  fire: { resource: 'materials', perSec: 0.2 },
+  police: { resource: 'ammo', perSec: 0.5 },
+  pharmacy: { resource: 'medicine', perSec: 0.15 },
+  hospital: { resource: 'medicine', perSec: 0.08 },
+  fuel: { resource: 'fuel', perSec: 0.5 },
+};
+
+/** Kinds that produce without anyone sheltering there (fuel pumps run themselves), as a share of full output. */
+export const UNSTAFFED_OUTPUT: Partial<Record<PoiKind, number>> = { fuel: 0.6 };
+
+/** Work crews: engineers who walk out from HQ or a depot to build what you order. */
+export const CREW = {
+  starting: 2,
+  cost: { materials: 40 } as Cost,
+  hp: 4,
+  speed: 3.2,
+  /** Seconds of work per barricade cell. */
+  barricadeWork: 1.2,
+} as const;
+
+export type StructureKind = 'watchtower' | 'gunNest' | 'siren' | 'depot';
+
+export const STRUCTURES: Record<StructureKind, { cost: Cost; work: number; hp: number }> = {
+  watchtower: { cost: { materials: 50 }, work: 14, hp: 20 },
+  gunNest: { cost: { materials: 60, ammo: 20 }, work: 12, hp: 16 },
+  siren: { cost: { materials: 25 }, work: 5, hp: 6 },
+  depot: { cost: { materials: 80 }, work: 20, hp: 30 },
+};
+export const CHECKPOINT_WORK = 12;
+
+export const WATCHTOWER = { vision: 70 } as const;
+export const GUN_NEST = { range: 26, reload: 0.9, accuracy: 0.6 } as const;
+/** Roughly how far a siren carries along streets, for the placement preview. */
+export const SIREN_PREVIEW_M = 400;
+
+/** A siren draws every zombie within earshot for its duration, then falls silent and is removed. */
+export const SIREN = { seconds: 60, reachCost: 1600 } as const;
+
+export type VehicleKind = 'car' | 'van' | 'bus';
+
+export const VEHICLES = {
+  car: {
+    cost: { materials: 40, fuel: 20 } as Cost,
+    speed: 9,
+    hp: 4,
+    vision: 55,
+    fuelPerSec: 0.03,
+    patrolRadius: 90,
+    patrolPause: 4,
+    /** Two officers with sidearms: the car stops to shoot anything this close. */
+    gun: { range: 18, reload: 1.2, accuracy: 0.45 },
+  },
+  /** Carries one squad; comes with a squad aboard when commissioned. */
+  van: { cost: { materials: 60, fuel: 25 } as Cost, speed: 8, hp: 12, vision: 30, fuelPerSec: 0.04, boardRange: 10 },
+  bus: { cost: { materials: 80, fuel: 30 } as Cost, speed: 6.5, hp: 10, vision: 25, fuelPerSec: 0.05, capacity: 30, loadPerSec: 2.5, pickupRadius: 60 },
+} as const;
+
+export const PANIC = {
+  bands: { uneasy: 30, panicked: 60, riot: 85 },
+  quietSeconds: 8,
+  /** Panic always eases a little; much faster once nothing has happened for quietSeconds. */
+  baseDecayPerSec: 0.08,
+  decayPerSec: 0.25,
+  calmPerCommunity: 0.05,
+  maxCommunityCalm: 0.3,
+  evacuateOrder: 8,
+  evacuatePerHome: 0.04,
+  shelterOrder: 2,
+  stayOrderRelief: 2,
+  stayOrderCooldown: 60,
+  bite: 0.1,
+  sighting: 0.01,
+  homeBreached: 1,
+  squadOverrun: 3,
+  shelterOverrun: 8,
+  breach: 2,
+  starving: 6,
+  starvingPerSec: 0.5,
+  /** Per home, per second, at the top of the band: chance a resident leaves on their own. */
+  selfShelterRate: 0.01,
+  selfEvacuateRate: 0.03,
+  screeningMissWhenPanicked: 0.3,
+  riotProduction: 0.5,
+  headlineGap: 20,
+} as const;
+
+export const CHECKPOINT = { maxEdgeCells: 8, detectIncubating: 0.6, refundShare: 0.5 } as const;
+
+export const CAMPAIGN = {
+  /** The relief column arrives at 06:00 on this day; reaching it wins the run. */
+  reliefDay: 4,
+  /** Eradicating every zombie and carrier wins early, from this day on. */
+  eradicationFromDay: 3,
+  breachesAllowed: 12,
+  /** The run is lost if fewer than this share of the starting population is still safe. */
+  fallenBelowShare: 0.25,
+  /** The reported attack: zombies visible at the first site when the run opens. */
+  visibleZombies: 2,
+  /** Residents near the first site already carrying the infection, unseen until they turn. */
+  hiddenCarriers: 5,
+  carrierRadius: 120,
+  carrierIncubation: [20, 70],
+  /** Each nightfall, this many nests (plus one per day) break out somewhere in the fog. */
+  nestsPerNight: 2,
+  nestZombies: 6,
+  /** Extra zombies per nest for each day that has passed. */
+  nestGrowth: 3,
+  /** Hidden carriers seeded in homes around each nest. */
+  nestCarriers: 3,
+  minNestDistanceFromHq: 250,
+  minSiteEdgeMetres: 60,
+  dawnBonus: { materials: 120, rations: 60, ammo: 80, medicine: 5, fuel: 30 } as Cost,
+} as const;
+
+export const CLOCK = {
+  /** In-game minutes per simulated second. */
+  minutesPerSecond: 2,
+  startMinute: 6 * 60,
+  duskStart: 19 * 60,
+  nightStart: 21 * 60,
+  dawnStart: 5 * 60,
+  dayStart: 6 * 60,
+  nightfall: 21 * 60,
+  review: 6 * 60,
+} as const;
+
+export const NIGHT = {
+  zombieSpeed: 0.35,
+  zombieAttack: 0.3,
+  zombieSense: 0.2,
+  visionLoss: 0.55,
+  squadAccuracy: 0.15,
+  civilianSlow: 0.15,
+  civilianDayBoost: 0.1,
+  panicGain: 0.3,
+} as const;
+
+export const VISION = {
+  refreshSeconds: 0.5,
+  hq: 60,
+  squad: 45,
+  shelter: 30,
+  floodlit: 50,
+  checkpoint: 30,
+  civilian: 10,
+  /** Finds are only spotted by scouts: squads, the command post, drones and intel. */
+  scoutRadius: 45,
+  radiosBonus: 0.3,
+  lastSeenSeconds: 15,
+  /**
+   * Squads and patrol cars see further in a cone where they're looking, and only a little all
+   * round. Range and the close radius are multiples of their plain vision radius.
+   */
+  cone: { range: 1.6, halfAngle: (55 * Math.PI) / 180, near: 0.45, scanSpeed: 0.3, scanSwing: 1.1 },
+} as const;
+
+export const VIRUS = {
+  runnerShare: 0.35,
+  runnerSpeed: 1.5,
+  packSize: 8,
+  lureRefreshSeconds: 3,
+  /** Extra path cost per watched cell for stalkers, so they slip round through the dark. */
+  stalkerVisibleCost: 120,
+  bruteHp: 2,
+  longIncubation: 1.6,
+} as const;
+
+export const EXPLORE = {
+  findsPerKm2: 12.5,
+  shares: { cache: 0.55, survivors: 0.2, intel: 0.15, equipment: 0.1 },
+  cacheBase: 40,
+  /** Caches far from HQ are richer: up to this multiple at the far corner. */
+  cacheDistanceBonus: 2.5,
+  survivors: [4, 14],
+  collectRadius: 10,
+  intelRevealSeconds: 45,
+  intelRevealRadius: 90,
+} as const;
+
+export const STANDING = {
+  sighting: 0.5,
+  kill: 0.2,
+  quarantined: 1,
+  survivor: 1,
+  breach: -5,
+  strikeCivilian: -1,
+  reviewSafeShare: 40,
+  reviewPanicPer: 5,
+  reviewObjective: 20,
+  rivals: ['Northgate', 'Riverside', 'Old Market', 'Harbourside'],
+  rivalStart: [10, 30],
+  /** Rival standing per in-game hour. */
+  rivalRate: [2, 6],
+} as const;
+
+export const ARMY = {
+  drone: { cost: 20, rank: 5, cooldown: 60, radius: 220, seconds: 60 },
+  airdrop: { cost: 35, rank: 5, cooldown: 120, supplies: { materials: 120, rations: 80, ammo: 120, medicine: 10 } as Cost },
+  medics: { cost: 45, rank: 5, cooldown: 180, medicine: 25, seconds: 180 },
+  guard: { cost: 70, rank: 3, cooldown: 240, squads: 3, hp: 14, accuracy: 0.2, seconds: 240 },
+  strike: { cost: 90, rank: 2, cooldown: 300, delay: 8, radius: 45, homeRadius: 30 },
+} as const;
+
+export const OBJECTIVE_REWARD: Cost = { materials: 100, ammo: 50 };
+export const SCORE = { perDay: 500, perObjective: 250, perBreach: 25 } as const;
+
+export const ALERTS = {
+  outbreakSeconds: 25,
+  shelterSeconds: 3,
+  homeSeconds: 3,
+  bashSeconds: 2,
+  squadSeconds: 3,
+  edgeDistance: 60,
+  clusterBucket: 30,
+} as const;

@@ -1,0 +1,851 @@
+import { pointInPolygon } from '../map/geom.ts';
+import type { Pt } from '../map/types.ts';
+import type { DebugOverlay, Renderer, Selection } from '../render/renderer.ts';
+import type { RequestId } from '../sim/army.ts';
+import { ARMY, COST, DEMOLISH_RADIUS, GUN_NEST, SIREN_PREVIEW_M, SQUAD, STRUCTURES, WATCHTOWER, type StructureKind, type VehicleKind } from '../sim/config.ts';
+import type { Cost } from '../sim/types.ts';
+import type { Draft, PointTool } from './drafts.ts';
+import { zombieClusters, type Hotspot } from '../sim/hotspots.ts';
+import type { Sim } from '../sim/sim.ts';
+import type { Find, Squad, Vehicle } from '../sim/world.ts';
+import type { AgentSubject } from './agentcard.ts';
+import { baseFor, baseList } from '../sim/logistics.ts';
+import { settings } from './settings.ts';
+import { ALERT_STYLE, type IncidentStyle } from './incidents.ts';
+import { squadMaxHp } from '../sim/squads.ts';
+import { headcount } from '../sim/shelters.ts';
+import { VEHICLE_TEXT } from '../sim/vehicles.ts';
+import type { TrayKind } from './tray.ts';
+
+export type Tool = 'select' | 'barricade' | 'checkpoint' | 'squad' | 'demolish' | StructureKind;
+export type PendingOrder = 'defend' | 'supply' | 'send-to' | 'army' | 'drive';
+export type CycleKind = 'alerts' | 'zombies' | 'squads' | 'shelters' | 'finds';
+export type InfoSubject = { kind: 'alert'; alert: Hotspot } | { kind: 'find'; find: Find };
+
+const TOOL_KEYS: Record<string, Tool> = {
+  '1': 'select',
+  '2': 'barricade',
+  '3': 'checkpoint',
+  '4': 'squad',
+  '5': 'demolish',
+  '6': 'watchtower',
+  '7': 'gunNest',
+  '8': 'siren',
+  '9': 'depot',
+};
+const STRUCTURE_TOOLS: ReadonlySet<Tool> = new Set(['watchtower', 'gunNest', 'siren', 'depot']);
+const BUILD_TOOLS: ReadonlySet<Tool> = new Set(['barricade', 'checkpoint', 'demolish', ...STRUCTURE_TOOLS]);
+const TOOL_LABEL: Record<Tool, string> = {
+  select: 'Select',
+  barricade: 'Barricade',
+  checkpoint: 'Checkpoint',
+  squad: 'Squad',
+  demolish: 'Demolish',
+  watchtower: 'Watchtower',
+  gunNest: 'Gun nest',
+  siren: 'Siren',
+  depot: 'Depot',
+};
+const STRUCTURE_PREVIEW: Record<StructureKind, { radius: number; color: number }> = {
+  watchtower: { radius: WATCHTOWER.vision, color: 0x8fd3ff },
+  gunNest: { radius: GUN_NEST.range, color: 0xff8a3d },
+  siren: { radius: SIREN_PREVIEW_M, color: 0xf2c94c },
+  depot: { radius: 6, color: 0x7bd88f },
+};
+const DEBUG_OVERLAYS: DebugOverlay[] = ['off', 'terrain', 'zombies', 'routes'];
+const ZOOM_PER_PIXEL = 0.0015;
+// Trackpad pinch arrives as ctrl+wheel with much smaller deltas than a scroll.
+const PINCH_ZOOM_PER_PIXEL = 0.01;
+const LINE_HEIGHT_PX = 16;
+const MAX_ZOOM_PER_EVENT = 0.25;
+const MOUSE_WHEEL_MIN_DELTA = 40;
+const DRAG_THRESHOLD_PX = 5;
+const ELLIPSE_POINTS = 40;
+const SQUAD_MODE: Record<Squad['mode'], string> = { hold: 'Holding', hunt: 'Hunting', move: 'Moving', return: 'Returning', supply: 'Supply run' };
+const MIN_ELLIPSE_PX = 12;
+/** When following an order, keep this much of the screen around the route. */
+const FOLLOW_MARGIN = 0.7;
+/** Camera turn per pixel of horizontal right-drag. */
+const ROTATE_RAD_PER_PX = 0.008;
+const PICK_RADIUS_PX = 16;
+const AGENT_PICK_PX = 12;
+const FOCUS_ZOOM = 2.5;
+const KEY_PAN_PX_PER_S = 900;
+const KEY_PAN_EASE_MS = 220;
+/** Screen direction the map moves for each pan key (the view moves the other way). */
+const PAN_DIRECTION: Record<string, [number, number]> = {
+  w: [0, 1],
+  arrowup: [0, 1],
+  s: [0, -1],
+  arrowdown: [0, -1],
+  a: [1, 0],
+  arrowleft: [1, 0],
+  d: [-1, 0],
+  arrowright: [-1, 0],
+};
+
+/**
+ * Mouse wheels zoom. Trackpads scroll in small fractional steps and pinch with ctrl held, so a
+ * two-finger scroll pans like a map and a pinch zooms.
+ */
+function wheelIntent(e: WheelEvent): 'zoom' | 'pan' {
+  if (e.ctrlKey) return 'zoom';
+  const mouseLike = e.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || (e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= MOUSE_WHEEL_MIN_DELTA);
+  return mouseLike ? 'zoom' : 'pan';
+}
+
+function zoomFactor(e: WheelEvent): number {
+  const pixels = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * LINE_HEIGHT_PX : e.deltaY;
+  const amount = pixels * (e.ctrlKey ? PINCH_ZOOM_PER_PIXEL : ZOOM_PER_PIXEL);
+  return Math.exp(-Math.max(-MAX_ZOOM_PER_EVENT, Math.min(MAX_ZOOM_PER_EVENT, amount)));
+}
+
+/** What the current mouse drag is doing. */
+type Pointer =
+  /** Left button down, not yet moved far enough to count as a drag: release means click. */
+  | { mode: 'press'; px: number; py: number; lasso: boolean }
+  | { mode: 'pan'; px: number; py: number }
+  /** Shift+drag: a circle on the ground growing from the press point out to the pointer. */
+  | { mode: 'ellipse'; x0: number; y0: number; x1: number; y1: number }
+  /** Right button: drag sideways to rotate; release without moving to command squads. */
+  | { mode: 'orbit'; startX: number; startY: number; px: number; moved: boolean }
+  | { mode: 'barricade'; x: number; y: number }
+  | { mode: 'demolish' };
+
+export interface Target {
+  x: number;
+  y: number;
+  selection?: Selection;
+  /** For the chip's quick-select list. */
+  label: string;
+  detail: string;
+  icon: IncidentStyle;
+  /** Opens a report instead of selecting, for alerts and finds. */
+  info?: InfoSubject;
+}
+
+/**
+ * Input follows common map and city-builder conventions: left-drag pans, right-drag rotates,
+ * the wheel or a pinch zooms, WASD and arrows pan, Q/E rotate. Selecting is a click; the lasso is
+ * the secondary action on Shift+drag. Tab steps through whatever the dock's selector says.
+ */
+export class Controls {
+  tool: Tool = 'select';
+  speed = 1;
+  debug: DebugOverlay = 'off';
+  selection: Selection = null;
+  pending: PendingOrder | null = null;
+  /** The Army request waiting for a target, when `pending` is 'army'. */
+  pendingRequest: RequestId | null = null;
+  lasso: { x: number; y: number }[] | null = null;
+  cycleKind: CycleKind = 'alerts';
+  /** Called whenever tool, selection or pending order changes, so panels can re-render. */
+  onChange: () => void = () => {};
+  onToggleArmy: () => void = () => {};
+  /** Opens the situation report for an alert or find the player clicked. */
+  onInfo: (subject: InfoSubject) => void = () => {};
+  /** Esc with nothing to cancel. */
+  onMenu: () => void = () => {};
+  /** Opens or closes the build or units tray (null closes it). */
+  onTray: (kind: TrayKind | null) => void = () => {};
+  /** Base ref new units set out from: the command post unless the player picks another on the map. */
+  spawnFrom = 'hq';
+  /** Placements drawn but not yet confirmed (with the confirm setting on). */
+  drafts: Draft[] = [];
+  /** What the current tool would cost where the pointer is, for the top bar. */
+  hoverCost: Cost | null = null;
+  /** While aiming a drive or defend order: from the unit to the pointer. */
+  routePreview: { from: { x: number; y: number }; to: { x: number; y: number } } | null = null;
+  /** A person, zombie or crew was clicked (null: something else was). */
+  onAgent: (subject: AgentSubject | null) => void = () => {};
+  private pausedSpeed = 1;
+  /** Pan keys held down, with when each was pressed. */
+  private readonly panKeys = new Map<string, number>();
+  private pointer: Pointer | null = null;
+  private readonly cycle: Record<CycleKind, number> = { alerts: -1, zombies: -1, squads: -1, shelters: -1, finds: -1 };
+  private readonly renderer: Renderer;
+  private readonly sim: Sim;
+  private readonly getAlerts: () => Hotspot[];
+
+  constructor(canvas: HTMLCanvasElement, renderer: Renderer, sim: Sim, getAlerts: () => Hotspot[]) {
+    this.renderer = renderer;
+    this.sim = sim;
+    this.getAlerts = getAlerts;
+
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('pointerdown', (e) => this.onDown(canvas, e));
+    canvas.addEventListener('pointermove', (e) => this.onMove(e));
+    canvas.addEventListener('pointerup', (e) => this.onUp(e));
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        if (wheelIntent(e) === 'zoom') renderer.zoomAt(e.offsetX, e.offsetY, zoomFactor(e) ** settings.zoomSpeed);
+        else renderer.pan(-e.deltaX, -e.deltaY);
+      },
+      { passive: false },
+    );
+    window.addEventListener('keydown', (e) => this.onKey(e));
+    window.addEventListener('keyup', (e) => this.panKeys.delete(e.key.toLowerCase()));
+    window.addEventListener('blur', () => this.panKeys.clear());
+    this.bindDock();
+  }
+
+  setTool(tool: Tool): void {
+    this.tool = tool;
+    this.pending = null;
+    this.routePreview = null;
+    this.hoverCost = null;
+    this.renderer.clearPreview();
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-tool]')) b.classList.toggle('active', b.dataset.tool === tool);
+    // The tray buttons name the tool in use, so it's clear what a click on the map will do.
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-tray]')) {
+      const mine = b.dataset.tray === 'build' ? BUILD_TOOLS.has(tool) && tool !== 'demolish' : tool === 'squad';
+      b.classList.toggle('active', mine);
+      const label = b.querySelector('.tray-label');
+      if (label) label.textContent = mine ? TOOL_LABEL[tool] : b.dataset.tray === 'build' ? 'Build' : 'Units';
+    }
+    this.onChange();
+  }
+
+  /** Glides the camera while pan keys are held, easing up to full speed. */
+  update(dtMs: number): void {
+    if (this.panKeys.size === 0) return;
+    const now = performance.now();
+    let dx = 0;
+    let dy = 0;
+    let held = 0;
+    for (const [key, since] of this.panKeys) {
+      const [kx, ky] = PAN_DIRECTION[key] ?? [0, 0];
+      dx += kx;
+      dy += ky;
+      held = Math.max(held, now - since);
+    }
+    const len = Math.hypot(dx, dy);
+    if (len === 0) return;
+    const ease = Math.min(1, held / KEY_PAN_EASE_MS);
+    const step = (KEY_PAN_PX_PER_S * (0.25 + 0.75 * ease) * Math.min(dtMs, 50)) / 1000;
+    this.renderer.pan((dx / len) * step, (dy / len) * step);
+  }
+
+  setSpeed(speed: number): void {
+    // Choosing a speed during the briefing begins the response.
+    if (speed > 0 && this.sim.world.status === 'preparing') this.sim.begin();
+    if (speed > 0) this.pausedSpeed = speed;
+    this.speed = speed;
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-speed]')) {
+      b.classList.toggle('active', Number(b.dataset.speed) === speed);
+    }
+  }
+
+  select(selection: Selection): void {
+    this.selection = selection;
+    this.pending = null;
+    this.onChange();
+  }
+
+  beginPending(order: PendingOrder): void {
+    this.setTool('select');
+    this.pending = order;
+    this.onChange();
+  }
+
+  targetRequest(id: RequestId): void {
+    this.beginPending('army');
+    this.pendingRequest = id;
+    this.onChange();
+  }
+
+  flyTo(x: number, y: number): void {
+    this.renderer.flyTo(x, y, Math.max(this.renderer.zoom, FOCUS_ZOOM));
+  }
+
+  private bindDock(): void {
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
+      button.addEventListener('click', () => this.setTool(button.dataset.tool as Tool));
+    }
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-speed]')) {
+      button.addEventListener('click', () => this.setSpeed(Number(button.dataset.speed)));
+    }
+    for (const dropdown of document.querySelectorAll<HTMLElement>('.dropdown')) {
+      dropdown.querySelector(':scope > button')?.addEventListener('click', () => dropdown.classList.toggle('open'));
+    }
+    // Clicking anywhere else closes open menus.
+    window.addEventListener('pointerdown', (e) => {
+      for (const d of document.querySelectorAll<HTMLElement>('.dropdown.open')) {
+        if (!d.contains(e.target as Node)) d.classList.remove('open');
+      }
+    });
+    // Picking a chip makes it what Tab cycles; picking the active chip again jumps to the next one.
+    document.getElementById('dock-army')?.addEventListener('click', () => this.onToggleArmy());
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tray]')) {
+      button.addEventListener('click', () => this.onTray(button.dataset.tray as TrayKind));
+    }
+    document.getElementById('view-toggle')?.addEventListener('click', () => this.toggleView());
+    document.getElementById('rotate-left')?.addEventListener('click', () => this.renderer.rotate(-1));
+    document.getElementById('rotate-right')?.addEventListener('click', () => this.renderer.rotate(1));
+    document.getElementById('fit')?.addEventListener('click', () => this.renderer.fit());
+  }
+
+  setCycleKind(kind: CycleKind): void {
+    this.cycleKind = kind;
+    for (const chip of document.querySelectorAll<HTMLButtonElement>('[data-cycle]')) chip.classList.toggle('active', chip.dataset.cycle === kind);
+  }
+
+  /** How many of each kind Tab could visit right now, for the chip counts. */
+  cycleCounts(): Record<CycleKind, number> {
+    return {
+      alerts: this.targets('alerts').length,
+      zombies: this.targets('zombies').length,
+      squads: this.targets('squads').length,
+      shelters: this.sim.world.shelters.filter((s) => s.active && (s.occupants > 0 || this.sim.world.t - s.lastAttackedAt < 30)).length,
+      finds: this.targets('finds').length,
+    };
+  }
+
+  private toggleView(): void {
+    this.renderer.setView(!this.renderer.isometric);
+    const label = document.getElementById('view-toggle');
+    if (label) label.textContent = this.renderer.isometric ? '2D' : '3D';
+  }
+
+  private cycleTo(kind: CycleKind, reverse = false): void {
+    const targets = this.targets(kind);
+    if (targets.length === 0) {
+      this.sim.world.say('info', 'info', `Nothing to cycle through under "${kind}" right now`);
+      return;
+    }
+    const step = reverse ? -1 : 1;
+    const i = (((this.cycle[kind] + step) % targets.length) + targets.length) % targets.length;
+    this.cycle[kind] = i;
+    this.goTo(kind, i, targets);
+  }
+
+  /** Flies to one of a chip's targets and selects it (or opens its report). */
+  goTo(kind: CycleKind, index: number, targets = this.targets(kind)): void {
+    const t = targets[index];
+    if (!t) return;
+    this.cycle[kind] = index;
+    if (t.selection !== undefined) this.select(t.selection);
+    if (t.info) this.onInfo(t.info);
+    this.flyTo(t.x, t.y);
+  }
+
+  /** Everything a Tab chip can visit, most pressing first, labelled for its quick-select list. */
+  targets(kind: CycleKind): Target[] {
+    const w = this.sim.world;
+    const where = (x: number, y: number) => w.places.describe(x, y);
+    switch (kind) {
+      case 'alerts':
+        return this.getAlerts().map((a) => ({ x: a.x, y: a.y, label: a.label, detail: where(a.x, a.y), icon: ALERT_STYLE[a.kind], info: { kind: 'alert', alert: a } }));
+      case 'zombies':
+        return zombieClusters(w, true).map((c) => ({ x: c.x, y: c.y, label: `${c.count} zombie${c.count > 1 ? 's' : ''}`, detail: where(c.x, c.y), icon: 'outbreak' }));
+      case 'squads':
+        return [
+          ...w.squads.map(
+            (squad): Target => ({
+              x: squad.x,
+              y: squad.y,
+              selection: { kind: 'group', squads: [squad], vehicles: [], area: null },
+              label: squad.elite ? 'National Guard' : 'Squad',
+              detail: `${SQUAD_MODE[squad.mode]} · ${Math.floor(squad.hp)}/${squadMaxHp(squad)} HP`,
+              icon: 'squad',
+            }),
+          ),
+          ...w.vehicles.map(
+            (v): Target => ({
+              x: v.x,
+              y: v.y,
+              selection: { kind: 'group', squads: [], vehicles: [v], area: null },
+              label: VEHICLE_TEXT[v.kind].name,
+              detail: `${v.stranded ? 'Out of fuel' : v.state} · ${where(v.x, v.y)}`,
+              icon: 'supply',
+            }),
+          ),
+        ];
+      case 'shelters':
+        return w.shelters
+          .filter((s) => s.active)
+          .sort((a, b) => b.lastAttackedAt - a.lastAttackedAt || b.occupants - a.occupants)
+          .map((shelter) => ({
+            x: shelter.x,
+            y: shelter.y,
+            selection: { kind: 'shelter', shelter },
+            label: shelter.name,
+            detail: `${headcount(shelter)}/${shelter.capacity}${shelter.overrun ? ' · overrun' : w.t - shelter.lastAttackedAt < 30 ? ' · under attack' : ''}`,
+            icon: 'shelter',
+          }));
+      case 'finds':
+        return w.finds
+          .filter((f) => f.discovered && !f.collected)
+          .map((f) => ({ x: f.x, y: f.y, label: f.kind === 'equipment' ? 'Equipment' : 'Supplies', detail: where(f.x, f.y), icon: 'supply', info: { kind: 'find', find: f } }));
+    }
+  }
+
+  private onDown(canvas: HTMLCanvasElement, e: PointerEvent): void {
+    canvas.setPointerCapture(e.pointerId);
+    const g = this.renderer.screenToGround(e.offsetX, e.offsetY);
+    if (e.button === 2) {
+      this.pointer = { mode: 'orbit', startX: e.clientX, startY: e.clientY, px: e.clientX, moved: false };
+      return;
+    }
+    if (e.button === 1) {
+      this.pointer = { mode: 'pan', px: e.clientX, py: e.clientY };
+      return;
+    }
+    if (this.pending) {
+      this.executePending(e.offsetX, e.offsetY);
+      return;
+    }
+    switch (this.tool) {
+      case 'select':
+        this.pointer = { mode: 'press', px: e.clientX, py: e.clientY, lasso: e.shiftKey };
+        break;
+      case 'barricade':
+        this.pointer = { mode: 'barricade', x: g.x, y: g.y };
+        break;
+      case 'demolish':
+        this.sim.demolish(g.x, g.y);
+        this.pointer = { mode: 'demolish' };
+        break;
+      default:
+        this.place({ kind: 'point', tool: this.tool, x: g.x, y: g.y, cost: this.pointCost(this.tool), from: this.tool === 'squad' ? this.spawnRef : undefined });
+    }
+  }
+
+  private onMove(e: PointerEvent): void {
+    const g = this.renderer.screenToGround(e.offsetX, e.offsetY);
+    const p = this.pointer;
+    if (p?.mode === 'press' && Math.hypot(e.clientX - p.px, e.clientY - p.py) > DRAG_THRESHOLD_PX) {
+      if (p.lasso) {
+        const x0 = e.offsetX - (e.clientX - p.px);
+        const y0 = e.offsetY - (e.clientY - p.py);
+        this.pointer = { mode: 'ellipse', x0, y0, x1: e.offsetX, y1: e.offsetY };
+        this.lasso = this.circleOnScreen(this.pointer);
+      } else {
+        this.pointer = { mode: 'pan', px: e.clientX, py: e.clientY };
+      }
+      return;
+    }
+    if (p?.mode === 'ellipse') {
+      p.x1 = e.offsetX;
+      p.y1 = e.offsetY;
+      this.lasso = this.circleOnScreen(p);
+      return;
+    }
+    if (p?.mode === 'pan') {
+      this.renderer.pan(e.clientX - p.px, e.clientY - p.py);
+      p.px = e.clientX;
+      p.py = e.clientY;
+      return;
+    }
+    if (p?.mode === 'orbit') {
+      if (!p.moved && Math.hypot(e.clientX - p.startX, e.clientY - p.startY) > DRAG_THRESHOLD_PX) p.moved = true;
+      if (p.moved && e.clientX !== p.px) this.renderer.rotateBy((e.clientX - p.px) * ROTATE_RAD_PER_PX);
+      p.px = e.clientX;
+      return;
+    }
+    if (p?.mode === 'barricade') {
+      const cost = this.sim.barricadeCost(p.x, p.y, g.x, g.y);
+      this.hoverCost = { materials: cost };
+      this.renderer.previewLine(p.x, p.y, g.x, g.y, cost <= this.sim.world.stock.materials);
+      return;
+    }
+    this.hoverCost = this.tool === 'select' || this.tool === 'demolish' || this.tool === 'barricade' ? null : this.pointCost(this.tool);
+    this.aimRoute(g);
+    if (p?.mode === 'demolish') this.sim.demolish(g.x, g.y);
+
+    if (this.tool === 'squad') this.renderer.previewRadius(g.x, g.y, SQUAD.range, 0x4ea8ff);
+    else if (this.tool === 'checkpoint') this.renderer.previewRadius(g.x, g.y, 4, 0xf2c94c, this.sim.canPlaceCheckpoint(g.x, g.y));
+    else if (this.tool === 'demolish') this.renderer.previewRadius(g.x, g.y, DEMOLISH_RADIUS, 0xd04a3a);
+    else if (STRUCTURE_TOOLS.has(this.tool)) {
+      const look = STRUCTURE_PREVIEW[this.tool as StructureKind];
+      this.renderer.previewRadius(g.x, g.y, look.radius, look.color, this.sim.canBuild(g.x, g.y));
+    }
+    else if (this.pending === 'defend') this.renderer.previewRadius(g.x, g.y, SQUAD.leash, 0x4ea8ff);
+    else if (this.pending === 'army' && this.pendingRequest) {
+      const radius = this.pendingRequest === 'strike' ? ARMY.strike.radius : this.pendingRequest === 'drone' ? ARMY.drone.radius : 30;
+      this.renderer.previewRadius(g.x, g.y, radius, this.pendingRequest === 'strike' ? 0xff3030 : 0x8fd3ff);
+    }
+  }
+
+  private onUp(e: PointerEvent): void {
+    const p = this.pointer;
+    this.pointer = null;
+    if (p?.mode === 'press') this.click(e.offsetX, e.offsetY);
+    if (p?.mode === 'ellipse') {
+      if (Math.hypot(p.x1 - p.x0, p.y1 - p.y0) < MIN_ELLIPSE_PX) {
+        this.lasso = null;
+        this.click(p.x0, p.y0);
+      } else {
+        this.finishLasso(this.circleOnGround(p));
+      }
+    }
+    if (p?.mode === 'orbit' && !p.moved) this.command(e.offsetX, e.offsetY);
+    if (p?.mode === 'barricade') {
+      const g = this.renderer.screenToGround(e.offsetX, e.offsetY);
+      const materials = this.sim.barricadeCost(p.x, p.y, g.x, g.y);
+      if (materials > 0) this.place({ kind: 'barricade', x0: p.x, y0: p.y, x1: g.x, y1: g.y, cost: { materials } });
+      this.hoverCost = null;
+      this.renderer.clearPreview();
+    }
+  }
+
+  private click(px: number, py: number): void {
+    const squad = this.squadAtScreen(px, py);
+    if (squad) return this.select({ kind: 'group', squads: [squad], vehicles: [], area: null });
+    const vehicle = this.vehicleAtScreen(px, py);
+    if (vehicle) return this.select({ kind: 'group', squads: [], vehicles: [vehicle], area: null });
+    const agent = this.agentAtScreen(px, py);
+    this.onAgent(agent);
+    if (agent) return;
+    const alert = this.renderer.alertAtScreen(px, py, this.getAlerts());
+    if (alert) return this.onInfo({ kind: 'alert', alert });
+    const find = this.renderer.findAtScreen(px, py);
+    if (find) return this.onInfo({ kind: 'find', find });
+    const shelter = this.renderer.shelterAtScreen(px, py);
+    if (shelter) return this.select({ kind: 'shelter', shelter });
+    const home = this.renderer.homeAtScreen(px, py);
+    if (home) return this.select({ kind: 'home', home });
+    this.select(null);
+  }
+
+  /**
+   * Right-click: selected squads defend that spot, or run supplies from the building clicked;
+   * selected vehicles drive there (a bus starts collecting residents around it).
+   */
+  private command(px: number, py: number): void {
+    const sel = this.selection;
+    if (sel?.kind !== 'group') return;
+    const g = this.renderer.screenToGround(px, py);
+    const vehicles = sel.vehicles.filter((v) => !v.dead);
+    const squad = this.squadAtScreen(px, py);
+    const van = vehicles.find((v) => v.kind === 'van' && !v.cargo);
+    if (squad && van) {
+      this.sim.collect(van, squad);
+    } else if (vehicles.length && this.sim.drive(vehicles, g.x, g.y) > 0) {
+      this.follow(vehicles[0], g);
+    }
+    if (sel.squads.length === 0) return;
+    const shelter = this.renderer.shelterAtScreen(px, py);
+    if (shelter) {
+      this.sim.orderSupplyRun(sel.squads, shelter);
+      return;
+    }
+    this.sim.orderDefend(sel.squads, g.x, g.y);
+  }
+
+  private executePending(px: number, py: number): void {
+    const sel = this.selection;
+    const order = this.pending;
+    this.pending = null;
+    this.routePreview = null;
+    this.renderer.clearPreview();
+    if (order === 'army' && this.pendingRequest) {
+      const g = this.renderer.screenToGround(px, py);
+      this.sim.requestArmy(this.pendingRequest, g.x, g.y);
+      this.pendingRequest = null;
+      this.onChange();
+      return;
+    }
+    if (sel?.kind !== 'group') return this.onChange();
+    const g = this.renderer.screenToGround(px, py);
+    const shelter = this.renderer.shelterAtScreen(px, py) ?? this.sim.shelterAt(g.x, g.y);
+    const squad = this.squadAtScreen(px, py);
+    const van = sel.vehicles.find((v) => v.kind === 'van' && !v.cargo && !v.dead);
+    if (order === 'drive' && squad && van) this.sim.collect(van, squad);
+    else if (order === 'drive') this.sim.drive(sel.vehicles, g.x, g.y);
+    else if (order === 'defend') this.sim.orderDefend(sel.squads, g.x, g.y);
+    else if (order === 'supply' && shelter) this.sim.orderSupplyRun(sel.squads, shelter);
+    else if (order === 'send-to' && shelter && sel.area) this.sim.setAreaDirective(sel.area, 'shelter', shelter.id);
+    else {
+      this.sim.world.say('info', 'warn', 'Click a shelter for that order');
+      return this.onChange();
+    }
+    // The order is given: the selection's order bar has done its job.
+    this.select(null);
+  }
+
+  /** The selection circle as a ground polygon: centred where the drag began, out to the pointer. */
+  private circleOnGround(drag: { x0: number; y0: number; x1: number; y1: number }): Pt[] {
+    const c = this.renderer.screenToGround(drag.x0, drag.y0);
+    const edge = this.renderer.screenToGround(drag.x1, drag.y1);
+    const r = Math.hypot(edge.x - c.x, edge.y - c.y);
+    const out: Pt[] = [];
+    for (let i = 0; i < ELLIPSE_POINTS; i++) {
+      const a = (i / ELLIPSE_POINTS) * Math.PI * 2;
+      out.push([c.x + Math.cos(a) * r, c.y + Math.sin(a) * r]);
+    }
+    return out;
+  }
+
+  /** The same circle in screen pixels, for drawing while dragging (an ellipse in the tilted view). */
+  private circleOnScreen(drag: { x0: number; y0: number; x1: number; y1: number }): { x: number; y: number }[] {
+    return this.circleOnGround(drag).map(([x, y]) => this.renderer.groundToScreen(x, y));
+  }
+
+  private finishLasso(area: Pt[]): void {
+    this.lasso = null;
+    if (area.length < 3) return;
+    const squads = this.sim.world.squads.filter((s) => !s.dead && pointInPolygon(s.x, s.y, area));
+    const vehicles = this.sim.world.vehicles.filter((v) => !v.dead && pointInPolygon(v.x, v.y, area));
+    this.select({ kind: 'group', squads, vehicles, area });
+  }
+
+  /** Recruits a crew, or commissions a vehicle and goes straight to choosing where it drives. */
+  commission(unit: 'crew' | VehicleKind): void {
+    const centre = this.renderer.screenToGround(window.innerWidth / 2, window.innerHeight / 2);
+    if (unit === 'crew') {
+      this.sim.recruitCrew(this.spawnRef);
+      return;
+    }
+    const v = this.sim.commissionVehicle(unit, this.spawnRef, centre);
+    if (!v) return;
+    // Keep what the player was looking at in view.
+    this.follow(v, this.renderer.screenToGround(window.innerWidth / 2, window.innerHeight / 2));
+    this.select({ kind: 'group', squads: [], vehicles: [v], area: null });
+    this.beginPending('drive');
+    this.routePreview = { from: v, to: v };
+  }
+
+  /** Drafts the placement when confirming is on; otherwise gives the order straight away. */
+  private place(draft: Draft): void {
+    if (!settings.confirmPlacements) {
+      this.execute(draft);
+      return;
+    }
+    if (draft.kind === 'point' && !this.canPlace(draft)) {
+      this.sim.world.say('info', 'warn', draft.tool === 'checkpoint' ? 'Checkpoints go on open ground near the cordon' : 'That needs open ground inside the cordon');
+      return;
+    }
+    this.drafts.push(draft);
+    this.onChange();
+  }
+
+  private canPlace(d: Extract<Draft, { kind: 'point' }>): boolean {
+    if (d.tool === 'checkpoint') return this.sim.canPlaceCheckpoint(d.x, d.y);
+    return this.sim.canBuild(d.x, d.y);
+  }
+
+  /** `pan`: follow the order with the camera. */
+  private execute(d: Draft, pan = true): void {
+    const from = this.orderOrigin();
+    const follow = (start: { x: number; y: number }, to: { x: number; y: number }) => pan && this.follow(start, to);
+    if (d.kind === 'barricade') {
+      if (this.sim.placeBarricadeLine(d.x0, d.y0, d.x1, d.y1) > 0) follow(from, { x: (d.x0 + d.x1) / 2, y: (d.y0 + d.y1) / 2 });
+    } else if (d.tool === 'squad') {
+      const squad = this.sim.placeSquad(d.x, d.y, d.from);
+      if (squad) follow(squad, d);
+    } else if (d.tool === 'checkpoint') {
+      if (this.sim.placeCheckpoint(d.x, d.y)) follow(from, d);
+    } else if (this.sim.build(d.tool, d.x, d.y)) {
+      follow(from, d);
+    }
+  }
+
+  /** Pays for and orders every draft, in the order they were drawn; the camera follows the first. */
+  confirmDrafts(): void {
+    const drafts = this.drafts;
+    this.drafts = [];
+    drafts.forEach((d, i) => this.execute(d, i === 0));
+    this.onChange();
+  }
+
+  undoDraft(): void {
+    if (this.drafts.pop()) this.onChange();
+  }
+
+  clearDrafts(): void {
+    this.drafts = [];
+    this.onChange();
+  }
+
+  pointCost(tool: PointTool): Cost {
+    if (tool === 'squad') return this.sim.squadCost;
+    if (tool === 'checkpoint') return COST.checkpoint;
+    return STRUCTURES[tool].cost;
+  }
+
+  get spawnRef(): string | undefined {
+    return baseList(this.sim.world).some((b) => b.ref === this.spawnFrom) ? this.spawnFrom : 'hq';
+  }
+
+  /** Picking a base marker on the map while recruiting. */
+  pickBase(ref: string): void {
+    this.spawnFrom = ref;
+    const b = baseList(this.sim.world).find((x) => x.ref === ref);
+    if (b) this.sim.world.say('info', 'info', `New units will set out from ${b.ref === 'hq' ? 'the command post' : b.name}`);
+  }
+
+  /**
+   * Keeps the aiming arc up to date: from the selected unit while a drive or defend order waits,
+   * or from the base a new squad would set out from.
+   */
+  private aimRoute(g: { x: number; y: number }): void {
+    if (this.tool === 'squad') {
+      this.routePreview = { from: baseFor(this.sim.world, this.spawnRef, g.x, g.y), to: g };
+      return;
+    }
+    const sel = this.selection;
+    const unit =
+      sel?.kind === 'group'
+        ? this.pending === 'drive'
+          ? sel.vehicles.find((v) => !v.dead)
+          : this.pending === 'defend'
+            ? sel.squads.find((s) => !s.dead)
+            : undefined
+        : undefined;
+    this.routePreview = unit ? { from: unit, to: g } : null;
+  }
+
+  /** Where the crew that will take a new construction order sets out from: the nearest free crew, else a base. */
+  private orderOrigin(): { x: number; y: number } {
+    const w = this.sim.world;
+    const free = w.crews.filter((c) => !c.dead && (c.state === 'idle' || c.state === 'return'));
+    if (free.length > 0) return free[0];
+    return w.hq;
+  }
+
+  /**
+   * Pans so the unit's starting point is on screen alongside where it is going, zooming out
+   * only if the two don't fit.
+   */
+  private follow(from: { x: number; y: number }, to: { x: number; y: number }): void {
+    if (!settings.followOrders) return;
+    const r = this.renderer;
+    const a = r.groundToScreen(from.x, from.y);
+    const b = r.groundToScreen(to.x, to.y);
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const inView = (p: { x: number; y: number }) => p.x > width * 0.15 && p.x < width * 0.85 && p.y > height * 0.15 && p.y < height * 0.8;
+    if (inView(a)) return;
+    const span = Math.max(Math.abs(a.x - b.x) / (width * FOLLOW_MARGIN), Math.abs(a.y - b.y) / (height * FOLLOW_MARGIN), 1);
+    r.flyTo((from.x + to.x) / 2, (from.y + to.y) / 2, r.zoom / span);
+  }
+
+  private squadAtScreen(px: number, py: number): Squad | undefined {
+    return this.nearestOnScreen(this.sim.world.squads, px, py);
+  }
+
+  /** The visible person, zombie or work crew nearest a screen point, picked at chest height. */
+  private agentAtScreen(px: number, py: number): AgentSubject | null {
+    const w = this.sim.world;
+    let best: AgentSubject | null = null;
+    let bestD = AGENT_PICK_PX;
+    const consider = (subject: AgentSubject) => {
+      const p = this.renderer.groundToScreen(subject.who.x, subject.who.y, 1.2);
+      const d = Math.hypot(p.x - px, p.y - py);
+      if (d < bestD) {
+        best = subject;
+        bestD = d;
+      }
+    };
+    for (const z of w.zombies) if (!z.dead && z.visible) consider({ kind: 'zombie', who: z });
+    for (const c of w.civilians) if (!c.dead && w.visible[w.grid.cellAt(c.x, c.y)] === 1) consider({ kind: 'civilian', who: c });
+    for (const c of w.crews) if (!c.dead) consider({ kind: 'crew', who: c });
+    return best;
+  }
+
+  private vehicleAtScreen(px: number, py: number): Vehicle | undefined {
+    return this.nearestOnScreen(this.sim.world.vehicles, px, py);
+  }
+
+  private nearestOnScreen<T extends { x: number; y: number; dead: boolean }>(units: T[], px: number, py: number): T | undefined {
+    let best: T | undefined;
+    let bestD = PICK_RADIUS_PX;
+    for (const u of units) {
+      const p = this.renderer.groundToScreen(u.x, u.y);
+      const d = Math.hypot(p.x - px, p.y - py);
+      if (!u.dead && d < bestD) {
+        best = u;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (document.getElementById('game-menu')?.hidden === false) return;
+    const tool = TOOL_KEYS[e.key];
+    if (tool) {
+      this.setTool(tool);
+      return;
+    }
+    const w = this.sim.world;
+    switch (e.key.toLowerCase()) {
+      case ' ':
+        e.preventDefault();
+        if (w.status === 'preparing') this.sim.begin();
+        else this.setSpeed(this.speed === 0 ? this.pausedSpeed : 0);
+        break;
+      case 'enter':
+        if (this.drafts.length > 0) this.confirmDrafts();
+        else if (w.status === 'preparing') this.sim.begin();
+        break;
+      case 'backspace':
+        e.preventDefault();
+        this.undoDraft();
+        break;
+      case 'tab':
+        e.preventDefault();
+        this.cycleTo(this.cycleKind, e.shiftKey);
+        break;
+      case 'w':
+      case 'arrowup':
+      case 's':
+      case 'arrowdown':
+      case 'a':
+      case 'arrowleft':
+      case 'd':
+      case 'arrowright':
+        e.preventDefault();
+        if (!this.panKeys.has(e.key.toLowerCase())) this.panKeys.set(e.key.toLowerCase(), performance.now());
+        break;
+      case 'q':
+        this.renderer.rotate(-1);
+        break;
+      case 'e':
+        this.renderer.rotate(1);
+        break;
+      case 'v':
+        this.toggleView();
+        break;
+      case 'f':
+        this.renderer.fit();
+        break;
+      case 'm':
+        this.onToggleArmy();
+        break;
+      case 'b':
+        this.onTray('build');
+        break;
+      case 'u':
+        this.onTray('units');
+        break;
+      case 'o':
+        this.debug = DEBUG_OVERLAYS[(DEBUG_OVERLAYS.indexOf(this.debug) + 1) % DEBUG_OVERLAYS.length];
+        w.say('info', 'info', `Debug overlay: ${this.debug}`);
+        break;
+      case 'escape': {
+        if (document.getElementById('tray')?.hidden === false) {
+          this.onTray(null);
+          break;
+        }
+        if (this.drafts.length > 0) {
+          this.clearDrafts();
+          break;
+        }
+        const idle = !this.selection && this.tool === 'select' && !this.pending && !this.pointer && document.getElementById('agent-card')?.hidden !== false;
+        this.onAgent(null);
+        this.lasso = null;
+        this.pointer = null;
+        this.select(null);
+        this.setTool('select');
+        if (idle) this.onMenu();
+        break;
+      }
+    }
+  }
+}

@@ -1,0 +1,130 @@
+import { CELL } from '../map/grid.ts';
+import { isHealthy } from './civilians.ts';
+import { NIGHT, STANDING, VEHICLES, VISION, WATCHTOWER } from './config.ts';
+import { discoverFinds } from './exploration.ts';
+import { deployStationedSquad, headcount, isOpen } from './shelters.ts';
+import type { World } from './world.ts';
+
+/**
+ * Rebuilds what can be seen right now from everything of ours that watches the streets, marks it
+ * explored, and updates which zombies are in view.
+ */
+export function updateVision(w: World, dt: number): void {
+  w.visionTimer -= dt;
+  if (w.visionTimer > 0) return;
+  w.visionTimer = VISION.refreshSeconds;
+  computeVision(w);
+}
+
+export function computeVision(w: World): void {
+  const { grid } = w;
+  w.visible.fill(0);
+  const night = 1 - NIGHT.visionLoss * w.dark;
+  const scale = w.mods.vision;
+  const stamp = (x: number, y: number, radius: number) => stampCircle(w, x, y, radius * scale);
+  const nightVision = w.equipment.has('nightvision');
+
+  stamp(w.hq.x, w.hq.y, VISION.hq * night);
+  const cone = (u: Looker, radius: number) => {
+    const r = radius * scale;
+    stampCircle(w, u.x, u.y, r * VISION.cone.near);
+    stampCone(w, u.x, u.y, lookDirection(w, u), r * VISION.cone.range, VISION.cone.halfAngle);
+  };
+  for (const s of w.squads) if (!s.dead) cone(s, VISION.squad * (nightVision || s.elite ? 1 : night));
+  for (const s of w.shelters) {
+    // An empty building watches nothing; occupied or floodlit ones keep an eye on their street.
+    if (!isOpen(s) || (!s.floodlights && headcount(s) === 0)) continue;
+    stamp(s.x, s.y, s.floodlights ? VISION.floodlit : VISION.shelter * night);
+  }
+  for (const c of w.checkpoints) stamp(c.x, c.y, VISION.checkpoint * night);
+  for (const s of w.structures) {
+    if (s.dead) continue;
+    stamp(s.x, s.y, s.kind === 'watchtower' ? WATCHTOWER.vision : VISION.checkpoint * night);
+  }
+  for (const v of w.vehicles) {
+    if (v.dead) continue;
+    if (v.kind === 'car') cone(v, VEHICLES.car.vision * Math.max(night, 0.75));
+    else stamp(v.x, v.y, VEHICLES[v.kind].vision * night);
+  }
+  for (const c of w.crews) if (!c.dead) stamp(c.x, c.y, VISION.civilian * night);
+  for (const c of w.civilians) if (!c.dead && isHealthy(c)) stamp(c.x, c.y, VISION.civilian * night);
+  w.reveals = w.reveals.filter((r) => r.until > w.t);
+  for (const r of w.reveals) stampCircle(w, r.x, r.y, r.radius);
+
+  for (const z of w.zombies) {
+    const cell = grid.cellAt(z.x, z.y);
+    z.visible = cell >= 0 && w.visible[cell] === 1;
+    if (z.visible && !z.seen) {
+      z.seen = true;
+      w.stats.sighted++;
+      w.gainStanding(STANDING.sighting, 'sightings');
+    }
+  }
+  for (const s of w.shelters) {
+    if (s.discovered || !w.visible[grid.cellAt(s.x, s.y)]) continue;
+    s.discovered = true;
+    deployStationedSquad(w, s);
+  }
+  discoverFinds(w);
+}
+
+export interface Looker {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  heading: number;
+}
+
+/** Where a unit is looking: its direction of travel, or a slow scan either side of it when still. */
+export function lookDirection(w: World, u: Looker): number {
+  if (Math.abs(u.vx) + Math.abs(u.vy) > 0.25) return Math.atan2(u.vy, u.vx);
+  return u.heading + Math.sin(w.t * VISION.cone.scanSpeed + u.id) * VISION.cone.scanSwing;
+}
+
+function stampCone(w: World, x: number, y: number, angle: number, radius: number, halfAngle: number): void {
+  const { grid } = w;
+  const r = Math.max(1, Math.round(radius / CELL));
+  const cx = Math.floor(x / CELL);
+  const cy = Math.floor(y / CELL);
+  const cos = Math.cos(halfAngle);
+  const dx0 = Math.cos(angle);
+  const dy0 = Math.sin(angle);
+  for (let dy = -r; dy <= r; dy++) {
+    const yy = cy + dy;
+    if (yy < 0 || yy >= grid.h) continue;
+    for (let dx = -r; dx <= r; dx++) {
+      const xx = cx + dx;
+      if (xx < 0 || xx >= grid.w) continue;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > r * r || (d2 > 0 && (dx * dx0 + dy * dy0) / Math.sqrt(d2) < cos)) continue;
+      const i = yy * grid.w + xx;
+      w.visible[i] = 1;
+      w.explored[i] = 1;
+    }
+  }
+}
+
+function stampCircle(w: World, x: number, y: number, radius: number): void {
+  const { grid } = w;
+  const r = Math.max(1, Math.round(radius / CELL));
+  const cx = Math.floor(x / CELL);
+  const cy = Math.floor(y / CELL);
+  const r2 = r * r;
+  for (let dy = -r; dy <= r; dy++) {
+    const yy = cy + dy;
+    if (yy < 0 || yy >= grid.h) continue;
+    const span = Math.floor(Math.sqrt(r2 - dy * dy));
+    const x0 = Math.max(0, cx - span);
+    const x1 = Math.min(grid.w - 1, cx + span);
+    const row = yy * grid.w;
+    w.visible.fill(1, row + x0, row + x1 + 1);
+    w.explored.fill(1, row + x0, row + x1 + 1);
+  }
+}
+
+export const isVisible = (w: World, x: number, y: number) => {
+  const cell = w.grid.cellAt(x, y);
+  return cell >= 0 && w.visible[cell] === 1;
+};
