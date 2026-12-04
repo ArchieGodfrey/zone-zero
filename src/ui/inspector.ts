@@ -51,6 +51,8 @@ export class Inspector {
   private html = '';
   private refreshedAt = 0;
   private current: Selection = null;
+  /** Something new was selected: a folded inspector opens for it. */
+  onNewSubject: () => void = () => {};
   /** Starts drawing a patrol route for the selected squad. */
   onPatrol: () => void = () => {};
   /** Home orders also cover the neighbours around it. */
@@ -67,6 +69,7 @@ export class Inspector {
     const now = performance.now();
     if (selection === this.current && now - this.refreshedAt < REFRESH_MS) return;
     this.refreshedAt = now;
+    if (selection !== this.current && selection) this.onNewSubject();
     this.current = selection;
     const single = selection?.kind === 'group' && !selection.area && selection.squads.length + selection.vehicles.length === 1;
     const squad = single ? selection.squads[0] : undefined;

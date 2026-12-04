@@ -577,7 +577,10 @@ The run is shaped so the first hour is learnable and the last day is the climax,
 Below 560 px tall or 900 px wide (a phone held sideways) the UI goes **compact**: the top bar keeps
 only numbers, the story panel becomes a drawer with a one-line summary, the log is hidden, the
 trays scroll sideways, right-hand panels fit between the top bar and the dock, and the area card sits
-above the dock. Panels aren't draggable there. On touch: one finger pans, pinch zooms, twisting two
+above the dock. Panels aren't draggable there. Side panels (inspector, Army, capabilities, briefing,
+situation report) **fold to their title bar** when the player touches the map or leaves them alone
+for 12 s, and the story drawer closes; a tap opens a folded panel, and a panel opens by itself
+whenever it is shown again (a new selection, say). On touch: one finger pans, pinch zooms, twisting two
 fingers rotates, tap selects and commands; the **Area** tool (R) replaces Shift+drag; holding a
 finger on anything shows its tooltip; route and pending orders have on-screen Finish and Cancel.
 

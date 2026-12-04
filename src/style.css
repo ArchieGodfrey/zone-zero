@@ -3752,3 +3752,34 @@ html.compact .card .actions {
 html.compact .card .report {
   font-size: 11px;
 }
+
+/* Folded side panels on a small screen: just the title, tap to open. */
+html.compact .folded {
+  max-height: 46px !important;
+  overflow: hidden !important;
+  cursor: pointer;
+  opacity: 0.92;
+}
+
+html.compact .folded::after {
+  content: '▾ tap to open';
+  position: absolute;
+  right: 10px;
+  bottom: 4px;
+  padding-left: 24px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  background: linear-gradient(90deg, transparent, var(--panel-solid) 22px);
+}
+
+html.compact .folded::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 18px;
+  background: linear-gradient(transparent, var(--panel-solid));
+  pointer-events: none;
+}

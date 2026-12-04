@@ -13,7 +13,7 @@ import { CommendationPanel } from './ui/commendation.ts';
 import { Controls } from './ui/controls.ts';
 import { el } from './ui/dom.ts';
 import { makeDraggable } from './ui/drag.ts';
-import { watchScreen } from './ui/compact.ts';
+import { PanelFolder, watchScreen } from './ui/compact.ts';
 import { GameMenu } from './ui/gamemenu.ts';
 import { Tutorial } from './ui/tutorial.ts';
 import { totalCost } from './ui/drafts.ts';
@@ -113,6 +113,12 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const toasts = new Toasts(el('toasts'), el('feedback'), (x, y) => controls.flyTo(x, y));
   const inspector = new Inspector(el('inspector'), sim);
   inspector.onPatrol = () => controls.setTool('patrol');
+  const folder = new PanelFolder(
+    ['inspector', 'army', 'capabilities', 'briefing', 'situation'].map((id) => el(id)),
+    [el('panel')],
+    renderer.canvas,
+  );
+  inspector.onNewSubject = () => folder.open(el('inspector'));
   const orders = new OrderBar(el('orders'), sim, controls, (x, y) => renderer.groundToScreen(x, y));
   const briefing = new Briefing(el('briefing'), sim, (x, y) => controls.flyTo(x, y));
   const army = new ArmyPanel(el('army'), sim, (id) => controls.targetRequest(id));
