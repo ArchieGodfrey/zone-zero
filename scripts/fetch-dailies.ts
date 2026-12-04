@@ -8,6 +8,7 @@ import { convertOsm, fetchOverpass } from '../src/map/osm.ts';
  * Pre-builds the daily outbreak maps a deployed site needs: the past week (for "Previous days"),
  * today and tomorrow (players a time zone ahead are already on it). Maps already on disk are kept,
  * older ones removed. A day that fails to download is skipped: the game fetches it live instead.
+ * In CI this runs over a checkout of the daily-maps branch (see .github/workflows/dailies.yml).
  */
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'maps', 'daily');
 const PAST_DAYS = 8;
@@ -47,6 +48,6 @@ for (const date of dates) {
 
 const keep = new Set(dates.map((d) => `${d}.json`));
 for (const file of await readdir(DIR)) {
-  if (!keep.has(file)) await rm(join(DIR, file));
+  if (file.endsWith('.json') && !keep.has(file)) await rm(join(DIR, file));
 }
 console.log(`daily maps ready${failed ? ` (${failed} failed)` : ''}`);

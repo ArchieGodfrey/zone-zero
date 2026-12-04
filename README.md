@@ -43,11 +43,12 @@ page such as `https://<user>.github.io/zone-zero/`. `.github/workflows/pages.yml
 builds and publishes `dist/` on every push to `main`: in the repository's settings, set
 **Pages → Source** to **GitHub Actions**. To build by hand: `npm run build`, then serve `dist/`.
 
-The same workflow also runs every day at 00:15 UTC. Before building it runs `npm run fetch-dailies`,
-which pre-builds the daily outbreak maps for the past week, today and tomorrow into
-`public/maps/daily/` (cached between runs, not committed). The game loads those instantly and only
-downloads a daily live if its map is missing, e.g. when running locally or if the build couldn't
-reach the map servers that day.
+Daily outbreak maps are built separately by `.github/workflows/dailies.yml`, at 00:05 UTC every
+day. It runs `npm run fetch-dailies` over the `daily-maps` branch: each new day's map is fetched
+once, maps older than a week are dropped, and the branch is force-pushed as a single commit (so it
+holds only the current ~10 MB window, with no history). When anything changed it redeploys the
+site, whose build copies that branch into `public/maps/daily/`. The game loads those instantly and
+only downloads a daily live if its map is missing (e.g. when running locally).
 
 ## Controls
 
