@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { buildGrid } from '../src/map/grid.ts';
 import type { Pt } from '../src/map/types.ts';
-import { ARMY, CAMPAIGN, CLOCK, CURE, HOME, SQUAD, TICK, VEHICLES } from '../src/sim/config.ts';
+import { ARMY, CAMPAIGN, CLOCK, CURE, FUEL_TANK, HOME, SQUAD, TICK, VEHICLES } from '../src/sim/config.ts';
+import { isHqShelter, storeOf } from '../src/sim/supplies.ts';
 import { researchBlocker, SECURE_SECONDS } from '../src/sim/progress.ts';
 import { createSquad } from '../src/sim/squads.ts';
 import { grantPending } from '../src/sim/unlocks.ts';
@@ -409,10 +410,10 @@ describe('shelters', () => {
       return c;
     };
 
-    const medicine = w.stock.medicine;
-    assert.ok(sim.world.shelters.includes(hospital));
+    const medicine = storeOf(w, hospital).medicine;
+    assert.ok(medicine >= 1, 'hospitals start with medicine');
     assert.ok(admitVia(sim, hospital, civ(5)));
-    assert.ok(w.stock.medicine < medicine - 0.9, 'one dose of medicine used');
+    assert.ok(storeOf(w, hospital).medicine < medicine - 0.9, "one dose of the hospital's own medicine used");
     assert.deepEqual([hospital.occupants, hospital.incubating.length], [1, 0]);
 
     assert.ok(admitVia(sim, market, civ(5)), 'unscreened shelters let carriers in unnoticed');
@@ -429,20 +430,78 @@ describe('shelters', () => {
     assert.ok(sim.world.events.entries.some((e) => e.kind === 'squad-deployed'));
   });
 
-  it('produces supplies only when staffed, and keeps most for collection', () => {
+  it('feeds each shelter from its own store, which runs down and then goes hungry', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    keepDayOpen(sim);
+    w.vehicles = [];
+    const market = shelter(sim, 'supermarket');
+    assert.ok(market.store.rations > market.capacity, 'a supermarket starts well stocked');
+    const school = w.shelters.find((s) => s.kind !== 'supermarket' && s.active && !isHqShelter(w, s));
+    assert.ok(school);
+    school.occupants = 50;
+    school.store.rations = 1;
+    const before = market.store.rations;
+    run(sim, 15);
+    assert.equal(market.store.rations, before, 'nobody in the supermarket eats its food');
+    assert.ok(school.hungry, 'the empty shelter goes hungry');
+    run(sim, 30);
+    assert.ok(school.occupants < 50, 'and its people start to leave');
+  });
+
+  it('sends a lorry with food from a well-stocked building to a hungry one', () => {
     const sim = newSim();
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
     const market = shelter(sim, 'supermarket');
-    const rations = w.stock.rations;
-    market.occupants = 0;
-    run(sim, 20);
-    assert.equal(market.stock, 0, 'nobody to run it');
-    assert.ok(w.stock.rations > rations - 1);
-    market.occupants = 30;
-    run(sim, 20);
-    assert.ok(market.stock > 0);
+    market.discovered = true;
+    const hungry = w.shelters.find((s) => s.kind !== 'supermarket' && s.active && !isHqShelter(w, s));
+    assert.ok(hungry);
+    hungry.discovered = true;
+    hungry.occupants = 60;
+    hungry.store.rations = 0;
+    w.stock.rations = 0;
+    run(sim, 3);
+    const lorry = w.vehicles.find((v) => v.kind === 'lorry' && v.job);
+    assert.ok(lorry, 'a lorry takes the job');
+    assert.equal(lorry.job?.to, `s:${hungry.id}`);
+    run(sim, 150);
+    assert.ok(hungry.store.rations > 0 || hungry.occupants < 60, 'food arrived');
+  });
+
+  it('keeps a standing route stocked, and blocks it when there is no road', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    keepDayOpen(sim);
+    const market = shelter(sim, 'supermarket');
+    market.discovered = true;
+    w.stock.rations = 0;
+    const route = sim.addRoute(`s:${market.id}`, 'hq', 'rations');
+    assert.ok(route);
+    run(sim, 3);
+    assert.ok(route.path && route.path.length > 0, 'routed by road');
+    assert.ok(w.vehicles.some((v) => v.job?.route === route.id), 'a lorry serves it');
+    sim.removeRoute(route.id);
+    assert.equal(w.routes.length, 0);
+  });
+
+  it('sends a squad out of ammo back to rearm', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    clearOutbreak(sim);
+    const s = w.squads[0];
+    sim.orderDefend([s], w.hq.x + 80, w.hq.y);
+    run(sim, 40);
+    s.magazine = 0;
+    s.pack = 0;
+    run(sim, 2);
+    assert.ok(s.returnTo, 'it heads back');
+    run(sim, 60);
+    assert.ok(s.pack > 0, 'and picks up ammo at base');
   });
 
   it('releases zombies and survivors when overrun, and can be reclaimed', () => {
@@ -673,7 +732,8 @@ describe('logistics', () => {
     z.speed = 0;
     run(sim, 20);
     assert.ok(w.stats.kills >= 1);
-    assert.ok(w.stock.ammo < 80);
+    const nest = w.structures.find((s) => s.kind === 'gunNest');
+    assert.ok(nest && nest.store.ammo < 20, 'it fires its own ammo');
   });
 
   it('draws zombies to a siren sounded from a building', () => {
@@ -741,14 +801,13 @@ describe('vehicles', () => {
     w.stock.materials = 500;
     const car = sim.commissionVehicle('car');
     assert.ok(car);
-    const fuel = w.stock.fuel;
     const goal = w.grid.nearestOpen(w.grid.cellAt(w.hq.x + 180, w.hq.y - 120), 10);
     assert.equal(sim.drive([car], w.grid.centreX(goal), w.grid.centreY(goal)), 1);
     run(sim, 60);
     assert.equal(car.state, 'patrolling');
     const fromPost = () => Math.hypot(car.x - w.grid.centreX(goal), car.y - w.grid.centreY(goal));
     assert.ok(fromPost() < VEHICLES.car.patrolRadius + 10);
-    assert.ok(w.stock.fuel < fuel);
+    assert.ok(car.fuel < FUEL_TANK, 'from its own tank');
     let roamed = 0;
     for (let k = 0; k < 60; k++) {
       run(sim, 1);
@@ -866,7 +925,9 @@ describe('vehicles', () => {
     w.stock.materials = 500;
     const car = sim.commissionVehicle('car');
     assert.ok(car);
+    car.fuel = 0;
     w.stock.fuel = 0;
+    w.vehicles = w.vehicles.filter((v) => v.kind !== 'lorry');
     const goal = w.grid.nearestOpen(w.grid.cellAt(w.hq.x + 180, w.hq.y), 10);
     sim.drive([car], w.grid.centreX(goal), w.grid.centreY(goal));
     const x = car.x;
@@ -901,6 +962,7 @@ describe('unlocks and progress', () => {
     const w = sim.world;
     const hq = w.hq;
     assert.equal(sim.placeSquad(hq.x, hq.y, undefined, 'sniper'), undefined, 'snipers start locked');
+    w.unlocks.add('militia');
     w.standingEarned = 40;
     run(sim, 2);
     assert.equal(sim.unlocked('sniper'), false, 'earned on day 1, but held for its dawn');
@@ -927,7 +989,11 @@ describe('unlocks and progress', () => {
     createSquad(sim.world, police.x, police.y).stance = 'hold';
     run(sim, SECURE_SECONDS + 3);
     assert.ok(police.secured);
-    assert.ok(sim.unlocked('curfew'), 'a day-1 capability arrives at once');
+    assert.ok(sim.unlocked('sealHome'), 'a day-1 capability arrives at once');
+    assert.ok(!sim.unlocked('curfew') && sim.world.pendingUnlocks.has('curfew'), 'one that builds on something not yet held waits for it');
+    sim.world.unlocks.add('radio');
+    grantPending(sim.world);
+    assert.ok(sim.unlocked('curfew'), 'and arrives once it is');
     assert.ok(!sim.unlocked('k9') && sim.world.pendingUnlocks.has('k9'), 'a day-2 one waits for dawn');
   });
 

@@ -1,3 +1,5 @@
+import { stockShelter, storeOf } from './supplies.ts';
+import { emptyStock } from './types.ts';
 import { completeStructure } from './structures.ts';
 import { reportOutbreak } from './outbreaks.ts';
 import { polygonArea, polygonCentroid } from '../map/geom.ts';
@@ -92,6 +94,8 @@ export function createShelters(w: World): void {
       lastAttackedAt: -Infinity,
       guardCooldown: 0,
       stock: 0,
+      store: emptyStock(),
+      hungry: false,
       starvingCarry: 0,
       crewTimer: 0,
       sirenReadyAt: 0,
@@ -124,6 +128,7 @@ export function activateShelters(w: World): void {
     const traits = KIND_TRAITS[s.kind];
     s.active = true;
     s.hp = maxHp(w, s);
+    stockShelter(w, s);
     s.treatment = traits.startsTreating || w.mods.fieldHospitals;
     refreshAccepting(w, s);
   }
@@ -142,8 +147,9 @@ export function admit(w: World, s: Shelter, c: Civilian): boolean {
   if (!s.accepting) return false;
   if (c.incubation >= 0) {
     const miss = w.panic >= PANIC.bands.panicked ? PANIC.screeningMissWhenPanicked : 0;
-    if ((s.treatment || w.t < w.medicsUntil) && w.stock.medicine >= 1) {
-      w.stock.medicine -= 1;
+    const store = storeOf(w, s);
+    if ((s.treatment || w.t < w.medicsUntil) && store.medicine >= 1) {
+      store.medicine -= 1;
       w.stats.cured++;
       s.occupants++;
     } else if (s.screening && w.rng.next() >= miss) {
@@ -186,7 +192,7 @@ export function updateShelters(w: World, dt: number): void {
     if (s.overrun) continue;
 
     produce(w, s, dt);
-    if (w.starving) starve(w, s, dt);
+    if (s.hungry) starve(w, s, dt);
     if (w.t - s.lastAttackedAt > SHELTER.regenDelay) s.hp = Math.min(maxHp(w, s), s.hp + SHELTER.regenPerSec * dt);
     if (s.guards > 0) guard(w, s, dt);
     if (KIND_TRAITS[s.kind].fireCrew) repairBarricades(w, s, dt);
@@ -304,31 +310,44 @@ export function refreshAccepting(w: World, s: Shelter): void {
   if (!accepting && isOpen(s)) w.say('shelter-full', 'info', `${s.name} is full`, s);
 }
 
+/**
+ * Each shelter feeds its own people from its own store; squads are fed by the command post. A
+ * shelter that runs out goes hungry, and its people start to leave.
+ */
 function consumeRations(w: World, dt: number): void {
-  let people = 0;
-  for (const s of w.shelters) if (isOpen(s)) people += headcount(s);
-  const need = (people * SHELTER.rationsPerOccupantPerSec + w.squads.length * SQUAD.rationsPerSec) * dt;
-  const starving = need > 0 && w.stock.rations < need;
-  w.stock.rations = Math.max(0, w.stock.rations - need);
-  if (starving && !w.starving) {
-    w.say('starving', 'danger', 'Rations have run out. Hungry people are leaving the shelters.');
-    addPanic(w, PANIC.starving, 'hunger');
-    headline(w, 'starving');
+  let hungry = 0;
+  for (const s of w.shelters) {
+    if (!isOpen(s)) {
+      s.hungry = false;
+      continue;
+    }
+    const store = storeOf(w, s);
+    const need = headcount(s) * SHELTER.rationsPerOccupantPerSec * dt;
+    const wasHungry = s.hungry;
+    s.hungry = need > 0 && store.rations < need;
+    store.rations = Math.max(0, store.rations - need);
+    if (s.hungry) hungry++;
+    if (s.hungry && !wasHungry) {
+      w.say('starving', 'danger', `${s.name} has run out of food: people are leaving`, s);
+      addPanic(w, PANIC.starving / 4, 'hunger');
+    }
   }
-  if (starving) addPanic(w, PANIC.starvingPerSec * dt, 'hunger');
-  w.starving = starving;
+  w.stock.rations = Math.max(0, w.stock.rations - w.squads.length * SQUAD.rationsPerSec * dt);
+  if (hungry > 0 && !w.starving) headline(w, 'starving');
+  if (hungry > 0) addPanic(w, PANIC.starvingPerSec * Math.min(1, hungry / 3) * dt, 'hunger');
+  w.starving = hungry > 0;
 }
 
+/** Stores only run down; the one exception is a workshop, which turns salvage into materials. */
 function produce(w: World, s: Shelter, dt: number): void {
-  const out = productionPerSecond(w, s);
-  if (!out) return;
-  const amount = out.perSec * dt * (s.speciality === 'workshop' ? 1.5 : 1);
-  const safe = !w.zombieHash.nearest(s.x, s.y, SHELTER.trickleSafeRadius, (z) => !z.dead);
-  const delivered = safe ? amount * SHELTER.trickleShare : 0;
-  w.stock[out.resource] += delivered;
-  w.stats.gathered[out.resource] += delivered;
-  s.stock = Math.min(SHELTER.stockCap, s.stock + amount - delivered);
+  if (s.speciality !== 'workshop') return;
+  const staffing = Math.min(1, headcount(s) / SHELTER.fullStaff);
+  const amount = WORKSHOP_MATERIALS_PER_SEC * staffing * dt;
+  storeOf(w, s).materials += amount;
+  w.stats.gathered.materials += amount;
 }
+
+const WORKSHOP_MATERIALS_PER_SEC = 0.4;
 
 function starve(w: World, s: Shelter, dt: number): void {
   if (s.occupants <= 0) return;
@@ -346,10 +365,11 @@ function starve(w: World, s: Shelter, dt: number): void {
 
 function guard(w: World, s: Shelter, dt: number): void {
   s.guardCooldown -= dt;
-  if (s.guardCooldown > 0 || w.stock.ammo < 1) return;
+  const store = storeOf(w, s);
+  if (s.guardCooldown > 0 || store.ammo < 1) return;
   const target = w.zombieHash.nearest(s.x, s.y, SHELTER.guardRange, (z) => !z.dead);
   if (!target) return;
-  w.stock.ammo -= 1;
+  store.ammo -= 1;
   const lit = s.floodlights ? 0 : NIGHT.squadAccuracy * w.dark;
   fire(w, s.x, s.y, target, SHELTER.guardAccuracy + w.mods.squadAccuracy - lit);
   s.guardCooldown = SHELTER.guardReload[s.guards - 1];

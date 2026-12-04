@@ -55,6 +55,8 @@ export type Tier = 1 | 2 | 3;
 
 export interface Unlock {
   tier: Tier;
+  /** Held before this can arrive: what makes the capabilities a tree. */
+  requires?: UnlockId[];
   name: string;
   group: UnlockGroup;
   effect: string;
@@ -70,6 +72,7 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     sources: [{ kind: 'building', poi: 'pharmacy' }, { kind: 'doctrine' }],
   },
   fieldHospital: {
+    requires: ['testingTent'],
     tier: 2,
     name: 'Field hospital',
     group: 'build',
@@ -112,6 +115,7 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     sources: [{ kind: 'doctrine' }, { kind: 'building', poi: 'community' }],
   },
   sniper: {
+    requires: ['militia'],
     tier: 2,
     name: 'Sniper team',
     group: 'units',
@@ -119,6 +123,7 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     sources: [{ kind: 'standing', at: 40 }],
   },
   k9: {
+    requires: ['sealHome'],
     tier: 2,
     name: 'K9 team',
     group: 'units',
@@ -126,6 +131,7 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     sources: [{ kind: 'standing', at: 90 }, { kind: 'building', poi: 'police' }],
   },
   apc: {
+    requires: ['decoy'],
     tier: 3,
     name: 'Armoured carrier',
     group: 'units',
@@ -133,6 +139,7 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     sources: [{ kind: 'standing', at: 150 }],
   },
   heli: {
+    requires: ['sniper'],
     tier: 3,
     name: 'Helicopter',
     group: 'units',
@@ -154,6 +161,7 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     sources: [{ kind: 'building', poi: 'community' }, { kind: 'doctrine' }],
   },
   fireworks: {
+    requires: ['noiseTrap'],
     tier: 2,
     name: 'Fireworks',
     group: 'command',
@@ -168,6 +176,7 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     sources: [{ kind: 'building', poi: 'fire' }],
   },
   closeBridge: {
+    requires: ['firebreak'],
     tier: 2,
     name: 'Close a bridge',
     group: 'command',
@@ -175,6 +184,7 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     sources: [{ kind: 'building', poi: 'fire' }, { kind: 'doctrine' }],
   },
   vaccinate: {
+    requires: ['research'],
     tier: 3,
     name: 'Vaccinate an area',
     group: 'command',
@@ -182,6 +192,7 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     sources: [{ kind: 'research' }],
   },
   curfew: {
+    requires: ['radio'],
     tier: 1,
     name: 'Night curfew',
     group: 'command',
@@ -210,6 +221,7 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     sources: [{ kind: 'doctrine' }, { kind: 'request' }],
   },
   fallback: {
+    requires: ['fortifiedWall', 'contingency'],
     tier: 2,
     name: 'Fallback lines',
     group: 'planning',
@@ -217,6 +229,7 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     sources: [{ kind: 'doctrine' }, { kind: 'building', poi: 'fire' }],
   },
   sectors: {
+    requires: ['patrols'],
     tier: 2,
     name: 'Sector command',
     group: 'planning',
@@ -238,6 +251,7 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     sources: [{ kind: 'doctrine' }, { kind: 'building', poi: 'school' }],
   },
   tipLine: {
+    requires: ['watch'],
     tier: 1,
     name: 'Public tip line',
     group: 'passive',
@@ -245,6 +259,7 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     sources: [{ kind: 'doctrine' }, { kind: 'building', poi: 'community' }],
   },
   thermal: {
+    requires: ['generator'],
     tier: 2,
     name: 'Thermal cameras',
     group: 'passive',
@@ -274,8 +289,10 @@ export const isUnlocked = (w: World, id: UnlockId) => w.unlocks.has(id);
 /** The highest tier that can be handed out today: one more each dawn. */
 export const openTier = (w: World): Tier => Math.min(3, w.stage + 1) as Tier;
 
-/** Earnable now: not held, not already waiting for a dawn, and its tier is open. */
-const available = (w: World, id: UnlockId) => !w.unlocks.has(id) && !w.pendingUnlocks.has(id) && UNLOCKS[id].tier <= openTier(w);
+export const prerequisitesMet = (w: World, id: UnlockId) => (UNLOCKS[id].requires ?? []).every((r) => w.unlocks.has(r as string));
+
+/** Earnable now: not held or waiting, its tier open and what it builds on already held. */
+const available = (w: World, id: UnlockId) => !w.unlocks.has(id) && !w.pendingUnlocks.has(id) && UNLOCKS[id].tier <= openTier(w) && prerequisitesMet(w, id);
 
 /** Unlocks the dawn review can offer as doctrine cards: earnable that way, today. */
 export const doctrineOptions = (w: World) => UNLOCK_IDS.filter((id) => available(w, id) && UNLOCKS[id].sources.some((s) => s.kind === 'doctrine'));
@@ -286,24 +303,42 @@ export const doctrineOptions = (w: World) => UNLOCK_IDS.filter((id) => available
  */
 export function grant(w: World, id: UnlockId, how: string): void {
   if (w.unlocks.has(id) || w.pendingUnlocks.has(id)) return;
-  if (UNLOCKS[id].tier > openTier(w)) {
+  const u = UNLOCKS[id];
+  if (u.tier > openTier(w) || !prerequisitesMet(w, id)) {
     w.pendingUnlocks.set(id, how);
-    w.say('info', 'info', `${UNLOCKS[id].name} earned (${how}): ready at dawn on day ${UNLOCKS[id].tier}`);
+    const missing = (u.requires ?? []).filter((r) => !w.unlocks.has(r)).map((r) => UNLOCKS[r].name);
+    const wait = u.tier > openTier(w) ? `ready at dawn on day ${u.tier}` : `arrives once you have ${missing.join(' and ')}`;
+    w.say('info', 'info', `${u.name} earned (${how}): ${wait}`);
     return;
   }
   w.unlocks.add(id);
-  w.say('unlock', 'good', `Unlocked: ${UNLOCKS[id].name} (${how})`);
+  w.say('unlock', 'good', `Unlocked: ${u.name} (${how})`);
+  settle(w, false);
 }
 
-/** At dawn: everything earned early whose tier has now opened arrives together. */
-export function grantPending(w: World): void {
-  const ready = [...w.pendingUnlocks.keys()].filter((id) => UNLOCKS[id].tier <= openTier(w));
-  if (ready.length === 0) return;
-  for (const id of ready) {
-    w.pendingUnlocks.delete(id);
-    w.unlocks.add(id);
+/**
+ * Hands over everything earned early that can now arrive: its day has come and what it builds on
+ * is held. Run at dawn (one combined message) and after every unlock (chains arrive in turn).
+ */
+function settle(w: World, dawn: boolean): void {
+  const ready: UnlockId[] = [];
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const id of [...w.pendingUnlocks.keys()]) {
+      if (UNLOCKS[id].tier > openTier(w) || !prerequisitesMet(w, id)) continue;
+      w.pendingUnlocks.delete(id);
+      w.unlocks.add(id);
+      ready.push(id);
+      changed = true;
+    }
   }
-  w.say('unlock', 'good', `New at dawn: ${ready.map((id) => UNLOCKS[id].name).join(', ')}`);
+  if (ready.length === 0) return;
+  w.say('unlock', 'good', `${dawn ? 'New at dawn' : 'Now unlocked'}: ${ready.map((id) => UNLOCKS[id].name).join(', ')}`);
+}
+
+/** At dawn: everything earned early whose day has now come arrives together. */
+export function grantPending(w: World): void {
+  settle(w, true);
 }
 
 /** Grants everything a source of this kind provides. */
@@ -330,7 +365,7 @@ export function grantForEquipment(w: World, id: EquipmentId): void {
 /** The Minister rewards a met request with one capability still locked, today's if there is one. */
 export function grantForRequest(w: World): void {
   const byRequest = UNLOCK_IDS.filter((id) => !w.unlocks.has(id) && !w.pendingUnlocks.has(id) && UNLOCKS[id].sources.some((s) => s.kind === 'request'));
-  const today = byRequest.filter((id) => UNLOCKS[id].tier <= openTier(w));
+  const today = byRequest.filter((id) => UNLOCKS[id].tier <= openTier(w) && prerequisitesMet(w, id));
   const options = today.length > 0 ? today : byRequest;
   if (options.length > 0) grant(w, w.rng.pick(options), "the Minister's thanks");
 }

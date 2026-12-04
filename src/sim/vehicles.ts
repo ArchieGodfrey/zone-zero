@@ -1,3 +1,4 @@
+import { CAR_AMMO, FUEL_TANK } from './config.ts';
 import { reportOutbreak } from './outbreaks.ts';
 import { ROAD } from '../map/grid.ts';
 import { isHealthy } from './civilians.ts';
@@ -37,6 +38,7 @@ export const VEHICLE_TEXT: Record<VehicleKind, { name: string; effect: string }>
     name: 'Bus',
     effect: `Collects up to ${VEHICLES.bus.capacity} residents straight from their homes and drives them out through a checkpoint or the cordon. Burns fuel.`,
   },
+  lorry: { name: 'Supply lorry', effect: 'Moves supplies between buildings by itself, to wherever is running short. Set priorities and routes from a building\'s Supplies tab. Unarmed.' },
 };
 
 const STREET_BOARDING_M = 15;
@@ -55,6 +57,9 @@ export function createVehicle(w: World, kind: VehicleKind, at: Point): Vehicle {
     pickup: null,
     post: null,
     queue: [],
+    fuel: FUEL_TANK,
+    ammo: kind === 'car' ? CAR_AMMO : 0,
+    job: null,
     pause: 0,
     engage: true,
     arrival: 'patrol',
@@ -154,13 +159,13 @@ function act(w: World, v: Vehicle, dt: number): void {
   const moving = v.state === 'driving' || v.state === 'evacuating' || (v.state === 'patrolling' && v.path !== null);
   if (moving) {
     const burn = spec.fuelPerSec * dt;
-    if (w.stock.fuel < burn) {
-      if (!v.stranded) w.say('info', 'warn', `A ${VEHICLE_TEXT[v.kind].name.toLowerCase()} has run out of fuel`, v);
+    if (v.fuel < burn) {
+      if (!v.stranded) w.say('info', 'warn', `A ${VEHICLE_TEXT[v.kind].name.toLowerCase()} has run out of fuel: a lorry will bring some`, v);
       v.stranded = true;
       return;
     }
     v.stranded = false;
-    w.stock.fuel -= burn;
+    v.fuel -= burn;
     const arrived = walkPath(w, v, spec.speed * dt, cell, false);
     if (v.kind === 'car' || v.kind === 'apc') ram(w, v);
     if (v.dead || !arrived) return;
@@ -214,11 +219,11 @@ function ram(w: World, v: Vehicle): void {
 function shoot(w: World, v: Vehicle, dt: number): boolean {
   const gun = VEHICLES.car.gun;
   v.gunCooldown -= dt;
-  if (w.stock.ammo < 1 || (!v.engage && v.state === 'driving')) return false;
+  if (v.ammo < 1 || (!v.engage && v.state === 'driving')) return false;
   const target = w.zombieHash.nearest(v.x, v.y, gun.range, (z) => !z.dead);
   if (!target) return false;
   if (v.gunCooldown <= 0) {
-    w.stock.ammo -= 1;
+    v.ammo -= 1;
     fire(w, v.x, v.y, target, gun.accuracy + w.mods.squadAccuracy - NIGHT.squadAccuracy * w.dark);
     v.gunCooldown = gun.reload;
   }
@@ -243,13 +248,13 @@ function fly(w: World, v: Vehicle, dt: number): void {
     return;
   }
   const burn = spec.fuelPerSec * dt;
-  if (w.stock.fuel < burn) {
+  if (v.fuel < burn) {
     if (!v.stranded) w.say('info', 'warn', 'The helicopter is out of fuel', v);
     v.stranded = true;
     return;
   }
   v.stranded = false;
-  w.stock.fuel -= burn;
+  v.fuel -= burn;
   const tx = w.grid.centreX(goal);
   const ty = w.grid.centreY(goal);
   const d = Math.hypot(tx - v.x, ty - v.y);

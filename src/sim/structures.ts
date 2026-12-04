@@ -1,3 +1,5 @@
+import { stockStructure } from './supplies.ts';
+import { emptyStock } from './types.ts';
 import { fire } from './combat.ts';
 import { GUN_NEST, NIGHT, SIREN, STANDING, STRUCTURES, SUPPORT, type StructureKind } from './config.ts';
 import { relievePanic } from './panic.ts';
@@ -28,7 +30,9 @@ export function completeStructure(w: World, kind: StructureKind, cell: number): 
     lastAttackedAt: -Infinity,
     dead: false,
     building: -1,
+    store: emptyStock(),
   };
+  if (kind !== 'siren') stockStructure(s, STRUCTURES[kind].cost);
   w.structures.push(s);
   w.structureVersion++;
   const where = w.places.describe(s.x, s.y);
@@ -48,10 +52,10 @@ export function updateStructures(w: World, dt: number): void {
     support(w, s, dt);
     if (s.kind !== 'gunNest') continue;
     s.cooldown -= dt;
-    if (s.cooldown > 0 || w.stock.ammo < 1) continue;
+    if (s.cooldown > 0 || s.store.ammo < 1) continue;
     const target = w.zombieHash.nearest(s.x, s.y, GUN_NEST.range, (z) => !z.dead);
     if (!target) continue;
-    w.stock.ammo -= 1;
+    s.store.ammo -= 1;
     fire(w, s.x, s.y, target, GUN_NEST.accuracy + w.mods.squadAccuracy - NIGHT.squadAccuracy * w.dark);
     s.cooldown = GUN_NEST.reload;
   }
@@ -91,19 +95,19 @@ function support(w: World, s: Structure, dt: number): void {
     }
     case 'fieldHospital': {
       s.cooldown -= dt;
-      if (s.cooldown > 0 || w.stock.medicine < 1) return;
+      if (s.cooldown > 0 || s.store.medicine < 1) return;
       const patient = w.civilians.find((c) => !c.dead && c.incubation >= 0 && Math.hypot(c.x - s.x, c.y - s.y) <= SUPPORT.fieldHospital.radius);
       if (!patient) return;
       patient.incubation = -1;
-      w.stock.medicine -= 1;
+      s.store.medicine -= 1;
       w.samples++;
       s.cooldown = 1 / SUPPORT.fieldHospital.curesPerSec;
       return;
     }
     case 'foodPoint': {
       const need = SUPPORT.foodPoint.rationsPerSec * dt;
-      if (w.stock.rations < need) return;
-      w.stock.rations -= need;
+      if (s.store.rations < need) return;
+      s.store.rations -= need;
       relievePanic(w, SUPPORT.foodPoint.panicReliefPerSec * dt, 'food');
       return;
     }

@@ -5,7 +5,8 @@ import { CELL } from '../map/grid.ts';
 import type { PoiKind } from '../map/types.ts';
 import { isHealthy } from './civilians.ts';
 import { dayIndex, elapsedMinutes, updateDarkness } from './clock.ts';
-import { CAMPAIGN, CIVILIAN, CLOCK, CREW, CURE, OBJECTIVE_REWARD, SCORE, STANDING } from './config.ts';
+import { CAMPAIGN, CIVILIAN, CLOCK, CREW, CURE, OBJECTIVE_REWARD, SCORE, STANDING, STARTING_LORRIES } from './config.ts';
+import { createVehicle } from './vehicles.ts';
 import { createCrew } from './logistics.ts';
 import { placeFinds } from './exploration.ts';
 import { settleRouteFields } from './fields.ts';
@@ -49,6 +50,7 @@ export function startCampaign(w: World): void {
 
   placeFinds(w);
   for (let i = 0; i < CREW.starting; i++) createCrew(w, w.hq.x + i * 2, w.hq.y);
+  for (let i = 0; i < STARTING_LORRIES; i++) createVehicle(w, 'lorry', { x: w.hq.x + 4 + i * 3, y: w.hq.y + 4 });
   w.mutationOrder = mutationOrder(w.rng);
   w.rivals = STANDING.rivals.map((name) => ({
     name,

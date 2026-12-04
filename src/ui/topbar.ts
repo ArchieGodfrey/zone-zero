@@ -4,68 +4,36 @@ import { clockText, minuteOfDay, phaseAt } from '../sim/clock.ts';
 import { CAMPAIGN } from '../sim/config.ts';
 import { atHome, safeInZone, sheltered } from '../sim/director.ts';
 import { panicBand } from '../sim/panic.ts';
-import { RESOURCES, type Cost, type Resource } from '../sim/types.ts';
+import { shortages } from '../sim/supplies.ts';
+import type { Cost, Resource } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
-import { el, resourceIcon } from './dom.ts';
+import { el } from './dom.ts';
 
 const REFRESH_MS = 150;
-const SAMPLE_MS = 1000;
-const RATE_WINDOW = 20;
-const RUNOUT_WARNING_MIN = 1;
 
 const BAND_LABEL = { calm: 'Calm', uneasy: 'Uneasy', panicked: 'Panicked', riot: 'Riot' } as const;
-const RESOURCE_TIP: Record<Resource, string> = {
-  materials: 'Materials: for barricades, checkpoints, squads and shelter upgrades.&#10;Made by staffed hardware stores and fire stations; also from supply runs, caches and the dawn bonus.',
-  rations: 'Rations: everyone in a shelter eats, and so do squads.&#10;Made by staffed supermarkets and schools. At zero, people leave shelters and panic rises.',
-  ammo: 'Ammo: squads reload from it and shelter guards fire it.&#10;Made by staffed police stations. At zero, squads stop reloading.',
-  medicine: 'Medicine: one dose cures one infected person arriving at a treatment ward.&#10;Made by staffed hospitals and pharmacies.',
-  fuel: 'Fuel: cars and buses burn it while driving, and vehicles cost some to commission.&#10;Petrol stations pump it even unstaffed; also from caches and the dawn bonus.',
-};
+const SHORTAGE_LIST = 6;
+const RESOURCE_WORD: Record<Resource, string> = { materials: 'materials', rations: 'food', ammo: 'ammo', medicine: 'medicine', fuel: 'fuel' };
 
 const PHASE_ICON = { day: '☀', dusk: '◐', night: '☾', dawn: '◑' } as const;
 
 /** The always-visible headline numbers: stock and its trend, people, zombies, panic, breaches. */
 export class TopBar {
-  private plannedKey = 'null';
   private refreshedAt = 0;
-  private sampledAt = 0;
-  private readonly samples: { t: number; stock: Record<Resource, number> }[] = [];
+  /** Opens the Supplies layer from the shortage chip. */
+  onSupplies: () => void = () => {};
 
   constructor() {
-    el('resources').innerHTML = RESOURCES.map(
-      (r) => `<div class="chip" id="r-${r}" data-tip="${RESOURCE_TIP[r]}">${resourceIcon(r)}<b></b><small></small></div>`,
-    ).join('');
+    el('resources').innerHTML = `<button class="chip supplies" id="supplies-toggle"><span class="icon-box">▦</span><b>0</b><small>short</small></button>`;
+    el('supplies-toggle').addEventListener('click', () => this.onSupplies());
   }
 
-  /** `planned`: what drafted and hovered placements would spend, shown under each resource. */
-  update(w: World, planned: Cost | null = null): void {
+  /** `planned` is kept for the plan bar's total; the bar itself now shows only shortages. */
+  update(w: World, _planned: Cost | null = null): void {
     const now = performance.now();
-    if (now - this.sampledAt > SAMPLE_MS && w.status === 'running') {
-      this.sampledAt = now;
-      this.samples.push({ t: w.t, stock: { ...w.stock } });
-      if (this.samples.length > RATE_WINDOW) this.samples.shift();
-    }
-    const plannedKey = JSON.stringify(planned);
-    if (now - this.refreshedAt < REFRESH_MS && plannedKey === this.plannedKey) return;
+    if (now - this.refreshedAt < REFRESH_MS) return;
     this.refreshedAt = now;
-    this.plannedKey = plannedKey;
-
-    const oldest = this.samples[0];
-    for (const r of RESOURCES) {
-      const chip = el(`r-${r}`);
-      const value = w.stock[r];
-      (chip.querySelector('b') as HTMLElement).textContent = Math.floor(value).toLocaleString();
-      const span = oldest ? w.t - oldest.t : 0;
-      const perMin = span > 5 ? ((value - oldest.stock[r]) / span) * 60 : 0;
-      const spend = planned?.[r] ?? 0;
-      const small = chip.querySelector('small') as HTMLElement;
-      small.textContent = spend > 0 ? `−${Math.ceil(spend)} planned` : span > 5 ? `${perMin >= 0 ? '+' : ''}${Math.round(perMin)}/min` : '';
-      chip.classList.toggle('planned', spend > 0);
-      chip.classList.toggle('short', spend > value);
-      chip.classList.toggle('falling', perMin < -0.5);
-      chip.classList.toggle('warning', perMin < 0 && value / -perMin < RUNOUT_WARNING_MIN);
-      chip.classList.toggle('empty', value < 1 && (r !== 'medicine' || w.stage > 0));
-    }
+    this.shortages(w);
 
     let street = 0;
     for (const c of w.civilians) if (isHealthy(c)) street++;
@@ -104,5 +72,21 @@ export class TopBar {
     el('t-day').textContent = `Day ${w.stage + 1}`;
     el('t-clock').textContent = w.status === 'preparing' ? 'Briefing' : `${PHASE_ICON[phase]} ${clockText(w)}`;
     el('topbar').dataset.phase = phase;
+  }
+
+  /** Buildings running short, as one chip: how many, and which on hover. */
+  private shortages(w: World): void {
+    const short = shortages(w);
+    const chip = el('supplies-toggle');
+    (chip.querySelector('b') as HTMLElement).textContent = String(short.length);
+    (chip.querySelector('small') as HTMLElement).textContent = short.length ? 'running short' : 'supplied';
+    chip.classList.toggle('warning', short.some((s) => s.share < 0.05));
+    chip.classList.toggle('ok', short.length === 0);
+    chip.dataset.tip = short.length
+      ? `Running short (Supplies layer: L):\n${short
+          .slice(0, SHORTAGE_LIST)
+          .map((s) => `${s.node.name}: ${RESOURCE_WORD[s.resource]}`)
+          .join('\n')}${short.length > SHORTAGE_LIST ? `\n…and ${short.length - SHORTAGE_LIST} more` : ''}`
+      : 'Every building has what it needs. Click for the Supplies layer (L).';
   }
 }

@@ -1,3 +1,6 @@
+import { nodeByRef, nodes, wantOf } from '../sim/supplies.ts';
+import { RESOURCES, type Resource } from '../sim/types.ts';
+import { zombieClusters } from '../sim/hotspots.ts';
 import {
   Color,
   ColorManagement,
@@ -12,7 +15,7 @@ import type { Pt } from '../map/types.ts';
 import { approachFrom } from '../sim/setpieces.ts';
 import { GUN_NEST, NIGHT as NIGHT_RULES, SETPIECES, SIREN_PREVIEW_M, SUPPORT, SQUAD, VEHICLES, VISION, WATCHTOWER, type StructureKind } from '../sim/config.ts';
 import type { Hotspot } from '../sim/hotspots.ts';
-import type { Find, Home, Shelter, Squad, Vehicle, World } from '../sim/world.ts';
+import type { Find, Home, Shelter, Squad, SupplyRoute, Vehicle, World } from '../sim/world.ts';
 import { Agents } from './agents.ts';
 import { Badges, CRITICAL, FIND_MARKER_Z } from './badges.ts';
 import { Buildings } from './buildings.ts';
@@ -37,7 +40,11 @@ export type Selection =
   | { kind: 'home'; home: Home }
   /** A lassoed area (ground polygon) and the units inside it, or units picked by clicking. */
   | { kind: 'group'; squads: Squad[]; vehicles: Vehicle[]; area: Pt[] | null }
+  | { kind: 'route'; route: SupplyRoute }
   | null;
+
+/** A lens over the map that shows one kind of information and hides the markers of the others. */
+export type MapLayer = 'supplies' | 'threat' | 'vision' | 'plans';
 
 export interface View {
   debug: DebugOverlay;
@@ -53,6 +60,7 @@ export interface View {
   paused: boolean;
   /** While choosing where a unit should go: from the unit to the pointer. */
   routePreview: { from: { x: number; y: number }; to: { x: number; y: number } } | null;
+  layer: MapLayer | null;
 }
 
 // Palette colours are authored as the exact sRGB values to show; skip linear conversion.
@@ -92,6 +100,13 @@ const FOLLOW_EASE_MS = 160;
 /** A free rotation that ends within this of a 45° step settles onto it. */
 const SNAP_RAD = (8 * Math.PI) / 180;
 const SECTOR_COLOUR = 0xb48cff;
+const SUPPLY_OK = 0x7fd39a;
+const SUPPLY_LOW = 0xf2c94c;
+const SUPPLY_SHORT = 0xff4d4d;
+const VISION_COLOUR = 0x8fd3ff;
+const PICK_ROUTE_PX = 10;
+/** One colour per resource, shared with the HTML icons. */
+export const RESOURCE_COLOUR: Record<Resource, number> = { materials: 0xc8a46e, rations: 0x7fd47f, ammo: 0xf2c94c, medicine: 0xff5c7a, fuel: 0xff9f43 };
 const HORDE_COLOUR = 0xff3b3b;
 const CONVOY_COLOUR = 0x8fd3ff;
 const CORRIDOR_COLOUR = 0x7bd88f;
@@ -332,7 +347,10 @@ export class Renderer {
     this.drawSight(w);
     this.drawDrafts(w, view.drafts);
     this.drawSendTo(w);
-    this.drawPlans(w);
+    this.drawPlans(w, view.layer === 'plans');
+    if (view.layer === 'supplies') this.drawSupplies(w, sel?.kind === 'route' ? sel.route : null, now);
+    if (view.layer === 'threat') this.drawThreat(w);
+    if (view.layer === 'vision') this.drawVision(w);
     if (view.bases) this.drawBases(view.bases.list, view.bases.chosen, now);
     this.agents.drawArrows(overhead, zoom);
     this.agents.drawLastSeen(overhead, w, zoom);
@@ -678,14 +696,14 @@ export class Renderer {
    * contingency plans (with the line a fallback plan would build), and homes marked by the player
    * or the K9 teams.
    */
-  private drawPlans(w: World): void {
+  private drawPlans(w: World, planning: boolean): void {
     const marks = this.ground.marks;
     const px = 1 / this.zoom;
-    for (const s of w.sectors) {
+    for (const s of planning ? w.sectors : []) {
       marks.line(s.polygon, 0.21, 2.5 * px, SECTOR_COLOUR, 0.8, true, false);
       marks.poly(s.polygon, 0.19, SECTOR_COLOUR, 0.06);
     }
-    for (const c of w.corridors) marks.line(c.points, 0.2, 5, CORRIDOR_COLOUR, 0.35);
+    for (const c of planning ? w.corridors : []) marks.line(c.points, 0.2, 5, CORRIDOR_COLOUR, 0.35);
     // Orders queued with Shift: a line on from the current post through each one.
     const queued = (from: { x: number; y: number }, queue: { x: number; y: number }[], colour: number) => {
       if (queue.length === 0) return;
@@ -695,7 +713,7 @@ export class Renderer {
     };
     for (const s of w.squads) if (!s.dead) queued({ x: s.postX, y: s.postY }, s.queue, COLOR.squad);
     for (const v of w.vehicles) if (!v.dead) queued(v.post ?? v, v.queue, COLOR[v.kind]);
-    for (const p of w.plans) {
+    for (const p of planning ? w.plans : []) {
       if (p.trigger.kind !== 'threat') continue;
       marks.ring(p.trigger.x, p.trigger.y, p.trigger.radius, 0.2, 1.5 * px, PLAN_COLOUR, 0.45, 64);
       if (p.action.kind === 'barricade') {
@@ -725,6 +743,88 @@ export class Renderer {
       if (h.suspected && w.explored[h.cell]) marks.ring(h.x, h.y, 5, 0.3, 2.5 * px, SUSPECT_COLOUR, 0.9, 24);
       if (h.sealed) marks.ring(h.x, h.y, 4, 0.3, 2 * px, SEALED_COLOUR, 0.9, 4);
     }
+  }
+
+  /**
+   * The Supplies layer: a ring on every building that holds stock, coloured by how well stocked it
+   * is against what it wants; standing routes along their roads (red and straight when blocked);
+   * lorries ringed, with a line to where each is heading.
+   */
+  private drawSupplies(w: World, selected: SupplyRoute | null, now: number): void {
+    const marks = this.ground.marks;
+    const px = 1 / this.zoom;
+    const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+    for (const n of nodes(w)) {
+      let worst = 1;
+      for (const r of RESOURCES) {
+        const want = wantOf(w, n.ref, r);
+        if (want > 0) worst = Math.min(worst, n.store[r] / want);
+      }
+      const colour = worst >= 0.75 ? SUPPLY_OK : worst >= 0.25 ? SUPPLY_LOW : SUPPLY_SHORT;
+      // At the door, where lorries stop: a ring at the middle of a building would be hidden inside it.
+      const x = n.cell >= 0 ? w.grid.centreX(n.cell) : n.x;
+      const y = n.cell >= 0 ? w.grid.centreY(n.cell) : n.y;
+      marks.disc(x, y, 5, 0.29, colour, 0.35, 24);
+      marks.ring(x, y, 6 + (worst < 0.25 ? pulse * 2 : 0), 0.3, 3 * px, colour, 0.95, 32);
+    }
+    for (const r of w.routes) {
+      const picked = selected?.id === r.id;
+      const colour = RESOURCE_COLOUR[r.resource];
+      if (r.path && r.path.length > 1) {
+        const from = nodeByRef(w, r.from);
+        const pts: Pt[] = [...(from ? [[from.x, from.y] as Pt] : []), ...r.path.map((c): Pt => [w.grid.centreX(c), w.grid.centreY(c)])];
+        marks.line(pts, 0.26, (picked ? 4 : 2.5) * px, colour, picked ? 1 : 0.75, false, true);
+      } else {
+        const a = nodeByRef(w, r.from);
+        const b = nodeByRef(w, r.to);
+        if (a && b) marks.segment(a.x, a.y, b.x, b.y, 0.26, 2 * px, SUPPLY_SHORT, 0.4 + 0.4 * pulse);
+      }
+    }
+    for (const v of w.vehicles) {
+      if (v.dead || v.kind !== 'lorry') continue;
+      marks.ring(v.x, v.y, 4, 0.3, 2 * px, COLOR.lorry, 0.95, 20);
+      const j = v.job;
+      const to = j && nodeByRef(w, j.stage === 'collect' ? j.from : j.to);
+      if (j && to) marks.segment(v.x, v.y, to.x, to.y, 0.27, 1.2 * px, RESOURCE_COLOUR[j.resource], 0.5);
+    }
+  }
+
+  /** The Threat layer: known hordes as red discs sized by numbers, and outbreak sites. */
+  private drawThreat(w: World): void {
+    const marks = this.ground.marks;
+    const px = 1 / this.zoom;
+    for (const c of zombieClusters(w, true)) marks.disc(c.x, c.y, 10 + Math.sqrt(c.count) * 8, 0.2, SUPPLY_SHORT, 0.18 + Math.min(0.3, c.count / 60), 32);
+    for (const s of this.agents.lastSeenSpots(w)) marks.disc(s.x, s.y, 8 + Math.sqrt(s.count) * 6, 0.2, SUPPLY_LOW, 0.12, 24);
+    for (const o of w.outbreaks) if (!o.contained) marks.ring(o.x, o.y, o.radius, 0.22, 2.5 * px, SUPPLY_SHORT, 0.7, 48);
+  }
+
+  /** The Vision layer: how far every fixed lookout sees. */
+  private drawVision(w: World): void {
+    const marks = this.ground.marks;
+    const px = 1 / this.zoom;
+    for (const s of w.structures) {
+      if (s.dead) continue;
+      if (s.kind === 'watchtower') marks.ring(s.x, s.y, WATCHTOWER.vision * w.mods.vision, 0.2, 2 * px, VISION_COLOUR, 0.7, 64);
+      if (s.kind === 'generator') marks.ring(s.x, s.y, SUPPORT.generator.vision, 0.2, 2 * px, 0xffe27a, 0.7, 48);
+    }
+    for (const sh of w.shelters) if (sh.floodlights && !sh.overrun) marks.ring(sh.x, sh.y, VISION.floodlit ?? 40, 0.2, 2 * px, 0xffe27a, 0.5, 40);
+  }
+
+  /** The standing route nearest a screen point, within a few pixels of its road. */
+  routeAtScreen(px: number, py: number, w: World): SupplyRoute | undefined {
+    let best: SupplyRoute | undefined;
+    let bestD = PICK_ROUTE_PX;
+    for (const r of w.routes) {
+      for (const c of r.path ?? []) {
+        const p = this.rig.toScreen(w.grid.centreX(c), w.grid.centreY(c));
+        const d = Math.hypot(p.x - px, p.y - py);
+        if (d < bestD) {
+          bestD = d;
+          best = r;
+        }
+      }
+    }
+    return best;
   }
 
   /** Every base as a ring on the ground; the chosen one pulses in the accent colour. */

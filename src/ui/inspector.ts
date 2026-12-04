@@ -1,5 +1,5 @@
 import type { Selection } from '../render/renderer.ts';
-import { ABILITY, CURE, HOME, SQUAD, VEHICLES } from '../sim/config.ts';
+import { ABILITY, CAR_AMMO, CURE, FUEL_TANK, HOME, SQUAD, VEHICLES } from '../sim/config.ts';
 import { SPECIALITY_TEXT } from '../sim/abilities.ts';
 import { researchBlocker, SECURE_SECONDS } from '../sim/progress.ts';
 import { UNLOCKS, UNLOCK_IDS } from '../sim/unlocks.ts';
@@ -15,6 +15,9 @@ import type { Directive } from '../sim/types.ts';
 import { costHtml, esc, resourceIcon } from './dom.ts';
 import { circle, directiveButtons } from './orders.ts';
 import { recordUndo } from './undo.ts';
+import { ROUTE_KEEP_STEP, routeHtml, storeSummary, suppliesHtml, tabsHtml, type BuildingTab } from './buildingpanel.ts';
+import { isHqShelter, nodeByRef } from '../sim/supplies.ts';
+import type { Resource } from '../sim/types.ts';
 
 const REFRESH_MS = 150;
 /** An automatic siren goes off when zombies come this close to the shelter. */
@@ -58,6 +61,12 @@ export class Inspector {
   onPatrol: () => void = () => {};
   /** Home orders also cover the neighbours around it. */
   private neighbours = false;
+  /** Which tab of a building's panel is showing; kept as the player moves between buildings. */
+  private tab: BuildingTab = 'overview';
+  /** Starts a supply route from a building; the next click on the map picks its destination. */
+  onBeginRoute: (from: string, resource: Resource) => void = () => {};
+  /** Selects something else, e.g. a route from a building's list. */
+  onSelect: (selection: Selection) => void = () => {};
 
   constructor(root: HTMLElement, sim: Sim) {
     this.root = root;
@@ -75,9 +84,15 @@ export class Inspector {
     const single = selection?.kind === 'group' && !selection.area && selection.squads.length + selection.vehicles.length === 1;
     const squad = single ? selection.squads[0] : undefined;
     const vehicle = single ? selection.vehicles[0] : undefined;
+    const w = this.sim.world;
+    const hqHome = selection?.kind === 'home' && w.hqBuilding?.kind === 'home' && w.hqBuilding.id === selection.home.id;
     const html =
-      selection?.kind === 'shelter'
+      selection?.kind === 'route'
+        ? routeHtml(this.sim, selection.route)
+        : selection?.kind === 'shelter'
         ? this.shelterHtml(selection.shelter)
+        : hqHome
+          ? this.hqHtml()
         : selection?.kind === 'home'
           ? this.homeHtml(selection.home)
           : squad && !squad.dead
@@ -106,23 +121,45 @@ export class Inspector {
           <em>${esc(o.detail)}</em></button>`;
       })
       .join('');
-    return `
-      <h2>${esc(s.name)}</h2>
-      <div class="sub">${traits.label}${s.overrun ? ' · <b class="danger">OVERRUN</b>' : ''}</div>
-      <p class="capability">${esc(traits.capability)}</p>
+    const hq = isHqShelter(w, s);
+    const header = `
+      <h2>${hq ? '★ ' : ''}${esc(s.name)}</h2>
+      <div class="sub">${hq ? 'Command post · ' : ''}${traits.label}${s.overrun ? ' · <b class="danger">OVERRUN</b>' : ''}${s.secured ? ' · <b class="good">Secured</b>' : ''}${s.hungry ? ' · <b class="danger">Hungry</b>' : ''}</div>
       <div class="bar"><i style="width:${hpPct}%"></i></div>
+      <div class="glance"><span data-tip="Sheltering">👥 ${headcount(s)}/${s.capacity}</span>${storeSummary(this.sim, s)}</div>`;
+    const tabs = tabsHtml(this.tab, ['overview', 'supplies', 'upgrades']);
+    const body =
+      this.tab === 'supplies'
+        ? suppliesHtml(this.sim, hq ? 'hq' : `s:${s.id}`, s)
+        : this.tab === 'upgrades'
+          ? `<div class="actions">${buttons}</div>${this.shelterPlans(s)}`
+          : `<p class="capability">${esc(traits.capability)}</p>
       <dl>
         <dt>HP</dt><dd>${Math.ceil(s.hp)} / ${Math.round(max)}</dd>
-        <dt>Sheltering</dt><dd>${headcount(s)} / ${s.capacity}</dd>
-        ${output ? `<dt>Produces</dt><dd>${resourceIcon(output.resource)} ${(output.perSec * 60).toFixed(0)}/min</dd>` : ''}
-        ${output ? `<dt>Waiting for collection</dt><dd>${Math.floor(s.stock)}</dd>` : ''}
         <dt>Walls · guards</dt><dd>Lv ${s.walls} · Lv ${s.guards}</dd>
         <dt>Door policy</dt><dd>${s.treatment ? 'Treating the infected' : s.screening ? 'Screening' : 'Open to all'}</dd>
+        ${output ? `<dt>Known for</dt><dd>${resourceIcon(output.resource)} ${output.resource}</dd>` : ''}
       </dl>
+      ${this.securing(s)}`;
+    return `${header}${tabs}${body}`;
+  }
 
-      ${this.securing(s)}
-      <div class="actions">${buttons}</div>
-      ${this.shelterPlans(s)}`;
+  /** The command post when it isn't a public building: its store pays for every order. */
+  private hqHtml(): string {
+    const w = this.sim.world;
+    const lorries = w.vehicles.filter((v) => !v.dead && v.kind === 'lorry');
+    const busy = lorries.filter((v) => v.job).length;
+    const tabs = tabsHtml(this.tab === 'upgrades' ? 'overview' : this.tab, ['overview', 'supplies']);
+    const body =
+      this.tab === 'supplies'
+        ? suppliesHtml(this.sim, 'hq', null)
+        : `<p class="capability">Every order is paid for from here. Lorries bring in what other buildings can spare.</p>
+      <dl>
+        <dt>Work crews</dt><dd>${w.crews.filter((c) => !c.dead).length}</dd>
+        <dt>Lorries</dt><dd>${lorries.length} (${busy} on a run)</dd>
+        <dt>Routes</dt><dd>${w.routes.length}</dd>
+      </dl>`;
+    return `<h2>★ Command post</h2><div class="sub">Your headquarters</div>${tabs}${body}`;
   }
 
   /** Whether the building is secured, how close it is, and what securing it unlocks. */
@@ -211,7 +248,7 @@ export class Inspector {
       <div class="sub">${MODE_TEXT[s.mode]}${mission ? ` from ${esc(mission.name)}` : ''}${s.route ? ` · patrolling ${s.route.length} stops` : ''}</div>
       <dl>
         <dt>HP</dt><dd>${Math.floor(s.hp)} / ${squadMaxHp(s)}</dd>
-        <dt>Magazine</dt><dd>${Math.floor(s.magazine)} / ${SQUAD.magazine}</dd>
+        <dt>Ammo</dt><dd>${Math.floor(s.magazine)} + ${s.elite ? '∞' : Math.floor(s.pack)} spare</dd>
         <dt>Patrol radius</dt><dd>${SQUAD.leash} m</dd>
       </dl>
       <h3>Standing orders</h3>
@@ -232,6 +269,14 @@ export class Inspector {
 `;
   }
 
+  private lorryJob(v: Vehicle): string {
+    const j = v.job;
+    if (!j) return 'Waiting for a supply run';
+    const w = this.sim.world;
+    const name = (ref: string) => esc(nodeByRef(w, ref)?.name ?? 'somewhere');
+    return j.stage === 'collect' ? `Collecting ${j.amount} ${j.resource} from ${name(j.from)}` : `Taking ${j.load} ${j.resource} to ${name(j.to)}`;
+  }
+
   private vehicleHtml(v: Vehicle): string {
     const spec = VEHICLES[v.kind];
     const text = VEHICLE_TEXT[v.kind];
@@ -248,8 +293,10 @@ export class Inspector {
       <dl>
         <dt>HP</dt><dd>${v.hp} / ${spec.hp}</dd>
         ${bus}
+        ${v.kind === 'lorry' ? `<dt>Doing</dt><dd>${this.lorryJob(v)}</dd>` : ''}
+        <dt>Fuel</dt><dd>${Math.floor(v.fuel)} / ${FUEL_TANK}${v.stranded ? ' · waiting for a lorry' : ''}</dd>
+        ${v.kind === 'car' ? `<dt>Ammo</dt><dd>${Math.floor(v.ammo)} / ${CAR_AMMO}</dd>` : ''}
         <dt>Speed</dt><dd>${spec.speed} m/s</dd>
-        <dt>Fuel use</dt><dd>${(spec.fuelPerSec * 60).toFixed(1)} a minute while moving</dd>
       </dl>
       ${
         v.kind === 'car'
@@ -277,6 +324,33 @@ export class Inspector {
     const target = el.closest('button');
     if (!target || target.disabled) return;
     const sel = this.current;
+    const d = target.dataset;
+    if (d.tab) this.tab = d.tab as BuildingTab;
+    if (d.prio) {
+      const [ref, r, n] = d.prio.split('|');
+      this.sim.setSupplyPriority(ref, r as Resource, Number(n) as 0 | 1 | 2);
+    }
+    if (d.newRoute) {
+      const [ref, r] = d.newRoute.split('|');
+      this.onBeginRoute(ref, r as Resource);
+    }
+    if (d.route) {
+      const route = this.sim.world.routes.find((x) => x.id === Number(d.route));
+      if (route) this.onSelect({ kind: 'route', route });
+    }
+    if (d.routeKeep) {
+      const [id, dir] = d.routeKeep.split('|').map(Number);
+      const route = this.sim.world.routes.find((x) => x.id === id);
+      if (route) this.sim.editRoute(id, { keep: route.keep + dir * ROUTE_KEEP_STEP });
+    }
+    if (d.routeLorry) {
+      const [id, lorry] = d.routeLorry.split('|').map(Number);
+      this.sim.editRoute(id, { lorry });
+    }
+    if (d.routeDelete) {
+      this.sim.removeRoute(Number(d.routeDelete));
+      this.onSelect(null);
+    }
     const order = target.dataset.behaviour;
     if (order && sel?.kind === 'group') {
       const [key, value] = order.split(':');

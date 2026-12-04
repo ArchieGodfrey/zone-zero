@@ -97,6 +97,8 @@ export interface Squad extends Point {
   route: Point[] | null;
   /** Posts queued with Shift: once settled at one, it moves on to the next. */
   queue: Point[];
+  /** Spare ammo beyond the magazine. */
+  pack: number;
   routeIndex: number;
   /** Which way a hunting squad circles while strafing: 1 or -1. */
   strafeSide: number;
@@ -162,6 +164,10 @@ export interface Shelter extends Point {
   sirenReadyAt: number;
   /** Seconds held safely so far; at SECURE_SECONDS it is secured and unlocks what it can teach. */
   securedFor: number;
+  /** What the building holds (the command post's is World.stock). */
+  store: Stock;
+  /** Out of food: people start leaving. */
+  hungry: boolean;
   secured: boolean;
   speciality: Speciality | null;
 }
@@ -275,6 +281,8 @@ export interface Structure extends Point {
   dead: boolean;
   /** A siren sounded from a building rather than built: the shelter id, or -1. */
   building: number;
+  /** What it holds: a gun nest's ammo, a depot's stock. */
+  store: Stock;
 }
 
 export type VehicleState = 'idle' | 'driving' | 'patrolling' | 'loading' | 'evacuating';
@@ -321,6 +329,40 @@ export interface Vehicle extends Point {
   dead: boolean;
   /** Destinations queued with Shift, driven to in turn. */
   queue: Point[];
+  fuel: number;
+  ammo: number;
+  /** A lorry's current delivery. */
+  job: SupplyJob | null;
+}
+
+/** A lorry's trip: collect from one building, deliver to another. Refs are node refs (see supplies.ts). */
+export interface SupplyJob {
+  from: string;
+  to: string;
+  resource: Resource;
+  amount: number;
+  stage: 'collect' | 'deliver';
+  /** Carried right now. */
+  load: number;
+  /** The standing route this trip serves, or -1. */
+  route: number;
+  /** Seconds left loading or unloading. */
+  timer: number;
+}
+
+/** A standing supply route the player drew from one building to another. */
+export interface SupplyRoute {
+  id: number;
+  from: string;
+  to: string;
+  resource: Resource;
+  /** Keep the destination stocked to this level. */
+  keep: number;
+  /** A lorry kept on this route alone, or -1 to use whichever is free. */
+  lorry: number;
+  /** The road between them, recomputed when barricades change; null when there is none. */
+  path: number[] | null;
+  pathVersion: number;
 }
 
 export interface Shot {
@@ -524,6 +566,10 @@ export class World {
   /** Earned before their day: handed over at the dawn their tier opens, with how they were earned. */
   pendingUnlocks = new Map<UnlockId, string>();
   forecasts: Forecast[] = [];
+  routes: SupplyRoute[] = [];
+  /** Per building and resource ('ref:resource'): 0 off, 1 normal, 2 high. Missing means normal. */
+  supplyPriority = new Map<string, 0 | 1 | 2>();
+  supplyTimer = 0;
   setPiecesPlanned = false;
   /** Hospital research: progress 0–1 towards a vaccine. */
   vaccineResearch = 0;

@@ -1,3 +1,4 @@
+import { RESOURCES } from '../sim/types.ts';
 import { Previews, type PreviewKind } from '../render/previews.ts';
 import { ABILITY, BARRICADE, COST, CREW, GUN_NEST, SQUAD_ROLES, STRUCTURES, VEHICLES, WATCHTOWER, type VehicleKind } from '../sim/config.ts';
 import { UNLOCKS, type UnlockId } from '../sim/unlocks.ts';
@@ -153,6 +154,15 @@ const UNITS: Item[] = [
     tip: VEHICLE_TEXT.bus.effect,
     cost: () => VEHICLES.bus.cost,
     action: { tool: 'bus' },
+  },
+  {
+    id: 'lorry',
+    preview: 'lorry',
+    name: VEHICLE_TEXT.lorry.name,
+    blurb: `Moves supplies, ${VEHICLES.lorry.capacity} a trip`,
+    tip: VEHICLE_TEXT.lorry.effect,
+    cost: () => VEHICLES.lorry.cost,
+    action: { unit: 'lorry' },
   },
   ...(['militia', 'sniper', 'k9'] as const).map(
     (role): Item => ({
@@ -357,7 +367,7 @@ export class Tray {
       ? `<button class="tray-card more" data-more data-tip="See what is still to earn, and how (K)"><span class="card-glyph">+${later.length}</span>
           <b>To earn</b><span class="blurb">${later.length} more in the capabilities tree</span></button>`
       : '';
-    this.root.innerHTML = `<header><h3>${TITLE[this.open]}</h3></header>
+    this.root.innerHTML = `<header><h3>${TITLE[this.open]}</h3><span class="hq-stock" data-tip="Every order is paid from the command post's store. Lorries keep it topped up from other buildings"></span></header>
       <div class="cards">${items
         .map(
           (i) => `<button class="tray-card" data-item="${i.id}">
@@ -375,6 +385,9 @@ export class Tray {
   update(): void {
     this.syncDock();
     if (!this.open) return;
+    const stock = this.root.querySelector('.hq-stock');
+    const html = `Command post ${costHtml(Object.fromEntries(RESOURCES.map((r) => [r, Math.floor(this.sim.world.stock[r])])))}`;
+    if (stock && stock.innerHTML !== html) stock.innerHTML = html;
     this.previews ??= new Previews(PREVIEW_W, PREVIEW_H);
     const seconds = performance.now() / 1000;
     for (const { kind, canvas } of this.canvases) this.previews.draw(kind, canvas, seconds);

@@ -22,6 +22,7 @@ const PENDING_HINT: Record<PendingOrder, string> = {
   supply: 'Click a building that produces supplies',
   'send-to': 'Click the shelter to send everyone in the area to',
   drive: 'Click where to drive. A bus collects residents from the homes around that spot',
+  route: 'Click the building the supplies should go to',
 };
 
 /** The big directive buttons shared by the area card and the home inspector. */

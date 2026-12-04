@@ -2,6 +2,8 @@ import { closeBridge, fireworks, firebreak, radioBroadcast, sealHome, setCurfew,
 import { addCorridor, addPlan, addSector, removeCorridor, removePlan, updatePlans } from './plans.ts';
 import { isUnlocked, UNLOCKS, type UnlockId } from './unlocks.ts';
 import { updateOutbreaks } from './outbreaks.ts';
+import { addRoute, topUpUnits, updateSupplies } from './supplies.ts';
+import type { Resource } from './types.ts';
 import { updateProgress } from './progress.ts';
 import { pointInPolygon } from '../map/geom.ts';
 import { buildGrid, CELL, type Grid } from '../map/grid.ts';
@@ -27,7 +29,7 @@ import { createSquad, orderDefend, orderSupplyRun, updateSquads } from './squads
 import { scaleCost, type Cost, type Directive } from './types.ts';
 import { updateVision } from './vision.ts';
 import { updateLure } from './virus.ts';
-import { World, type Behaviour, type Home, type PlanAction, type PlanTrigger, type Point, type Shelter, type Speciality, type Squad, type SquadRole, type Stance, type Vehicle } from './world.ts';
+import { World, type SupplyRoute, type Behaviour, type Home, type PlanAction, type PlanTrigger, type Point, type Shelter, type Speciality, type Squad, type SquadRole, type Stance, type Vehicle } from './world.ts';
 
 const BUILD_SNAP_CELLS = 2;
 const VAN_AT_BASE_M = 25;
@@ -70,6 +72,10 @@ export type Action =
   | { kind: 'unsector'; id: number }
   | { kind: 'corridor'; points: Pt[] }
   | { kind: 'uncorridor'; id: number }
+  | { kind: 'supply-priority'; ref: string; resource: Resource; priority: 0 | 1 | 2 }
+  | { kind: 'route'; from: string; to: string; resource: Resource }
+  | { kind: 'route-edit'; id: number; keep?: number; lorry?: number }
+  | { kind: 'unroute'; id: number }
   | { kind: 'cure' }
   | { kind: 'endless' };
 
@@ -123,6 +129,8 @@ export class Sim {
     updateSquads(w, dt);
     updateCrews(w, dt);
     updateVehicles(w, dt);
+    updateSupplies(w, dt);
+    topUpUnits(w);
     updateStructures(w, dt);
     updateShelters(w, dt);
     updateHomes(w, dt);
@@ -209,6 +217,23 @@ export class Sim {
 
   removeCorridor(id: number): void {
     this.apply({ kind: 'uncorridor', id });
+  }
+
+  setSupplyPriority(ref: string, resource: Resource, priority: 0 | 1 | 2): void {
+    this.apply({ kind: 'supply-priority', ref, resource, priority });
+  }
+
+  addRoute(from: string, to: string, resource: Resource): SupplyRoute | undefined {
+    return this.apply({ kind: 'route', from, to, resource }) as SupplyRoute | undefined;
+  }
+
+  /** `lorry`: a lorry id to keep on this route alone, or -1 to share it among them all. */
+  editRoute(id: number, change: { keep?: number; lorry?: number }): void {
+    this.apply({ kind: 'route-edit', id, ...change });
+  }
+
+  removeRoute(id: number): void {
+    this.apply({ kind: 'unroute', id });
   }
 
   releaseCure(): boolean {
@@ -366,7 +391,7 @@ export class Sim {
         return true;
       }
       case 'vehicle': {
-        if (a.vehicle !== 'car' && a.vehicle !== 'van' && a.vehicle !== 'bus' && !isUnlocked(w, a.vehicle)) return undefined;
+        if ((a.vehicle === 'apc' || a.vehicle === 'heli' || a.vehicle === 'decoy') && !isUnlocked(w, a.vehicle)) return undefined;
         if (!w.spend(this.vehicleCost(a.vehicle), `a ${VEHICLE_TEXT[a.vehicle].name.toLowerCase()}`)) return undefined;
         const near = a.near ?? w.hq;
         const base = baseFor(w, a.from, near.x, near.y);
@@ -484,6 +509,24 @@ export class Sim {
         return addCorridor(w, a.points);
       case 'uncorridor':
         removeCorridor(w, a.id);
+        return true;
+      case 'supply-priority':
+        if (a.priority === 1) w.supplyPriority.delete(`${a.ref}:${a.resource}`);
+        else w.supplyPriority.set(`${a.ref}:${a.resource}`, a.priority);
+        w.supplyTimer = 0;
+        return true;
+      case 'route':
+        return addRoute(w, a.from, a.to, a.resource);
+      case 'route-edit': {
+        const r = w.routes.find((x) => x.id === a.id);
+        if (!r) return false;
+        if (a.keep !== undefined) r.keep = Math.max(0, Math.round(a.keep));
+        if (a.lorry !== undefined) r.lorry = w.vehicles.some((v) => v.id === a.lorry && v.kind === 'lorry' && !v.dead) ? a.lorry : -1;
+        w.supplyTimer = 0;
+        return true;
+      }
+      case 'unroute':
+        w.routes = w.routes.filter((r) => r.id !== a.id);
         return true;
       case 'cure':
         return releaseCure(w);

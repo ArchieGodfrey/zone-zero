@@ -1,17 +1,26 @@
 import { sectorClear } from '../sim/plans.ts';
 import type { Sim } from '../sim/sim.ts';
-import { openTier, UNLOCK_IDS, UNLOCKS, type UnlockGroup } from '../sim/unlocks.ts';
+import { openTier, prerequisitesMet, UNLOCK_IDS, UNLOCKS, type UnlockGroup, type UnlockId } from '../sim/unlocks.ts';
+import { SOURCE_ICON, svgIcon, UNLOCK_ICON } from './icons.ts';
 import type { Stance } from '../sim/world.ts';
 import { esc } from './dom.ts';
 import { sourceText } from './unlocktext.ts';
 
 const REFRESH_MS = 500;
+const GROUP_ICON: Record<UnlockGroup, string> = {
+  build: UNLOCK_ICON.fortifiedWall,
+  units: UNLOCK_ICON.militia,
+  command: UNLOCK_ICON.radio,
+  planning: UNLOCK_ICON.contingency,
+  passive: UNLOCK_ICON.watch,
+};
+
 const GROUPS: { id: UnlockGroup; title: string }[] = [
   { id: 'build', title: 'Build' },
   { id: 'units', title: 'Units' },
   { id: 'command', title: 'Command' },
   { id: 'planning', title: 'Planning' },
-  { id: 'passive', title: 'Standing capabilities' },
+  { id: 'passive', title: 'Standing' },
 ];
 
 /**
@@ -24,6 +33,8 @@ export class CapabilitiesPanel {
   private html = '';
   private refreshedAt = 0;
   open = false;
+  private view: 'tree' | 'plans' = 'tree';
+  private focus: UnlockId | null = null;
 
   constructor(root: HTMLElement, sim: Sim, onFocus: (x: number, y: number) => void) {
     this.root = root;
@@ -32,6 +43,17 @@ export class CapabilitiesPanel {
       const t = e.target as HTMLElement;
       const button = t.closest<HTMLButtonElement>('button');
       if (button?.dataset.close !== undefined) return this.toggle(false);
+      if (button?.dataset.view) {
+        this.view = button.dataset.view as 'tree' | 'plans';
+        this.refreshedAt = 0;
+        return this.update();
+      }
+      const tile = t.closest<HTMLElement>('.tile');
+      if (tile) {
+        this.focus = tile.dataset.id as UnlockId;
+        this.refreshedAt = 0;
+        return this.update();
+      }
       const id = Number(button?.dataset.id);
       if (button?.dataset.remove === 'plan') sim.removePlan(id);
       else if (button?.dataset.remove === 'sector') sim.removeSector(id);
@@ -48,6 +70,8 @@ export class CapabilitiesPanel {
 
   toggle(open = !this.open): void {
     this.open = open;
+    // Lines are measured from the laid-out tiles, so draw afresh once the panel is showing.
+    this.html = '';
     this.refreshedAt = 0;
     this.update();
   }
@@ -62,38 +86,96 @@ export class CapabilitiesPanel {
     if (html !== this.html) {
       this.html = html;
       this.root.innerHTML = html;
+      this.drawLinks();
     }
   }
 
   private render(): string {
     const w = this.sim.world;
     const held = UNLOCK_IDS.filter((id) => w.unlocks.has(id)).length;
+    const tabs = `<nav class="tabs"><button data-view="tree" class="${this.view === 'tree' ? 'active' : ''}">Capabilities</button><button data-view="plans" class="${this.view === 'plans' ? 'active' : ''}">Plans in force (${w.plans.length + w.sectors.length + w.corridors.length})</button></nav>`;
+    const body = this.view === 'plans' ? this.plans() : `${this.tree()}${this.detail()}`;
     return `<header><div><span class="kicker">Capabilities</span><h2>${held} of ${UNLOCK_IDS.length} earned</h2></div>
-        <button class="link" data-close data-tip="Close (K)">✕</button></header>
-      <p class="hint">Secure buildings, earn standing, research, find equipment, meet the Minister's requests and pick doctrines at dawn to open up more.</p>
-      ${this.plans()}
-      ${GROUPS.map((g) => `<section><h3>${g.title}</h3><ul class="unlocks">${this.group(g.id)}</ul></section>`).join('')}`;
+        <button class="link" data-close data-tip="Close (K)">✕</button></header>${tabs}${body}`;
   }
 
-  private group(group: UnlockGroup): string {
+  /** Days across, kinds of capability down; lines run from each to what it unlocks. */
+  private tree(): string {
     const w = this.sim.world;
-    const rank = (id: (typeof UNLOCK_IDS)[number]) => (w.unlocks.has(id) ? 2 : w.pendingUnlocks.has(id) ? 1 : 0);
-    return UNLOCK_IDS.filter((id) => UNLOCKS[id].group === group)
-      .sort((a, b) => rank(b) - rank(a) || UNLOCKS[a].tier - UNLOCKS[b].tier)
-      .map((id) => {
-        const u = UNLOCKS[id];
-        if (w.unlocks.has(id)) return `<li class="held"><b>✓ ${esc(u.name)}</b><span>${esc(u.effect)}</span></li>`;
-        if (w.pendingUnlocks.has(id)) return `<li class="pending"><b>◷ ${esc(u.name)}</b><span>${esc(u.effect)}</span><ul class="ways"><li>Earned: arrives at dawn on day ${u.tier}</li></ul></li>`;
-        const later = u.tier > openTier(w) ? ` <small>from day ${u.tier}</small>` : '';
-        const ways = u.sources
-          .map((s) => {
-            const t = sourceText(w, s);
-            return `<li>${esc(t.text)}${t.progress !== undefined ? `<span class="progress"><i style="width:${Math.round(t.progress * 100)}%"></i></span>` : ''}</li>`;
-          })
-          .join('');
-        return `<li class="locked"><b>🔒 ${esc(u.name)}${later}</b><span>${esc(u.effect)}</span><ul class="ways">${ways}</ul></li>`;
+    const head = `<div class="corner"></div>${[1, 2, 3].map((d) => `<div class="day ${d <= openTier(w) ? 'open' : ''}">Day ${d}</div>`).join('')}`;
+    const rows = GROUPS.map((g) => {
+      const cells = [1, 2, 3]
+        .map((tier) => `<div class="cell">${UNLOCK_IDS.filter((id) => UNLOCKS[id].group === g.id && UNLOCKS[id].tier === tier).map((id) => this.tile(id)).join('')}</div>`)
+        .join('');
+      return `<div class="group" data-tip="${esc(g.title)}">${svgIcon(GROUP_ICON[g.id])}<span>${g.title}</span></div>${cells}`;
+    }).join('');
+    return `<div class="tree"><svg class="links"></svg>${head}${rows}</div>
+      <p class="legend"><span class="held">■ held</span><span class="pending">■ arriving</span><span class="open">■ earnable</span><span>■ later</span></p>`;
+  }
+
+  private state(id: UnlockId): 'held' | 'pending' | 'open' | 'later' {
+    const w = this.sim.world;
+    if (w.unlocks.has(id)) return 'held';
+    if (w.pendingUnlocks.has(id)) return 'pending';
+    return UNLOCKS[id].tier <= openTier(w) && prerequisitesMet(w, id) ? 'open' : 'later';
+  }
+
+  private tile(id: UnlockId): string {
+    const w = this.sim.world;
+    const state = this.state(id);
+    const progress = Math.max(0, ...UNLOCKS[id].sources.map((s) => sourceText(w, s).progress ?? 0));
+    const ways = [...new Set(UNLOCKS[id].sources.map((s) => s.kind))]
+      .slice(0, 3)
+      .map((k) => svgIcon(SOURCE_ICON[k], 'src'))
+      .join('');
+    return `<button class="tile ${state}${this.focus === id ? ' focused' : ''}" data-id="${id}" style="--p:${state === 'held' ? 100 : Math.round(progress * 100)}" data-tip="${esc(UNLOCKS[id].name)}">
+      ${svgIcon(UNLOCK_ICON[id])}<span class="ways">${ways}</span></button>`;
+  }
+
+  /** The focused tile: what it does, what it needs and how far along each way of earning it is. */
+  private detail(): string {
+    const id = this.focus;
+    if (!id) return '<p class="hint">Tap a tile for what it does and how to earn it.</p>';
+    const w = this.sim.world;
+    const u = UNLOCKS[id];
+    const state = this.state(id);
+    const status = { held: 'Held', pending: `Earned: ${u.tier > openTier(w) ? `arrives at dawn on day ${u.tier}` : 'arrives once its prerequisites are held'}`, open: 'Can be earned now', later: u.tier > openTier(w) ? `From day ${u.tier}` : 'Needs its prerequisites first' }[state];
+    const needs = (u.requires ?? []).map((r) => `<li class="${w.unlocks.has(r) ? 'met' : ''}">${svgIcon(UNLOCK_ICON[r])} ${esc(UNLOCKS[r].name)}</li>`).join('');
+    const ways = u.sources
+      .map((src) => {
+        const t = sourceText(w, src);
+        return `<li>${svgIcon(SOURCE_ICON[src.kind], 'src')} ${esc(t.text)}${t.progress !== undefined ? `<span class="progress"><i style="width:${Math.round(t.progress * 100)}%"></i></span>` : ''}</li>`;
       })
       .join('');
+    return `<section class="detail ${state}">
+      <h3>${svgIcon(UNLOCK_ICON[id])} ${esc(u.name)} <small>${status}</small></h3>
+      <p>${esc(u.effect)}</p>
+      ${needs ? `<h4>Needs</h4><ul class="needs">${needs}</ul>` : ''}
+      ${state === 'held' ? '' : `<h4>Earned by</h4><ul class="ways">${ways}</ul>`}
+    </section>`;
+  }
+
+  /** Lines from each capability to the ones that build on it, drawn over the tree once laid out. */
+  private drawLinks(): void {
+    const tree = this.root.querySelector<HTMLElement>('.tree');
+    const svg = tree?.querySelector('svg.links');
+    if (!tree || !svg) return;
+    const box = tree.getBoundingClientRect();
+    svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
+    const at = (id: string) => {
+      const r = tree.querySelector(`[data-id="${id}"]`)?.getBoundingClientRect();
+      return r ? { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2 } : null;
+    };
+    const w = this.sim.world;
+    svg.innerHTML = UNLOCK_IDS.flatMap((id) =>
+      (UNLOCKS[id].requires ?? []).map((req) => {
+        const a = at(req);
+        const b = at(id);
+        if (!a || !b) return '';
+        const mid = (a.x + b.x) / 2;
+        return `<path class="${w.unlocks.has(req) ? 'met' : ''}" d="M${a.x},${a.y} C${mid},${a.y} ${mid},${b.y} ${b.x},${b.y}"/>`;
+      }),
+    ).join('');
   }
 
   private plans(): string {

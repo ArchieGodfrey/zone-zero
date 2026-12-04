@@ -96,6 +96,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
 
   const controls = new Controls(renderer.canvas, renderer, sim, () => currentAlerts);
   const topBar = new TopBar();
+  topBar.onSupplies = () => controls.toggleLayer('supplies');
   const hud = new Hud(sim, loaded.title, loaded.map.attribution, (x, y) => controls.flyTo(x, y));
   const hints = new Hints(el('hint'), sim);
   const tutorial = new Tutorial(el('tutorial'));
@@ -121,6 +122,8 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     renderer.canvas,
   );
   inspector.onNewSubject = () => folder.open(el('inspector'));
+  inspector.onBeginRoute = (from, resource) => controls.beginRoute(from, resource);
+  inspector.onSelect = (selection) => controls.select(selection);
   const orders = new OrderBar(el('orders'), sim, controls, (x, y) => renderer.groundToScreen(x, y));
   const briefing = new Briefing(el('briefing'), sim, (x, y) => controls.flyTo(x, y));
   const army = new ArmyPanel(el('army'), sim, (id) => controls.targetRequest(id));
@@ -200,6 +203,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
         drafts: controls.drafts,
         routePreview: controls.routePreview,
         paused: controls.speed === 0,
+        layer: controls.layer,
         bases: tray.current === 'units' || ['squad', 'car', 'van', 'bus'].includes(controls.tool) ? { list: baseList(w), chosen: controls.spawnFrom } : null,
       },
       deltaMS,

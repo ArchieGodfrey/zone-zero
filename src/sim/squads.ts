@@ -1,3 +1,4 @@
+import { nodes, storeOf, wantOf } from './supplies.ts';
 import { CELL } from '../map/grid.ts';
 import { fire } from './combat.ts';
 import { ARMY, K9, NIGHT, PANIC, PRODUCTION, SQUAD, SQUAD_ROLES, STANDING } from './config.ts';
@@ -38,6 +39,7 @@ export function createSquad(w: World, x: number, y: number, role: SquadRole = 'r
     route: null,
     routeIndex: 0,
     queue: [],
+    pack: SQUAD.pack,
     strafeSide: w.rng.next() < 0.5 ? -1 : 1,
     fallBack: true,
     returnTo: null,
@@ -87,7 +89,7 @@ export function updateSquads(w: World, dt: number): void {
     if (s.dead) continue;
     const ox = s.x;
     const oy = s.y;
-    reload(w, s, dt);
+    reload(s, dt);
     recover(w, s, dt);
     if (s.role === 'k9') sniff(w, s);
     followRoute(w, s);
@@ -113,18 +115,20 @@ export const squadMaxHp = (s: Squad) => (s.elite ? ARMY.guard.hp : SQUAD_ROLES[s
  */
 function recover(w: World, s: Squad, dt: number): void {
   const max = squadMaxHp(s);
-  if (s.fallBack && !s.returnTo && s.mission.kind === 'defend' && s.hp <= max * SQUAD.fallBackAt) {
+  // Out of ammo is as good as badly hurt: back to base to rearm, whatever the standing order.
+  const dry = !s.elite && s.magazine < 1 && s.pack < 1;
+  if (!s.returnTo && s.mission.kind === 'defend' && ((s.fallBack && s.hp <= max * SQUAD.fallBackAt) || dry)) {
     const base = nearestBase(w, s.x, s.y);
     s.returnTo = { x: s.postX, y: s.postY };
     orderDefend(w, s, base.x, base.y);
-    w.say('info', 'warn', `A squad is falling back ${w.places.describe(base.x, base.y)} to recover`, s);
+    w.say('info', 'warn', `A squad is falling back ${w.places.describe(base.x, base.y)} to ${dry ? 'rearm' : 'recover'}`, s);
   }
   const atBase = bases(w).some((b) => Math.hypot(b.x - s.x, b.y - s.y) < SQUAD.baseRadius);
   const barracks = w.shelters.some((b) => b.speciality === 'barracks' && !b.overrun && Math.hypot(b.x - s.x, b.y - s.y) < BARRACKS_RADIUS_M);
   if ((atBase || barracks) && s.hp < max && w.t - s.lastHitAt > SQUAD.healDelay) {
     s.hp = Math.min(max, s.hp + SQUAD.healPerSec * (barracks ? 3 : 1) * dt);
   }
-  if (s.returnTo && s.hp >= max) {
+  if (s.returnTo && s.hp >= max && (s.elite || s.pack >= SQUAD.pack * 0.5)) {
     const post = s.returnTo;
     s.returnTo = null;
     orderDefend(w, s, post.x, post.y);
@@ -169,15 +173,15 @@ function followRoute(w: World, s: Squad): void {
   orderDefend(w, s, next.x, next.y);
 }
 
-function reload(w: World, s: Squad, dt: number): void {
+function reload(s: Squad, dt: number): void {
   if (s.magazine >= SQUAD.magazine) return;
   if (s.elite) {
     s.magazine = SQUAD.magazine;
     return;
   }
-  const n = Math.min(SQUAD.reloadPerSec * dt, SQUAD.magazine - s.magazine, w.stock.ammo);
+  const n = Math.min(SQUAD.reloadPerSec * dt, SQUAD.magazine - s.magazine, s.pack);
   s.magazine += n;
-  w.stock.ammo -= n;
+  s.pack -= n;
 }
 
 /** Fires at the nearest zombie in range and line of sight; returns it, or undefined if none. */
@@ -285,10 +289,13 @@ function supplyRun(w: World, s: Squad, dt: number): void {
       return;
     case 'loading':
       m.timer -= dt;
-      if (m.timer > 0 || shelter.stock < SQUAD.minPickup) return;
       m.resource = PRODUCTION[shelter.kind]?.resource ?? null;
-      m.cargo = Math.floor(Math.min(shelter.stock, SQUAD.carry * w.mods.carry));
-      shelter.stock -= m.cargo;
+      const store = storeOf(w, shelter);
+      // Leave the building what it needs itself.
+      const spare = m.resource ? store[m.resource] - wantOf(w, `s:${shelter.id}`, m.resource) : 0;
+      if (m.timer > 0 || !m.resource || spare < SQUAD.minPickup) return;
+      m.cargo = Math.floor(Math.min(spare, SQUAD.carry * w.mods.carry));
+      store[m.resource] -= m.cargo;
       m.phase = 'inbound';
       const base = nearestBase(w, shelter.x, shelter.y);
       routeTo(w, s, nearestWalkable(w, base.x, base.y));
@@ -302,8 +309,10 @@ function supplyRun(w: World, s: Squad, dt: number): void {
   }
 }
 
+/** Unloads at the building store nearest the squad (normally the base it walked to). */
 function deliver(w: World, s: Squad, resource: Resource, amount: number): void {
-  w.stock[resource] += amount;
+  const at = nodes(w).filter((n) => !n.ref.startsWith('v:')).reduce((a, b) => (Math.hypot(a.x - s.x, a.y - s.y) <= Math.hypot(b.x - s.x, b.y - s.y) ? a : b));
+  at.store[resource] += amount;
   w.stats.gathered[resource] += amount;
   w.say('supply', 'good', `Supply run delivered ${amount} ${resource}`, s);
 }

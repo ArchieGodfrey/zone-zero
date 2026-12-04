@@ -1,6 +1,8 @@
 import { pointInPolygon } from '../map/geom.ts';
 import type { Pt } from '../map/types.ts';
-import type { DebugOverlay, Renderer, Selection } from '../render/renderer.ts';
+import type { DebugOverlay, MapLayer, Renderer, Selection } from '../render/renderer.ts';
+import { isHqShelter, nodes } from '../sim/supplies.ts';
+import type { Resource } from '../sim/types.ts';
 import type { RequestId } from '../sim/army.ts';
 import { ARMY, COST, CREW, PRODUCTION, SUPPORT, DEMOLISH_RADIUS, GUN_NEST, SIREN_PREVIEW_M, SQUAD, STRUCTURES, WATCHTOWER, type StructureKind, type VehicleKind } from '../sim/config.ts';
 import type { Cost } from '../sim/types.ts';
@@ -23,7 +25,7 @@ import type { TrayKind } from './tray.ts';
 /** Tools from the Command tray: a click (or a drawn line or route) on the map. */
 export type CommandTool = 'fireworks' | 'firebreak' | 'closeBridge' | 'vaccinate' | 'fallback' | 'corridor' | 'patrol';
 export type Tool = 'select' | 'area' | 'barricade' | 'wall' | 'checkpoint' | 'squad' | 'demolish' | StructureKind | VehicleKind | RoleTool | CommandTool;
-export type PendingOrder = 'defend' | 'supply' | 'send-to' | 'army' | 'drive';
+export type PendingOrder = 'defend' | 'supply' | 'send-to' | 'army' | 'drive' | 'route';
 export type CycleKind = 'alerts' | 'zombies' | 'squads' | 'shelters' | 'finds';
 export type InfoSubject = { kind: 'alert'; alert: Hotspot } | { kind: 'find'; find: Find };
 
@@ -78,8 +80,9 @@ const TOOL_LABEL: Record<Tool, string> = {
   apc: 'Armoured carrier',
   heli: 'Helicopter',
   decoy: 'Decoy car',
+  lorry: 'Supply lorry',
 };
-const VEHICLE_TOOLS: ReadonlySet<Tool> = new Set(['car', 'van', 'bus', 'apc', 'heli', 'decoy']);
+const VEHICLE_TOOLS: ReadonlySet<Tool> = new Set(['car', 'van', 'bus', 'apc', 'heli', 'decoy', 'lorry']);
 const STRUCTURE_PREVIEW: Record<StructureKind, { radius: number; color: number }> = {
   watchtower: { radius: WATCHTOWER.vision, color: 0x8fd3ff },
   gunNest: { radius: GUN_NEST.range, color: 0xff8a3d },
@@ -222,6 +225,10 @@ export class Controls {
   onTray: (kind: TrayKind | null) => void = () => {};
   /** Stops of a corridor or patrol route being drawn. */
   route: Pt[] = [];
+  /** The map layer shown, if any. */
+  layer: MapLayer | null = null;
+  /** A supply route waiting for the player to pick its destination. */
+  routeDraft: { from: string; resource: Resource } | null = null;
   /** Base ref new units set out from: the command post unless the player picks another on the map. */
   spawnFrom = 'hq';
   /** Placements drawn but not yet confirmed (with the confirm setting on). */
@@ -274,6 +281,8 @@ export class Controls {
 
   setTool(tool: Tool): void {
     if (tool !== this.tool) this.route = [];
+    // Drawing a plan shows the plans already in force.
+    if ((tool === 'fallback' || tool === 'corridor' || tool === 'patrol') && this.layer !== 'plans') this.toggleLayer('plans');
     this.tool = tool;
     this.pending = null;
     this.routePreview = null;
@@ -333,6 +342,20 @@ export class Controls {
     this.onChange();
   }
 
+  /** Shows a map layer, or hides it if it is already showing. */
+  toggleLayer(layer: MapLayer | null): void {
+    this.layer = layer === this.layer ? null : layer;
+    for (const b of document.querySelectorAll<HTMLElement>('[data-layer]')) b.classList.toggle('active', b.dataset.layer === this.layer);
+    this.onChange();
+  }
+
+  /** Starts a supply route from a building: the next click picks where it goes. */
+  beginRoute(from: string, resource: Resource): void {
+    this.routeDraft = { from, resource };
+    if (this.layer !== 'supplies') this.toggleLayer('supplies');
+    this.beginPending('route');
+  }
+
   targetRequest(id: RequestId): void {
     this.beginPending('army');
     this.pendingRequest = id;
@@ -368,6 +391,7 @@ export class Controls {
     document.getElementById('rotate-right')?.addEventListener('click', () => this.renderer.rotate(1));
     document.getElementById('fit')?.addEventListener('click', () => this.renderer.fit());
     document.getElementById('compass')?.addEventListener('click', () => this.renderer.resetNorth());
+    for (const b of document.querySelectorAll<HTMLElement>('[data-layer]')) b.addEventListener('click', () => this.toggleLayer(b.dataset.layer as MapLayer));
   }
 
   setCycleKind(kind: CycleKind): void {
@@ -589,7 +613,8 @@ export class Controls {
       case 'bus':
       case 'apc':
       case 'heli':
-      case 'decoy': {
+      case 'decoy':
+      case 'lorry': {
         const base = baseFor(this.sim.world, this.spawnRef, g.x, g.y);
         this.place({ kind: 'vehicle', vehicle: this.tool, x: g.x, y: g.y, from: base.ref, cost: this.sim.vehicleCost(this.tool) });
         break;
@@ -737,6 +762,8 @@ export class Controls {
     const agent = this.agentAtScreen(px, py);
     this.onAgent(agent);
     if (agent) return;
+    const route = this.layer === 'supplies' ? this.renderer.routeAtScreen(px, py, this.sim.world) : undefined;
+    if (route) return this.select({ kind: 'route', route });
     const alert = this.renderer.alertAtScreen(px, py, this.getAlerts());
     if (alert) return this.onInfo({ kind: 'alert', alert });
     const find = this.renderer.findAtScreen(px, py);
@@ -929,12 +956,37 @@ export class Controls {
     this.select(null);
   }
 
+  /** The supply node under the pointer: a shelter, the command post's building, or a stocked structure. */
+  private nodeAtScreen(px: number, py: number, g: { x: number; y: number }): string | null {
+    const w = this.sim.world;
+    const shelter = this.renderer.shelterAtScreen(px, py) ?? this.sim.shelterAt(g.x, g.y);
+    if (shelter) return isHqShelter(w, shelter) ? 'hq' : `s:${shelter.id}`;
+    const home = this.renderer.homeAtScreen(px, py);
+    if (home && w.hqBuilding?.kind === 'home' && w.hqBuilding.id === home.id) return 'hq';
+    const near = nodes(w).filter((n) => !n.ref.startsWith('v:')).find((n) => Math.hypot(n.x - g.x, n.y - g.y) < 12);
+    return near?.ref ?? null;
+  }
+
   private executePending(px: number, py: number): void {
     const sel = this.selection;
     const order = this.pending;
     this.pending = null;
     this.routePreview = null;
     this.renderer.clearPreview();
+    if (order === 'route' && this.routeDraft) {
+      const g = this.renderer.screenToGround(px, py);
+      const to = this.nodeAtScreen(px, py, g);
+      const draft = this.routeDraft;
+      this.routeDraft = null;
+      if (!to) {
+        this.sim.world.say('info', 'warn', 'Click a building that holds supplies: a shelter, the command post or a depot');
+        return this.onChange();
+      }
+      const route = this.sim.addRoute(draft.from, to, draft.resource);
+      if (route) this.select({ kind: 'route', route });
+      else this.sim.world.say('info', 'warn', "A route can't start and end at the same place");
+      return this.onChange();
+    }
     if (order === 'army' && this.pendingRequest) {
       const g = this.renderer.screenToGround(px, py);
       this.sim.requestArmy(this.pendingRequest, g.x, g.y);
@@ -1002,6 +1054,12 @@ export class Controls {
    * placement tool, so the next click on the map plans where it drives.
    */
   commission(unit: 'crew' | VehicleKind): void {
+    // A lorry needs no destination: it waits at its base for supply runs.
+    if (unit === 'lorry') {
+      const base = baseFor(this.sim.world, this.spawnRef, this.sim.world.hq.x, this.sim.world.hq.y);
+      this.place({ kind: 'vehicle', vehicle: 'lorry', x: base.x, y: base.y, from: base.ref, cost: this.sim.vehicleCost('lorry') });
+      return;
+    }
     if (unit !== 'crew') {
       this.setTool(unit);
       return;
@@ -1297,6 +1355,11 @@ export class Controls {
       case 'k':
         this.onToggleCapabilities();
         break;
+      case 'l': {
+        const order: (MapLayer | null)[] = [null, 'supplies', 'threat', 'vision', 'plans'];
+        this.toggleLayer(order[(order.indexOf(this.layer) + 1) % order.length] ?? null);
+        break;
+      }
       case 'b':
         this.onTray('build');
         break;

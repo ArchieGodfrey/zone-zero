@@ -66,6 +66,8 @@ export const HOME = {
 export const SQUAD = {
   hp: 8,
   magazine: 30,
+  /** Spare ammo carried beyond the magazine; topped up at any building with ammo nearby. */
+  pack: 60,
   reload: 0.7,
   accuracy: 0.65,
   range: 24,
@@ -140,6 +142,50 @@ export const SHELTER = {
   reclaimShare: 0.75,
 } as const;
 
+/**
+ * What each kind of building starts with, per place of capacity (one person it can shelter).
+ * Nothing is produced: stores only run down, so what matters is moving them to where they're needed.
+ */
+export const STORES: Partial<Record<PoiKind, Partial<Record<Resource, number>>>> = {
+  supermarket: { rations: 4, fuel: 0.3 },
+  school: { rations: 1, materials: 0.5 },
+  community: { rations: 0.5, materials: 0.5 },
+  hardware: { materials: 8, fuel: 1 },
+  fire: { materials: 3, fuel: 1 },
+  police: { ammo: 3 },
+  pharmacy: { medicine: 1.5 },
+  hospital: { medicine: 2 },
+  fuel: { fuel: 15 },
+};
+
+/** Every shelter keeps a small larder, per place of capacity, on top of its kind's stores. */
+export const LARDER_RATIONS = 0.5;
+
+/** Moving supplies between buildings. */
+export const SUPPLY = {
+  /** A shelter wants food for this many seconds of its current headcount (half a day). */
+  rationHorizon: 360,
+  /** What the command post keeps on hand for orders before taking in more. */
+  hq: { materials: 300, ammo: 150, rations: 150, medicine: 40, fuel: 120 } as Stock,
+  depot: { materials: 0, ammo: 80, rations: 30, medicine: 10, fuel: 60 } as Stock,
+  /** Stocked structures want what they use. */
+  structure: { gunNest: { ammo: 60 }, fieldHospital: { medicine: 20 }, foodPoint: { rations: 60 } } as Partial<Record<StructureKind, Partial<Stock>>>,
+  /** A treating shelter keeps medicine, an armed one ammo. */
+  shelterMedicine: 20,
+  shelterAmmo: 30,
+  /** Stranded vehicles ask for this much fuel. */
+  strandedFuel: 20,
+  /** Trips smaller than this aren't worth a lorry. */
+  minTrip: 8,
+  planEvery: 2,
+  /** Squads and vehicles top up from any building's store within this distance. */
+  resupplyRadius: 22,
+  loadSeconds: 3,
+  /** How much each priority setting scales a building's wants: off, normal, high. */
+  priorityScale: [0, 1, 2] as const,
+} as const;
+
+/** The resource a kind of building is known for, for supply runs and labels. */
 export const PRODUCTION: Partial<Record<PoiKind, { resource: Resource; perSec: number }>> = {
   supermarket: { resource: 'rations', perSec: 0.9 },
   school: { resource: 'rations', perSec: 0.15 },
@@ -216,7 +262,14 @@ export const SIREN_PREVIEW_M = 400;
 /** A siren draws every zombie within earshot for its duration, then falls silent and is removed. */
 export const SIREN = { seconds: 60, reachCost: 1600, recharge: 120 } as const;
 
-export type VehicleKind = 'car' | 'van' | 'bus' | 'apc' | 'heli' | 'decoy';
+export type VehicleKind = 'car' | 'van' | 'bus' | 'apc' | 'heli' | 'decoy' | 'lorry';
+
+/** Every vehicle carries its own fuel and refills at any building with fuel nearby. */
+export const FUEL_TANK = 40;
+/** Patrol cars carry their own ammo, topped up the same way. */
+export const CAR_AMMO = 40;
+/** Lorries start the run at the command post. */
+export const STARTING_LORRIES = 2;
 
 export const VEHICLES = {
   car: {
@@ -240,6 +293,8 @@ export const VEHICLES = {
   heli: { cost: { materials: 200, fuel: 60 } as Cost, speed: 18, hp: 8, vision: 70, fuelPerSec: 0.15, capacity: 12 },
   /** Drives with its siren on: zombies follow it. */
   decoy: { cost: { materials: 30, fuel: 15 } as Cost, speed: 8, hp: 3, vision: 30, fuelPerSec: 0.03 },
+  /** Unarmed and slow, it moves supplies between buildings by itself (see supplies.ts). */
+  lorry: { cost: { materials: 70, fuel: 20 } as Cost, speed: 7, hp: 8, vision: 20, fuelPerSec: 0.04, capacity: 60 },
   bus: { cost: { materials: 80, fuel: 30 } as Cost, speed: 6.5, hp: 10, vision: 25, fuelPerSec: 0.05, capacity: 30, loadPerSec: 2.5, pickupRadius: 60 },
 } as const;
 

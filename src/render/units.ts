@@ -135,6 +135,11 @@ export function buildVehicle(kind: VehicleKind): Group {
     g.add(part(new BoxGeometry(4.4, 0.9, 1.9), lambert(COLOR.decoy), 0, 0.75, 0));
     g.add(part(new BoxGeometry(2.3, 0.7, 1.7), GLASS, -0.2, 1.5, 0));
     g.add(part(new ConeGeometry(0.4, 0.7, 8, 1, true).rotateZ(-Math.PI / 2), lambert(0xf2c94c, 0xf2c94c), 0.6, 2.1, 0));
+  } else if (kind === 'lorry') {
+    g.add(part(new BoxGeometry(1.8, 2.0, 2.3), lambert(COLOR.lorry), 2.9, 1.3, 0));
+    g.add(part(new BoxGeometry(0.5, 0.8, 2.1), GLASS, 3.6, 1.75, 0));
+    g.add(part(new BoxGeometry(5, 2.4, 2.5), lambert(0xd8d2c0), -0.7, 1.55, 0));
+    g.add(part(new BoxGeometry(5.05, 0.3, 2.55), lambert(COLOR.lorry), -0.7, 2.2, 0));
   } else if (kind === 'van') {
     g.add(part(new BoxGeometry(5.6, 2.1, 2.2), lambert(COLOR.van), 0, 1.35, 0));
     g.add(part(new BoxGeometry(1.2, 0.8, 2.1), GLASS, 2.2, 1.85, 0));

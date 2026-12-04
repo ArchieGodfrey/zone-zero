@@ -69,7 +69,7 @@ only downloads a daily live if its map is missing (e.g. when running locally).
 | 1 – 9 | Select · Barricade · Checkpoint · Squad · Demolish · Watchtower · Gun nest · Siren · Depot (grouped in the dock's Build and Units menus) |
 | Tab · Shift+Tab | Next / previous of whichever chip above the dock is active. Hover a chip for a list of everything in it (click an entry to fly there and select it); click a chip to pin its list and make it what Tab cycles |
 | B · U · C | Build, Units and Command trays (locked cards say how to earn them) |
-| M · K | Army liaison · capabilities and plans in force |
+| M · K · L | Army liaison · capabilities tree and plans in force · cycle map layers (Supplies, Threat, Vision, Plans) |
 | V · F | 2D/3D · fit the city |
 | Enter · Backspace | Confirm everything planned (builds, squads, crews, vehicles), or finish a patrol route or corridor · remove the last item |
 | Space · Esc · O | Begin / pause · cancel (drafts first), or open the ☰ menu · debug overlays |

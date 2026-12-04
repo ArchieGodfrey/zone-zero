@@ -102,6 +102,7 @@ export const COLOR = {
   apc: 0x5a6b45,
   heli: 0x2f3a44,
   decoy: 0xf06a3a,
+  lorry: 0x7bd88f,
   bus: 0xf2b134,
 };
 

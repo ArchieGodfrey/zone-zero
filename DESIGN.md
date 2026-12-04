@@ -269,36 +269,34 @@ one every 20 s.
 
 ---
 
-## 5. Resources and economy
+## 5. Resources: local stores and lorries
 
-Five resources, held centrally at the **command post** (HQ). The HQ is placed at a police station
-inside the first zone if there is one, otherwise at the zone centre.
+Five resources (materials, rations, ammo, medicine, fuel), held **where they are**. Every public
+building has its own store, sized to its kind and capacity when it opens (`STORES` in config: a
+supermarket is full of food, a hardware store of materials, a police station of ammo, pharmacies and
+hospitals of medicine, a fuel station of fuel; every shelter also keeps a small larder). Nothing is
+produced: stores only run down, apart from a workshop turning salvage into materials. New supplies
+arrive at the **command post** (HQ) from the dawn resupply, airdrops and finds.
 
-| Resource | Spent on | Produced by |
-|---|---|---|
-| **Materials** | Barricades (3/cell), checkpoints (60), squads (80), crews (40), structures, vehicles, shelter upgrades | Hardware stores, fire stations (salvage) |
-| **Rations** | Feeding sheltered people (0.003/s each) and squads (0.02/s each) | Supermarkets, school canteens |
-| **Ammo** | Squads (40 to recruit, then magazine top-ups at 2 rounds/s) and shelter guards (1 per shot) | Police stations |
-| **Medicine** | Treating infected arrivals at hospitals (1 per cure) | Hospitals, pharmacies |
-| **Fuel** | Commissioning vehicles (20 car, 30 bus), then burned while they drive (car 1.8/min, bus 3/min) | Petrol stations (0.5/s; 60% even unstaffed) |
+- **Orders are paid from the command post's store** (`World.stock`), shown in the tray headers. There
+  is no resource bar; the top bar shows how many buildings are running short.
+- **Each shelter feeds its own people** from its own store. One that runs out goes hungry: people
+  leave and panic rises. Treatment uses that building's medicine, its guards its ammo.
+- **Squads** carry a magazine plus a spare pack, and top up at any building with ammo nearby. A
+  squad that runs dry falls back to a base to rearm. **Vehicles** have their own fuel tank (cars
+  their own ammo too) and refill at any building with fuel; a stranded one waits for a lorry.
+- **Gun nests, field hospitals and food points** hold their own stock, started from what went into
+  building them.
 
-Starting stock: 350 materials, 100 rations, 200 ammo, 10 medicine, 120 fuel.
-Daily bonus: +150 materials, +80 rations, +100 ammo, +10 medicine, +30 fuel.
-
-**Production** happens only in open shelters with people in them:
-`base rate × size × staffing × modifiers`. Staffing climbs from 0 (empty) to full output at 20
-people, so a supermarket feeds the city only while people shelter there. Size runs from 0.3× to 2×
-by capacity, so a corner shop counts for less than a superstore. If no zombie is within 30 m, 30% goes straight to the HQ; the rest builds up
-in the building's **local stock** (max 150). Collecting that needs a **supply run**. A full local
-stock wastes production, so the game rewards running supplies.
-
-**Running out:**
-- Rations at 0: shelters lose people at 0.15/s each (they leave to find food, as evacuees) and panic climbs.
-- Ammo at 0: squads stop reloading and guards stop firing.
-- Medicine at 0: treatment wards admit the infected untreated.
-
-The top bar shows each resource with its net rate per minute, flashing when it will run out within
-a minute.
+**Lorries** (two at the start, more from the Units tray) move supplies by themselves. Each building
+*wants* an amount of each resource: food for half a day of its current headcount, medicine if it
+treats, ammo if it is armed, a working stock at the command post and depots. Every couple of seconds
+each idle lorry takes the best trip from a building with spare to one short of what it wants,
+weighted by urgency, priority and distance. The player steers them from a building's **Supplies
+tab**: per resource **Off** (leave it alone), **Normal** or **High** (want twice as much, served
+first), and **Send ▸** to draw a **standing route** to another building. Routes are driven by road
+around barricades (blocked when there is none), keep their destination stocked to a level the player
+sets, and can have a lorry of their own.
 
 ---
 
@@ -583,6 +581,28 @@ for 12 s, and the story drawer closes; a tap opens a folded panel, and a panel o
 whenever it is shown again (a new selection, say). On touch: one finger pans, pinch zooms, twisting two
 fingers rotates, tap selects and commands; the **Area** tool (R) replaces Shift+drag; holding a
 finger on anything shows its tooltip; route and pending orders have on-screen Finish and Cancel.
+
+## 16. Map layers and controls
+
+A layer switcher (L, or the buttons above the camera controls) shows one lens at a time and hides the
+markers the others use: **Supplies** (a ring at each building's door coloured by how well stocked it
+is, routes along their roads, lorries and where each is heading; click a route to manage it),
+**Threat** (known hordes, last-seen spots, outbreaks), **Vision** (watchtower, generator and
+floodlight reach) and **Plans** (sectors, corridors, contingency rings, fallback lines; drawing a
+plan turns it on).
+
+Controls follow RTS and map conventions: mouse pans latch to an axis when they start nearly
+straight and can be flicked; clicking a unit follows it until the camera moves; Shift+number saves a
+control group and the number recalls it (twice flies there), with a strip by the dock for touch;
+Shift+click queues orders; double-click or double-tap zooms in, a two-finger tap zooms out; free
+rotations snap to 45° with a north-up compass (N); the cursor shows what a click would do; and the
+last order can be undone for 8 s (Ctrl+Z).
+
+The **capabilities tree** (K) lays every unlock out by day across and kind down, with lines from
+each to what it unlocks (`requires` in `sim/unlocks.ts`). A capability earned before its
+prerequisites waits for them. Tiles show state (held, arriving, earnable, later) with a progress
+ring and small icons for how each is earned; tapping one shows its detail. Plans in force are on
+the panel's second tab.
 
 ## Backlog
 
