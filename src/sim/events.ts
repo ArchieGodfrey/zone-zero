@@ -27,6 +27,9 @@ export type EventKind =
   | 'army'
   | 'nightfall'
   | 'review'
+  | 'unlock'
+  | 'secured'
+  | 'plan'
   | 'info';
 
 export interface GameEvent {

@@ -33,7 +33,11 @@ interface Entry {
   /** Packed rgb of the current tint, to skip rewriting unchanged buildings. */
   tint: number;
   boost: number;
+  /** Knocked down to rubble. */
+  flat?: boolean;
 }
+
+const RUBBLE_M = 0.4;
 
 /** Every building, extruded by its levels into one lit mesh. State shows as a per-building tint. */
 export class Buildings {
@@ -96,6 +100,7 @@ export class Buildings {
       let boost = 1;
       if (e.kind === 'home') {
         const h = w.homes[e.id];
+        if (h.demolished && !e.flat) this.flatten(e);
         tint = homeTint(w, h, flash);
         if (lampLit(w, h)) {
           tint = mix(tint, multiply(tint, HOME_TINT.lamplight), w.dark);
@@ -116,6 +121,16 @@ export class Buildings {
       changed = true;
     }
     if (changed) this.colours.needsUpdate = true;
+  }
+
+  /** Squashes a building down to a low heap of rubble. */
+  private flatten(e: Entry): void {
+    e.flat = true;
+    e.height = RUBBLE_M;
+    const position = this.mesh.geometry.getAttribute('position') as BufferAttribute;
+    for (let v = e.first; v < e.first + e.count; v++) position.setY(v, Math.min(position.getY(v), RUBBLE_M));
+    position.needsUpdate = true;
+    this.mesh.geometry.computeBoundingSphere();
   }
 
   /** The building under a ray, nearest first, among those the filter accepts. */

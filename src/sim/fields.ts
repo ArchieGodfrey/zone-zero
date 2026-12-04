@@ -28,8 +28,9 @@ export function updateFields(w: World, dt: number): void {
     const zoneCells = (z.x1 - z.x0) * (z.y1 - z.y0);
     w.fieldTimer = ZOMBIE.fieldInterval * Math.max(1, zoneCells / ZOMBIE_FIELD_REFERENCE_CELLS);
     beginZombieField(w);
-    const sirens = activeSirens(w);
-    if (sirens.length > 0 && !w.sirenField.busy) w.sirenField.begin(sirens.map((s) => s.cell), SIREN.reachCost);
+    // Sirens, noise traps and decoy cars all draw zombies the same way.
+    const lures = [...activeSirens(w).map((s) => s.cell), ...w.vehicles.filter((v) => v.kind === 'decoy' && !v.dead).map((v) => w.grid.cellAt(v.x, v.y))];
+    if (lures.length > 0 && !w.sirenField.busy) w.sirenField.begin(lures, SIREN.reachCost);
     if (w.squads.length > 0 && !w.huntField.busy) {
       w.huntField.begin(
         w.zombies.map((zombie) => w.grid.cellAt(zombie.x, zombie.y)),

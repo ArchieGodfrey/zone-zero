@@ -133,7 +133,15 @@ export class AgentCard {
   private crew(c: Crew): { title: string; lines: [string, string][] } {
     const w = this.world;
     const job = w.jobs.find((j) => j.id === c.jobId);
-    const what = job ? (job.kind === 'barricade' ? 'a barricade' : job.kind === 'checkpoint' ? 'a checkpoint' : `a ${STRUCTURE_TEXT[job.kind].name.toLowerCase()}`) : '';
+    const what = !job
+      ? ''
+      : job.kind === 'barricade'
+        ? 'a barricade'
+        : job.kind === 'checkpoint'
+          ? 'a checkpoint'
+          : job.kind === 'firebreak'
+            ? 'a firebreak'
+            : `a ${STRUCTURE_TEXT[job.kind].name.toLowerCase()}`;
     const doing = {
       idle: 'Waiting at base for orders',
       travel: `Walking out to build ${what}`,

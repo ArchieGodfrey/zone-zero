@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { buildGrid } from '../src/map/grid.ts';
 import type { Pt } from '../src/map/types.ts';
-import { ARMY, CAMPAIGN, CLOCK, HOME, SQUAD, TICK, VEHICLES } from '../src/sim/config.ts';
+import { ARMY, CAMPAIGN, CLOCK, CURE, HOME, SQUAD, TICK, VEHICLES } from '../src/sim/config.ts';
+import { researchBlocker, SECURE_SECONDS } from '../src/sim/progress.ts';
 import { fire } from '../src/sim/combat.ts';
 import { baseList } from '../src/sim/logistics.ts';
 import { reportOutbreak } from '../src/sim/outbreaks.ts';
@@ -887,5 +888,127 @@ describe('vehicles', () => {
     run(sim, 150);
     assert.ok(w.stats.evacuated > 0, `evacuated ${w.stats.evacuated}`);
     assert.ok(home.residents < residents);
+  });
+});
+
+describe('unlocks and progress', () => {
+  it('locks advanced units until earned, then lets them be recruited', () => {
+    const sim = newSim();
+    sim.begin();
+    const w = sim.world;
+    const hq = w.hq;
+    assert.equal(sim.placeSquad(hq.x, hq.y, undefined, 'sniper'), undefined, 'snipers start locked');
+    w.standingEarned = 40;
+    run(sim, 2);
+    assert.ok(sim.unlocked('sniper'));
+    const s = sim.placeSquad(hq.x, hq.y, undefined, 'sniper');
+    assert.ok(s);
+    assert.equal(s.role, 'sniper');
+    assert.equal(s.stance, 'hold');
+  });
+
+  it('secures a held building and unlocks what it teaches', () => {
+    const sim = newSim();
+    sim.begin();
+    clearOutbreak(sim);
+    const police = shelter(sim, 'police');
+    police.discovered = true;
+    police.occupants = 10;
+    assert.equal(sim.unlocked('k9'), false);
+    run(sim, SECURE_SECONDS + 3);
+    assert.ok(police.secured);
+    assert.ok(sim.unlocked('k9') && sim.unlocked('curfew'));
+  });
+
+  it('researches a cure at a secured hospital, held back by samples, and wins when released', () => {
+    const sim = newSim();
+    sim.begin();
+    const w = sim.world;
+    keepDayOpen(sim);
+    const hospital = shelter(sim, 'hospital');
+    hospital.discovered = true;
+    hospital.occupants = 30;
+    w.stock.medicine = 500;
+    run(sim, SECURE_SECONDS + 3);
+    assert.ok(sim.unlocked('research'));
+    w.samples = 0;
+    run(sim, 30);
+    assert.equal(w.vaccineResearch, 0, 'no samples, no progress');
+    assert.ok(researchBlocker(w)?.includes('samples'));
+
+    w.samples = CURE.samplesNeeded;
+    w.vaccineResearch = 0.99;
+    run(sim, 30);
+    assert.equal(w.vaccineResearch, 1);
+    assert.ok(sim.unlocked('vaccinate'));
+    assert.ok(sim.releaseCure());
+    assert.equal(w.status, 'won');
+    assert.equal(w.winRoute, 'cure');
+  });
+
+  it('plays on endlessly after a win, with no further win checks', () => {
+    const sim = newSim();
+    sim.begin();
+    const w = sim.world;
+    clearOutbreak(sim);
+    w.stage = CAMPAIGN.eradicationFromDay - 1;
+    run(sim, 2);
+    assert.equal(w.status, 'won');
+    assert.equal(w.winRoute, 'eradicate');
+    assert.ok(sim.goEndless());
+    assert.equal(w.status, 'running');
+    run(sim, 2);
+    assert.equal(w.status, 'running', 'stays running despite still being eradicated');
+  });
+
+  it('fires a contingency plan when zombies come near', () => {
+    const sim = newSim();
+    sim.begin();
+    const w = sim.world;
+    clearOutbreak(sim);
+    w.unlocks.add('fallback');
+    const hq = w.hq;
+    const at = { x: hq.x + 60, y: hq.y };
+    assert.ok(sim.addPlan({ kind: 'threat', x: at.x, y: at.y, radius: 30 }, { kind: 'barricade', x0: at.x - 10, y0: at.y, x1: at.x + 10, y1: at.y, fortified: false }, 'Test line'));
+    run(sim, 2);
+    assert.equal(w.plans.length, 1, 'waits while nothing is near');
+    const jobs = w.jobs.length;
+    w.spawnZombie(at.x, at.y + 5);
+    run(sim, 2);
+    assert.equal(w.plans.length, 0, 'fires once');
+    assert.ok(w.jobs.length > jobs, 'a barricade order went out');
+  });
+
+  it('sets the stance of squads posted inside a sector', () => {
+    const sim = newSim();
+    sim.begin();
+    const w = sim.world;
+    w.unlocks.add('sectors');
+    const s = sim.placeSquad(w.hq.x, w.hq.y);
+    assert.ok(s);
+    assert.ok(sim.addSector(square(s.postX, s.postY, 40), 'hold'));
+    run(sim, 2);
+    assert.equal(s.stance, 'hold');
+  });
+
+  it('routes vehicles along an evacuation corridor', () => {
+    const sim = newSim();
+    sim.begin();
+    const w = sim.world;
+    assert.ok(sim.addCorridor([[w.hq.x, w.hq.y], [w.hq.x + 200, w.hq.y]]));
+    assert.ok(w.corridorMask[w.grid.cellAt(w.hq.x + 100, w.hq.y)] === 1);
+    sim.removeCorridor(w.corridors[0].id);
+    assert.equal(w.corridorMask[w.grid.cellAt(w.hq.x + 100, w.hq.y)], 0);
+  });
+
+  it('broadcasts on the radio to calm the city, then waits for the cooldown', () => {
+    const sim = newSim();
+    sim.begin();
+    const w = sim.world;
+    w.unlocks.add('radio');
+    w.panic = 50;
+    assert.ok(sim.use('radio'));
+    assert.ok(w.panic < 50);
+    assert.equal(sim.use('radio'), false);
   });
 });

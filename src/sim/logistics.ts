@@ -1,9 +1,34 @@
+import { BUILDING, forEachCellInPolygon, OPEN } from '../map/grid.ts';
 import { completeCheckpoint } from './checkpoints.ts';
-import { CHECKPOINT_WORK, CREW, STRUCTURES, type StructureKind } from './config.ts';
+import { CHECKPOINT_WORK, CREW, STRUCTURES } from './config.ts';
 import { walkPath } from './movement.ts';
 import { findPath } from './pathfind.ts';
 import { completeStructure } from './structures.ts';
-import type { Crew, Job, JobKind, Point, World } from './world.ts';
+import type { Crew, Home, Job, JobKind, Point, World } from './world.ts';
+
+const FIREBREAK_WORK_S = 15;
+
+/**
+ * Knocks a home down for a firebreak: residents leave for the nearest shelter, and its ground
+ * becomes open street that people and zombies can cross.
+ */
+export function demolishHome(w: World, h: Home | undefined): void {
+  if (!h || h.demolished) return;
+  const { grid } = w;
+  const people = h.residents;
+  h.residents = 0;
+  h.incubating = [];
+  h.active = false;
+  h.demolished = true;
+  forEachCellInPolygon(grid, h.pts, (i) => {
+    if (grid.terrain[i] === BUILDING) grid.terrain[i] = OPEN;
+  });
+  grid.setZone(grid.zone);
+  w.barricadesChanged();
+  w.homesDirty = true;
+  for (let k = 0; k < people; k++) w.spawnCivilian(h.x + w.rng.range(-3, 3), h.y + w.rng.range(-3, 3), 'shelter');
+  w.say('info', 'info', `A home ${w.places.describe(h.x, h.y)} was knocked down for a firebreak`, h);
+}
 
 export interface Base extends Point {
   /** Stable reference for orders: 'hq', 's:<shelter id>' or 'd:<structure id>'. */
@@ -21,7 +46,7 @@ const BASE_KINDS = new Set(['police', 'fire']);
 export function baseList(w: World): Base[] {
   const out: Base[] = [{ ref: 'hq', name: 'Command post', x: w.hq.x, y: w.hq.y }];
   for (const s of w.shelters) {
-    if (!BASE_KINDS.has(s.kind) || !s.active || !s.discovered || s.overrun) continue;
+    if ((!BASE_KINDS.has(s.kind) && s.speciality !== 'barracks') || !s.active || !s.discovered || s.overrun) continue;
     // Units leave by the front door: the building's centre is inside its walls.
     const door = s.doors.find((d) => w.grid.open(d)) ?? s.doors[0];
     out.push({ ref: `s:${s.id}`, name: s.name, x: w.grid.centreX(door), y: w.grid.centreY(door) });
@@ -185,6 +210,8 @@ function finishPiece(w: World, job: Job): void {
     w.barricadesChanged();
   } else if (job.kind === 'checkpoint') {
     completeCheckpoint(w, cell);
+  } else if (job.kind === 'firebreak') {
+    demolishHome(w, w.homes[job.hp]);
   } else {
     completeStructure(w, job.kind, cell);
   }
@@ -204,5 +231,6 @@ function reachable(w: World, from: number, job: Job): boolean {
 export function workFor(kind: JobKind): number {
   if (kind === 'barricade') return CREW.barricadeWork;
   if (kind === 'checkpoint') return CHECKPOINT_WORK;
-  return STRUCTURES[kind as StructureKind].work;
+  if (kind === 'firebreak') return FIREBREAK_WORK_S;
+  return STRUCTURES[kind].work;
 }

@@ -63,9 +63,10 @@ only downloads a daily live if its map is missing (e.g. when running locally).
 | Left-click with units selected | Send them there: squads hold it (or run supplies from a producing building), vehicles drive there; an empty van picks up a squad clicked |
 | 1 – 9 | Select · Barricade · Checkpoint · Squad · Demolish · Watchtower · Gun nest · Siren · Depot (grouped in the dock's Build and Units menus) |
 | Tab · Shift+Tab | Next / previous of whichever chip above the dock is active. Hover a chip for a list of everything in it (click an entry to fly there and select it); click a chip to pin its list and make it what Tab cycles |
-| M | Army liaison |
+| B · U · C | Build, Units and Command trays (locked cards say how to earn them) |
+| M · K | Army liaison · capabilities and plans in force |
 | V · F | 2D/3D · fit the city |
-| Enter · Backspace | Confirm everything planned (builds, squads, crews, vehicles) · remove the last item |
+| Enter · Backspace | Confirm everything planned (builds, squads, crews, vehicles), or finish a patrol route or corridor · remove the last item |
 | Space · Esc · O | Begin / pause · cancel (drafts first), or open the ☰ menu · debug overlays |
 
 Click a message at the top of the screen to fly to where it happened.
@@ -82,7 +83,9 @@ In development builds, `window.__zoneZero` exposes the running sim for console d
 src/map/      OSM conversion (shared by the browser and scripts), grid, daily city, geocoding, cache, loader
 src/sim/      game rules, no DOM; one system per file; World holds the state; Sim is the facade
   config.ts     every gameplay tunable
-  director.ts   the campaign: opening, nightfall, dawn review, win/lose, score
+  director.ts   the campaign: opening, nightfall, dawn review, win routes, endless, score
+  unlocks.ts    every earnable capability and how it is earned; progress.ts secures buildings and researches
+  abilities.ts  command abilities; plans.ts contingency plans, sectors and corridors
   zombies.ts civilians.ts squads.ts shelters.ts   the per-tick systems
   fields.ts     pathfinding maps (zombie / evacuation / hunt), rebuilt in slices across ticks
   hotspots.ts   zombie clusters and alerts for the camera and indicators

@@ -1,4 +1,8 @@
+import { closeBridge, fireworks, firebreak, radioBroadcast, sealHome, setCurfew, specialise, vaccinate, type AbilityId } from './abilities.ts';
+import { addCorridor, addPlan, addSector, removeCorridor, removePlan, updatePlans } from './plans.ts';
+import { isUnlocked, UNLOCKS, type UnlockId } from './unlocks.ts';
 import { updateOutbreaks } from './outbreaks.ts';
+import { updateProgress } from './progress.ts';
 import { pointInPolygon } from '../map/geom.ts';
 import { buildGrid, CELL, type Grid } from '../map/grid.ts';
 import type { MapData, Pt } from '../map/types.ts';
@@ -7,23 +11,23 @@ import { updateArmy } from './army.ts';
 import { canPlaceCheckpoint, removeCheckpointNear } from './checkpoints.ts';
 import { isHealthy, updateCivilians } from './civilians.ts';
 import { updateDarkness } from './clock.ts';
-import { ALERTS, BARRICADE, CHECKPOINT, COST, CREW, DEMOLISH_RADIUS, SHOT_TTL, SQUAD, STRUCTURES, TICK, VEHICLES, type StructureKind, type VehicleKind } from './config.ts';
+import { ABILITY, ALERTS, BARRICADE, CHECKPOINT, COST, CREW, DEMOLISH_RADIUS, SHOT_TTL, SQUAD, SQUAD_ROLES, STRUCTURES, TICK, VEHICLES, type StructureKind, type VehicleKind } from './config.ts';
 import { addJob, baseFor, cancelJobsNear, createCrew, updateCrews } from './logistics.ts';
 import { STRUCTURE_TEXT, updateStructures } from './structures.ts';
 import { board, createVehicle, orderCollect, orderVehicle, updateVehicles, VEHICLE_TEXT } from './vehicles.ts';
 import { setAreaDirective, setZoneDirective } from './directives.ts';
-import { beginDay, checkOutcome, choosePerk, startCampaign, updateCampaign } from './director.ts';
+import { beginDay, checkOutcome, choosePerk, goEndless, releaseCure, startCampaign, updateCampaign } from './director.ts';
 import { collectFinds } from './exploration.ts';
 import { updateFields } from './fields.ts';
 import { createHomes, updateHomes } from './homes.ts';
 import { updatePanic } from './panic.ts';
-import type { PerkId } from './perks.ts';
+import type { Choice } from './perks.ts';
 import { applyUpgrade, createShelters, KIND_TRAITS, updateShelters, type UpgradeId } from './shelters.ts';
 import { createSquad, orderDefend, orderSupplyRun, updateSquads } from './squads.ts';
 import { scaleCost, type Cost, type Directive } from './types.ts';
 import { updateVision } from './vision.ts';
 import { updateLure } from './virus.ts';
-import { World, type Behaviour, type Home, type Point, type Shelter, type Squad, type Vehicle } from './world.ts';
+import { World, type Behaviour, type Home, type PlanAction, type PlanTrigger, type Point, type Shelter, type Speciality, type Squad, type SquadRole, type Stance, type Vehicle } from './world.ts';
 
 const BUILD_SNAP_CELLS = 2;
 const VAN_AT_BASE_M = 25;
@@ -35,10 +39,10 @@ import { updateZombies } from './zombies.ts';
  */
 export type Action =
   | { kind: 'begin' }
-  | { kind: 'barricade'; x0: number; y0: number; x1: number; y1: number }
+  | { kind: 'barricade'; x0: number; y0: number; x1: number; y1: number; fortified?: boolean }
   | { kind: 'demolish'; x: number; y: number }
   | { kind: 'checkpoint'; x: number; y: number }
-  | { kind: 'squad'; x: number; y: number; from?: string }
+  | { kind: 'squad'; x: number; y: number; from?: string; role?: SquadRole }
   | { kind: 'build'; structure: StructureKind; x: number; y: number }
   | { kind: 'crew'; from?: string }
   | { kind: 'vehicle'; vehicle: VehicleKind; from?: string; near?: Point }
@@ -51,8 +55,22 @@ export type Action =
   | { kind: 'zone-directive'; directive: Directive }
   | { kind: 'area-directive'; polygon: Pt[]; directive: Directive | null; target: number }
   | { kind: 'upgrade'; shelter: number; upgrade: UpgradeId }
-  | { kind: 'perk'; perk: PerkId }
-  | { kind: 'army'; request: RequestId; x: number; y: number };
+  | { kind: 'perk'; perk: Choice }
+  | { kind: 'army'; request: RequestId; x: number; y: number }
+  | { kind: 'ability'; ability: AbilityId; x: number; y: number }
+  | { kind: 'curfew'; on: boolean }
+  | { kind: 'seal'; home: number }
+  | { kind: 'specialise'; shelter: number; role: Speciality }
+  | { kind: 'patrol'; squads: number[]; route: Point[] }
+  | { kind: 'plan'; trigger: PlanTrigger; action: PlanAction; label: string }
+  | { kind: 'unplan'; id: number }
+  | { kind: 'sector'; polygon: Pt[]; stance: Stance }
+  | { kind: 'sector-stance'; id: number; stance: Stance }
+  | { kind: 'unsector'; id: number }
+  | { kind: 'corridor'; points: Pt[] }
+  | { kind: 'uncorridor'; id: number }
+  | { kind: 'cure' }
+  | { kind: 'endless' };
 
 export interface LoggedAction {
   tick: number;
@@ -110,6 +128,8 @@ export class Sim {
     updateZombies(w, dt);
     updateCivilians(w, dt);
     updateOutbreaks(w, dt);
+    updateProgress(w, dt);
+    updatePlans(w, dt, (x0, y0, x1, y1, fortified) => this.barricade(x0, y0, x1, y1, fortified));
     collectFinds(w);
     updateArmy(w, dt);
     updatePanic(w, dt, this.calmingBuildings());
@@ -132,12 +152,78 @@ export class Sim {
     return scaleCost(COST.squad, this.world.mods.squadCost);
   }
 
+  roleCost(role: SquadRole): Cost {
+    const own = SQUAD_ROLES[role].cost;
+    return own ? scaleCost(own, this.world.mods.squadCost) : this.squadCost;
+  }
+
+  /** Whether a capability has been earned; the UI shows locked ones with how to earn them. */
+  unlocked(id: UnlockId): boolean {
+    return isUnlocked(this.world, id);
+  }
+
+  use(ability: AbilityId, x = this.world.hq.x, y = this.world.hq.y): boolean {
+    return this.apply({ kind: 'ability', ability, x, y }) as boolean;
+  }
+
+  setCurfew(on: boolean): boolean {
+    return this.apply({ kind: 'curfew', on }) as boolean;
+  }
+
+  sealHome(home: Home): boolean {
+    return this.apply({ kind: 'seal', home: home.id }) as boolean;
+  }
+
+  specialise(shelter: Shelter, role: Speciality): boolean {
+    return this.apply({ kind: 'specialise', shelter: shelter.id, role }) as boolean;
+  }
+
+  setPatrol(squads: Squad[], route: Point[]): number {
+    return this.apply({ kind: 'patrol', squads: squads.map((s) => s.id), route }) as number;
+  }
+
+  addPlan(trigger: PlanTrigger, action: PlanAction, label: string): boolean {
+    return this.apply({ kind: 'plan', trigger, action, label }) !== undefined;
+  }
+
+  removePlan(id: number): void {
+    this.apply({ kind: 'unplan', id });
+  }
+
+  addSector(polygon: Pt[], stance: Stance): boolean {
+    return this.apply({ kind: 'sector', polygon, stance }) !== undefined;
+  }
+
+  setSectorStance(id: number, stance: Stance): void {
+    this.apply({ kind: 'sector-stance', id, stance });
+  }
+
+  removeSector(id: number): void {
+    this.apply({ kind: 'unsector', id });
+  }
+
+  addCorridor(points: Pt[]): boolean {
+    return this.apply({ kind: 'corridor', points }) as boolean;
+  }
+
+  removeCorridor(id: number): void {
+    this.apply({ kind: 'uncorridor', id });
+  }
+
+  releaseCure(): boolean {
+    return this.apply({ kind: 'cure' }) as boolean;
+  }
+
+  goEndless(): boolean {
+    return this.apply({ kind: 'endless' }) as boolean;
+  }
+
   barricadeCost(x0: number, y0: number, x1: number, y1: number): number {
     return this.placeableBarricadeCells(x0, y0, x1, y1).length * COST.barricade.materials;
   }
 
-  placeBarricadeLine(x0: number, y0: number, x1: number, y1: number): number {
-    return this.apply({ kind: 'barricade', x0, y0, x1, y1 }) as number;
+  placeBarricadeLine(x0: number, y0: number, x1: number, y1: number, fortified = false): number {
+    return this.apply({ kind: 'barricade', x0, y0, x1, y1, fortified }) as number;
   }
 
   demolish(x: number, y: number): number {
@@ -153,8 +239,8 @@ export class Sim {
   }
 
   /** `from`: a base ref (see baseList) to set out from; nearest to (x, y) if omitted. */
-  placeSquad(x: number, y: number, from?: string): Squad | undefined {
-    return this.apply({ kind: 'squad', x, y, from }) as Squad | undefined;
+  placeSquad(x: number, y: number, from?: string, role: SquadRole = 'regular'): Squad | undefined {
+    return this.apply({ kind: 'squad', x, y, from, role }) as Squad | undefined;
   }
 
   canBuild(x: number, y: number): boolean {
@@ -195,10 +281,10 @@ export class Sim {
     return this.apply({ kind: 'collect', vehicle: van.id, squad: squad.id }) as boolean;
   }
 
-  /** A van comes with its own squad. */
+  /** A van or armoured carrier comes with its own squad. */
   vehicleCost(kind: VehicleKind): Cost {
     const own = VEHICLES[kind].cost;
-    if (kind !== 'van') return own;
+    if (kind !== 'van' && kind !== 'apc') return own;
     const out: Cost = { ...own };
     for (const [r, v] of Object.entries(this.squadCost) as [keyof Cost, number][]) out[r] = (out[r] ?? 0) + v;
     return out;
@@ -228,7 +314,7 @@ export class Sim {
     return this.apply({ kind: 'upgrade', shelter: shelter.id, upgrade }) as boolean;
   }
 
-  choosePerk(perk: PerkId): boolean {
+  choosePerk(perk: Choice): boolean {
     return this.apply({ kind: 'perk', perk }) as boolean;
   }
 
@@ -251,13 +337,13 @@ export class Sim {
       case 'begin':
         return beginDay(w);
       case 'barricade':
-        return this.barricade(a.x0, a.y0, a.x1, a.y1);
+        return this.barricade(a.x0, a.y0, a.x1, a.y1, a.fortified ?? false);
       case 'demolish':
         return this.removeAt(a.x, a.y);
       case 'checkpoint':
         return this.orderCheckpoint(a.x, a.y);
       case 'squad':
-        return this.recruit(a.x, a.y, a.from);
+        return this.recruit(a.x, a.y, a.from, a.role ?? 'regular');
       case 'build':
         return this.orderStructure(a.structure, a.x, a.y);
       case 'crew': {
@@ -268,12 +354,14 @@ export class Sim {
         return true;
       }
       case 'vehicle': {
+        if (a.vehicle !== 'car' && a.vehicle !== 'van' && a.vehicle !== 'bus' && !isUnlocked(w, a.vehicle)) return undefined;
         if (!w.spend(this.vehicleCost(a.vehicle), `a ${VEHICLE_TEXT[a.vehicle].name.toLowerCase()}`)) return undefined;
         const near = a.near ?? w.hq;
         const base = baseFor(w, a.from, near.x, near.y);
         const v = createVehicle(w, a.vehicle, base);
-        if (a.vehicle === 'van') board(w, v, createSquad(w, v.x, v.y));
-        w.say('info', 'good', `${VEHICLE_TEXT[a.vehicle].name} ready at ${base.name}${a.vehicle === 'van' ? ' with a squad aboard' : ''}`, v);
+        const crewed = a.vehicle === 'van' || a.vehicle === 'apc';
+        if (crewed) board(w, v, createSquad(w, v.x, v.y));
+        w.say('info', 'good', `${VEHICLE_TEXT[a.vehicle].name} ready at ${base.name}${crewed ? ' with a squad aboard' : ''}`, v);
         return v;
       }
       case 'behaviour': {
@@ -329,23 +417,88 @@ export class Sim {
         return choosePerk(w, a.perk);
       case 'army':
         return request(w, a.request, a.x, a.y);
+      case 'ability':
+        return this.ability(a.ability, a.x, a.y);
+      case 'curfew':
+        return setCurfew(w, a.on);
+      case 'seal': {
+        const h = w.homes.find((x) => x.id === a.home);
+        return !!h && sealHome(w, h);
+      }
+      case 'specialise':
+        return specialise(w, w.shelters[a.shelter], a.role);
+      case 'patrol': {
+        if (!isUnlocked(w, 'patrols') || a.route.length === 0) return 0;
+        const team = squads(a.squads);
+        for (const s of team) {
+          s.route = a.route.length > 1 ? a.route : null;
+          s.routeIndex = 0;
+          s.returnTo = null;
+          orderDefend(w, s, a.route[0].x, a.route[0].y);
+        }
+        return team.length;
+      }
+      case 'plan':
+        return addPlan(w, a.trigger, a.action, a.label);
+      case 'unplan':
+        return removePlan(w, a.id);
+      case 'sector':
+        return addSector(w, a.polygon, a.stance);
+      case 'sector-stance': {
+        const sector = w.sectors.find((s) => s.id === a.id);
+        if (sector) sector.stance = a.stance;
+        return !!sector;
+      }
+      case 'unsector':
+        w.sectors = w.sectors.filter((s) => s.id !== a.id);
+        return true;
+      case 'corridor':
+        return addCorridor(w, a.points);
+      case 'uncorridor':
+        removeCorridor(w, a.id);
+        return true;
+      case 'cure':
+        return releaseCure(w);
+      case 'endless':
+        return goEndless(w);
     }
   }
 
-  /** Pays for a barricade line and queues it; a crew builds it cell by cell, starting nearest HQ. */
-  private barricade(x0: number, y0: number, x1: number, y1: number): number {
+  private ability(id: AbilityId, x: number, y: number): boolean {
     const w = this.world;
-    if (!w.canAct) return 0;
+    if (!w.canAct) return false;
+    switch (id) {
+      case 'radio':
+        return radioBroadcast(w);
+      case 'fireworks':
+        return fireworks(w, x, y);
+      case 'firebreak':
+        return firebreak(w, this.homeAt(x, y));
+      case 'closeBridge':
+        return closeBridge(w, x, y);
+      case 'vaccinate':
+        return vaccinate(w, x, y);
+    }
+  }
+
+  /**
+   * Pays for a barricade line and queues it; a crew builds it cell by cell, starting nearest HQ.
+   * A fortified wall costs twice as much per cell and holds twice as long.
+   */
+  private barricade(x0: number, y0: number, x1: number, y1: number, fortified = false): number {
+    const w = this.world;
+    if (!w.canAct || (fortified && !isUnlocked(w, 'fortifiedWall'))) return 0;
+    const perCell = COST.barricade.materials * (fortified ? 2 : 1);
     let cells = this.placeableBarricadeCells(x0, y0, x1, y1);
-    const affordable = Math.min(cells.length, Math.floor(w.stock.materials / COST.barricade.materials));
+    const affordable = Math.min(cells.length, Math.floor(w.stock.materials / perCell));
     if (affordable < cells.length) w.say('info', 'warn', 'Not enough materials for the whole barricade');
     if (affordable === 0) return 0;
     cells = cells.slice(0, affordable);
     const nearStart = Math.hypot(w.grid.centreX(cells[0]) - w.hq.x, w.grid.centreY(cells[0]) - w.hq.y);
     const nearEnd = Math.hypot(w.grid.centreX(cells[cells.length - 1]) - w.hq.x, w.grid.centreY(cells[cells.length - 1]) - w.hq.y);
     if (nearEnd < nearStart) cells.reverse();
-    w.stock.materials -= affordable * COST.barricade.materials;
-    addJob(w, 'barricade', cells, Math.min(255, Math.round(BARRICADE.hp * w.mods.barricadeHp)));
+    w.stock.materials -= affordable * perCell;
+    addJob(w, 'barricade', cells, Math.min(255, Math.round(BARRICADE.hp * (fortified ? 2 : 1) * w.mods.barricadeHp)));
     return affordable;
   }
 
@@ -364,6 +517,7 @@ export class Sim {
     const w = this.world;
     // Sirens are sounded from buildings (a shelter upgrade), not built.
     if (kind === 'siren') return false;
+    if (kind in UNLOCKS && !isUnlocked(w, kind as UnlockId)) return false;
     const cell = this.buildCell(x, y);
     if (cell < 0) {
       w.say('info', 'warn', 'That needs open ground inside the cordon');
@@ -405,7 +559,9 @@ export class Sim {
     if (removeCheckpointNear(w, x, y, DEMOLISH_RADIUS)) removed++;
     removed += cancelJobsNear(w, x, y, DEMOLISH_RADIUS, (job, cells) => {
       if (job.kind === 'barricade') w.gain({ materials: cells * COST.barricade.materials });
-      else w.gain(job.kind === 'checkpoint' ? COST.checkpoint : STRUCTURES[job.kind].cost);
+      else if (job.kind === 'checkpoint') w.gain(COST.checkpoint);
+      else if (job.kind === 'firebreak') w.gain(ABILITY.firebreak.cost);
+      else w.gain(STRUCTURES[job.kind].cost);
     });
     for (const s of w.structures) {
       if (s.dead || Math.hypot(s.x - x, s.y - y) > DEMOLISH_RADIUS) continue;
@@ -418,16 +574,17 @@ export class Sim {
   }
 
   /** Recruits a squad at the nearest base; it marches to where it was placed. */
-  private recruit(x: number, y: number, from?: string): Squad | undefined {
+  private recruit(x: number, y: number, from: string | undefined, role: SquadRole): Squad | undefined {
     const w = this.world;
     const cell = w.grid.cellAt(x, y);
     if (cell < 0 || !w.grid.open(cell) || w.grid.isEdge(cell)) return undefined;
-    if (!w.spend(this.squadCost, 'a squad')) return undefined;
+    if (role !== 'regular' && !isUnlocked(w, role)) return undefined;
+    if (!w.spend(this.roleCost(role), role === 'regular' ? 'a squad' : UNLOCKS[role].name.toLowerCase())) return undefined;
     const base = baseFor(w, from, x, y);
     // An empty van parked at that base gives the new squad a lift.
     const van = w.vehicles.find((v) => v.kind === 'van' && !v.dead && v.state === 'idle' && !v.cargo && Math.hypot(base.x - v.x, base.y - v.y) < VAN_AT_BASE_M);
     if (van) {
-      const squad = createSquad(w, van.x, van.y);
+      const squad = createSquad(w, van.x, van.y, role);
       board(w, van, squad);
       if (orderVehicle(w, van, x, y)) return squad;
       // No road there: it walks instead.
@@ -436,7 +593,7 @@ export class Sim {
       if (!orderDefend(w, squad, x, y)) w.say('info', 'warn', "The new squad can't reach that spot; it is holding at base");
       return squad;
     }
-    const squad = createSquad(w, base.x, base.y);
+    const squad = createSquad(w, base.x, base.y, role);
     if (!orderDefend(w, squad, x, y)) w.say('info', 'warn', "The new squad can't reach that spot; it is holding at base");
     return squad;
   }

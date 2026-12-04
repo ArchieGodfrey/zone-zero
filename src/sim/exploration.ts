@@ -1,3 +1,4 @@
+import { grantForEquipment } from './unlocks.ts';
 import { polygonArea } from '../map/geom.ts';
 import { EXPLORE, STANDING, VISION } from './config.ts';
 import { zombieClusters } from './hotspots.ts';
@@ -5,13 +6,16 @@ import { openDoor } from './homes.ts';
 import { RESOURCES, type Cost } from './types.ts';
 import type { EquipmentId, Find, FindKind, World } from './world.ts';
 
-const EQUIPMENT: EquipmentId[] = ['floodlights', 'radios', 'vehicles', 'nightvision'];
+const EQUIPMENT: EquipmentId[] = ['floodlights', 'radios', 'vehicles', 'nightvision', 'thermal', 'flares', 'generators'];
 
 export const EQUIPMENT_TEXT: Record<EquipmentId, { name: string; effect: string }> = {
   floodlights: { name: 'Floodlights', effect: 'shelters can now be floodlit, keeping their full view at night' },
   radios: { name: 'Radios', effect: 'everyone reports further: +30% vision' },
   vehicles: { name: 'Vehicles', effect: 'squads move 40% faster and supply runs carry 50% more' },
   nightvision: { name: 'Night-vision kit', effect: 'squads see and shoot as well at night as by day' },
+  thermal: { name: 'Thermal cameras', effect: 'watchtowers spot carriers hiding in homes nearby' },
+  flares: { name: 'Flares and fireworks', effect: 'unlocks fireworks: a short, loud lure anywhere' },
+  generators: { name: 'Generators', effect: 'unlocks floodlit generators you can build in the street' },
 };
 
 /** Hides supplies, survivors, intel and equipment in buildings across the map, seeded. */
@@ -134,6 +138,7 @@ export function collectFinds(w: World): void {
 export function unlockEquipment(w: World, id: EquipmentId): void {
   if (w.equipment.has(id)) return;
   w.equipment.add(id);
+  grantForEquipment(w, id);
   if (id === 'radios') w.mods.vision *= 1.3;
   if (id === 'vehicles') {
     w.mods.squadSpeed *= 1.4;

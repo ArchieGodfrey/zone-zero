@@ -1,24 +1,24 @@
 import { CELL } from '../map/grid.ts';
 import { fire } from './combat.ts';
-import { ARMY, NIGHT, PANIC, PRODUCTION, SQUAD } from './config.ts';
+import { ARMY, K9, NIGHT, PANIC, PRODUCTION, SQUAD, SQUAD_ROLES, STANDING } from './config.ts';
 import { UNREACHED } from './flowfield.ts';
 import { clearLine, moveToward } from './movement.ts';
 import { addPanic } from './panic.ts';
 import { findPath } from './pathfind.ts';
 import { bases, nearestBase } from './logistics.ts';
 import type { Resource } from './types.ts';
-import type { Point, Shelter, Squad, World, Zombie } from './world.ts';
+import type { Point, Shelter, Squad, SquadRole, World, Zombie } from './world.ts';
 
 const RETURN_SLACK_M = 4;
 
-export function createSquad(w: World, x: number, y: number): Squad {
+export function createSquad(w: World, x: number, y: number, role: SquadRole = 'regular'): Squad {
   const s: Squad = {
     id: w.newId(),
     x,
     y,
     postX: x,
     postY: y,
-    hp: SQUAD.hp,
+    hp: SQUAD_ROLES[role].hp,
     magazine: SQUAD.magazine,
     cooldown: 0,
     path: null,
@@ -33,7 +33,10 @@ export function createSquad(w: World, x: number, y: number): Squad {
     dead: false,
     elite: false,
     leavesAt: Infinity,
-    stance: 'hunt',
+    stance: role === 'sniper' ? 'hold' : 'hunt',
+    role,
+    route: null,
+    routeIndex: 0,
     strafeSide: w.rng.next() < 0.5 ? -1 : 1,
     fallBack: true,
     returnTo: null,
@@ -85,6 +88,8 @@ export function updateSquads(w: World, dt: number): void {
     const oy = s.y;
     reload(w, s, dt);
     recover(w, s, dt);
+    if (s.role === 'k9') sniff(w, s);
+    followRoute(w, s);
     const target = shoot(w, s, dt);
     // Anyone with somewhere to be shoots on the move; hunters strafe; squads holding stand and fire.
     if (!target || s.ordered) {
@@ -99,7 +104,7 @@ export function updateSquads(w: World, dt: number): void {
   }
 }
 
-export const squadMaxHp = (s: Squad) => (s.elite ? ARMY.guard.hp : SQUAD.hp);
+export const squadMaxHp = (s: Squad) => (s.elite ? ARMY.guard.hp : SQUAD_ROLES[s.role].hp);
 
 /**
  * The fall-back loop: badly hurt, a squad pulls back to the nearest base; there it heals, and once
@@ -114,13 +119,48 @@ function recover(w: World, s: Squad, dt: number): void {
     w.say('info', 'warn', `A squad is falling back ${w.places.describe(base.x, base.y)} to recover`, s);
   }
   const atBase = bases(w).some((b) => Math.hypot(b.x - s.x, b.y - s.y) < SQUAD.baseRadius);
-  if (atBase && s.hp < max && w.t - s.lastHitAt > SQUAD.healDelay) s.hp = Math.min(max, s.hp + SQUAD.healPerSec * dt);
+  const barracks = w.shelters.some((b) => b.speciality === 'barracks' && !b.overrun && Math.hypot(b.x - s.x, b.y - s.y) < BARRACKS_RADIUS_M);
+  if ((atBase || barracks) && s.hp < max && w.t - s.lastHitAt > SQUAD.healDelay) {
+    s.hp = Math.min(max, s.hp + SQUAD.healPerSec * (barracks ? 3 : 1) * dt);
+  }
   if (s.returnTo && s.hp >= max) {
     const post = s.returnTo;
     s.returnTo = null;
     orderDefend(w, s, post.x, post.y);
     w.say('info', 'good', 'A recovered squad is returning to its post', s);
   }
+}
+
+const BARRACKS_RADIUS_M = 30;
+
+/** K9 teams: carriers on the street nearby are taken into quarantine; homes with one are flagged. */
+function sniff(w: World, s: Squad): void {
+  if ((w.ticks + s.id) % SNIFF_EVERY_TICKS !== 0) return;
+  for (const c of w.civilians) {
+    if (c.dead || c.incubation < 0 || Math.hypot(c.x - s.x, c.y - s.y) > K9.streetRadius) continue;
+    c.dead = true;
+    w.stats.quarantined++;
+    w.samples++;
+    w.gainStanding(STANDING.quarantined, 'quarantines');
+    w.say('info', 'good', `A K9 team found a carrier ${w.places.describe(c.x, c.y)}`, c);
+  }
+  for (const h of w.homes) {
+    if (h.suspected || !h.active || h.incubating.length === 0 || Math.hypot(h.x - s.x, h.y - s.y) > K9.homeRadius) continue;
+    h.suspected = true;
+    w.say('info', 'warn', `A K9 team flagged a carrier inside a home ${w.places.describe(h.x, h.y)}`, h);
+  }
+}
+
+const SNIFF_EVERY_TICKS = 10;
+const ROUTE_PAUSE_S = 4;
+
+/** On a patrol route: once settled at a stop with nothing to shoot, move on to the next. */
+function followRoute(w: World, s: Squad): void {
+  if (!s.route || s.route.length === 0 || s.ordered || s.mode !== 'hold' || s.returnTo) return;
+  if (w.t - s.lastHitAt < ROUTE_PAUSE_S) return;
+  s.routeIndex = (s.routeIndex + 1) % s.route.length;
+  const next = s.route[s.routeIndex];
+  orderDefend(w, s, next.x, next.y);
 }
 
 function reload(w: World, s: Squad, dt: number): void {
@@ -137,14 +177,15 @@ function reload(w: World, s: Squad, dt: number): void {
 /** Fires at the nearest zombie in range and line of sight; returns it, or undefined if none. */
 function shoot(w: World, s: Squad, dt: number): Zombie | undefined {
   s.cooldown -= dt;
-  const target = w.zombieHash.nearest(s.x, s.y, SQUAD.range, (z) => !z.dead && clearLine(w.grid, s.x, s.y, z.x, z.y, false));
+  const role = SQUAD_ROLES[s.role];
+  const target = w.zombieHash.nearest(s.x, s.y, role.range, (z) => !z.dead && clearLine(w.grid, s.x, s.y, z.x, z.y, false));
   if (!target) return undefined;
   s.heading = Math.atan2(target.y - s.y, target.x - s.x);
   if (s.cooldown <= 0 && s.magazine >= 1) {
-    s.cooldown = SQUAD.reload;
+    s.cooldown = SQUAD.reload * role.reload;
     s.magazine -= 1;
     const night = s.elite || w.equipment.has('nightvision') ? 0 : NIGHT.squadAccuracy * w.dark;
-    fire(w, s.x, s.y, target, SQUAD.accuracy + w.mods.squadAccuracy + (s.elite ? ARMY.guard.accuracy : 0) - night);
+    fire(w, s.x, s.y, target, SQUAD.accuracy + role.accuracy + w.mods.squadAccuracy + (s.elite ? ARMY.guard.accuracy : 0) - night);
   }
   return target;
 }
@@ -157,7 +198,7 @@ function strafe(w: World, s: Squad, target: Zombie, dt: number): void {
   const dx = s.x - target.x;
   const dy = s.y - target.y;
   const d = Math.hypot(dx, dy) || 1;
-  const step = SQUAD.speed * SQUAD.strafeSpeed * w.mods.squadSpeed * dt;
+  const step = SQUAD.speed * SQUAD_ROLES[s.role].speed * SQUAD.strafeSpeed * w.mods.squadSpeed * dt;
   const side = s.strafeSide;
   const [ux, uy] = d < SQUAD.strafeMinRange ? [dx / d, dy / d] : [(-dy / d) * side, (dx / d) * side];
   const nx = s.x + ux * step;
@@ -175,7 +216,7 @@ function strafe(w: World, s: Squad, target: Zombie, dt: number): void {
 function defend(w: World, s: Squad, dt: number): void {
   const { grid } = w;
   const cell = grid.cellAt(s.x, s.y);
-  const step = SQUAD.speed * w.mods.squadSpeed * dt;
+  const step = SQUAD.speed * SQUAD_ROLES[s.role].speed * w.mods.squadSpeed * dt;
   if (s.ordered) {
     if (followPath(w, s, step, cell)) {
       s.ordered = false;
@@ -215,7 +256,7 @@ function supplyRun(w: World, s: Squad, dt: number): void {
   if (m.kind !== 'supply') return;
   const shelter = w.shelters[m.shelterId];
   const cell = w.grid.cellAt(s.x, s.y);
-  const step = SQUAD.speed * w.mods.squadSpeed * dt;
+  const step = SQUAD.speed * SQUAD_ROLES[s.role].speed * w.mods.squadSpeed * dt;
 
   if (!shelter.active || shelter.overrun) {
     if (m.cargo > 0 && m.resource) deliver(w, s, m.resource, m.cargo);

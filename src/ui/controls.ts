@@ -2,9 +2,11 @@ import { pointInPolygon } from '../map/geom.ts';
 import type { Pt } from '../map/types.ts';
 import type { DebugOverlay, Renderer, Selection } from '../render/renderer.ts';
 import type { RequestId } from '../sim/army.ts';
-import { ARMY, COST, CREW, PRODUCTION, DEMOLISH_RADIUS, GUN_NEST, SIREN_PREVIEW_M, SQUAD, STRUCTURES, WATCHTOWER, type StructureKind, type VehicleKind } from '../sim/config.ts';
+import { ARMY, COST, CREW, PRODUCTION, SUPPORT, DEMOLISH_RADIUS, GUN_NEST, SIREN_PREVIEW_M, SQUAD, STRUCTURES, WATCHTOWER, type StructureKind, type VehicleKind } from '../sim/config.ts';
 import type { Cost } from '../sim/types.ts';
-import type { Draft, PointTool } from './drafts.ts';
+import type { Draft, PointTool, RoleTool } from './drafts.ts';
+import { ABILITY as ABILITY_SPEC } from '../sim/config.ts';
+import type { AbilityId } from '../sim/abilities.ts';
 import { zombieClusters, type Hotspot } from '../sim/hotspots.ts';
 import type { Sim } from '../sim/sim.ts';
 import type { Find, Squad, Vehicle } from '../sim/world.ts';
@@ -17,7 +19,9 @@ import { headcount } from '../sim/shelters.ts';
 import { VEHICLE_TEXT } from '../sim/vehicles.ts';
 import type { TrayKind } from './tray.ts';
 
-export type Tool = 'select' | 'barricade' | 'checkpoint' | 'squad' | 'demolish' | StructureKind | VehicleKind;
+/** Tools from the Command tray: a click (or a drawn line or route) on the map. */
+export type CommandTool = 'fireworks' | 'firebreak' | 'closeBridge' | 'vaccinate' | 'fallback' | 'corridor' | 'patrol';
+export type Tool = 'select' | 'barricade' | 'wall' | 'checkpoint' | 'squad' | 'demolish' | StructureKind | VehicleKind | RoleTool | CommandTool;
 export type PendingOrder = 'defend' | 'supply' | 'send-to' | 'army' | 'drive';
 export type CycleKind = 'alerts' | 'zombies' | 'squads' | 'shelters' | 'finds';
 export type InfoSubject = { kind: 'alert'; alert: Hotspot } | { kind: 'find'; find: Find };
@@ -32,11 +36,28 @@ const TOOL_KEYS: Record<string, Tool> = {
   '7': 'gunNest',
   '9': 'depot',
 };
-const STRUCTURE_TOOLS: ReadonlySet<Tool> = new Set(['watchtower', 'gunNest', 'depot']);
-const BUILD_TOOLS: ReadonlySet<Tool> = new Set(['barricade', 'checkpoint', 'demolish', ...STRUCTURE_TOOLS]);
+const STRUCTURE_TOOLS: ReadonlySet<Tool> = new Set(['watchtower', 'gunNest', 'depot', 'testingTent', 'fieldHospital', 'foodPoint', 'generator', 'noiseTrap']);
+const BUILD_TOOLS: ReadonlySet<Tool> = new Set(['barricade', 'wall', 'checkpoint', 'demolish', ...STRUCTURE_TOOLS]);
+const ROLE_TOOLS: ReadonlySet<Tool> = new Set(['militia', 'sniper', 'k9']);
+const COMMAND_TOOLS: ReadonlySet<Tool> = new Set(['fireworks', 'firebreak', 'closeBridge', 'vaccinate', 'fallback', 'corridor', 'patrol']);
+const TARGETED: ReadonlySet<Tool> = new Set(['fireworks', 'firebreak', 'closeBridge', 'vaccinate']);
+const ROUTE_COLOR = { corridor: 0x7bd88f, patrol: 0x4ea8ff } as const;
+/** A fallback line waits for zombies this far beyond its ends. */
+const FALLBACK_TRIGGER_M = 50;
 const TOOL_LABEL: Record<Tool, string> = {
   select: 'Select',
   barricade: 'Barricade',
+  wall: 'Fortified wall',
+  militia: 'Militia',
+  sniper: 'Sniper team',
+  k9: 'K9 team',
+  fireworks: 'Fireworks',
+  firebreak: 'Firebreak',
+  closeBridge: 'Close a bridge',
+  vaccinate: 'Vaccinate',
+  fallback: 'Fallback line',
+  corridor: 'Corridor',
+  patrol: 'Patrol route',
   checkpoint: 'Checkpoint',
   squad: 'Squad',
   demolish: 'Demolish',
@@ -44,16 +65,29 @@ const TOOL_LABEL: Record<Tool, string> = {
   gunNest: 'Gun nest',
   siren: 'Siren',
   depot: 'Depot',
+  testingTent: 'Testing tent',
+  fieldHospital: 'Field hospital',
+  foodPoint: 'Food point',
+  generator: 'Generator',
+  noiseTrap: 'Noise trap',
   car: 'Patrol car',
   van: 'Squad van',
   bus: 'Bus',
+  apc: 'Armoured carrier',
+  heli: 'Helicopter',
+  decoy: 'Decoy car',
 };
-const VEHICLE_TOOLS: ReadonlySet<Tool> = new Set(['car', 'van', 'bus']);
+const VEHICLE_TOOLS: ReadonlySet<Tool> = new Set(['car', 'van', 'bus', 'apc', 'heli', 'decoy']);
 const STRUCTURE_PREVIEW: Record<StructureKind, { radius: number; color: number }> = {
   watchtower: { radius: WATCHTOWER.vision, color: 0x8fd3ff },
   gunNest: { radius: GUN_NEST.range, color: 0xff8a3d },
   siren: { radius: SIREN_PREVIEW_M, color: 0xf2c94c },
   depot: { radius: 6, color: 0x7bd88f },
+  testingTent: { radius: SUPPORT.testingTent.radius, color: 0xe8f0ff },
+  fieldHospital: { radius: SUPPORT.fieldHospital.radius, color: 0xff5c7a },
+  foodPoint: { radius: 6, color: 0x7fd47f },
+  generator: { radius: SUPPORT.generator.vision, color: 0xffe27a },
+  noiseTrap: { radius: SIREN_PREVIEW_M / 2, color: 0xffa040 },
 };
 const DEBUG_OVERLAYS: DebugOverlay[] = ['off', 'terrain', 'zombies', 'routes'];
 const ZOOM_PER_PIXEL = 0.0015;
@@ -92,6 +126,15 @@ const PAN_DIRECTION: Record<string, [number, number]> = {
   arrowright: [-1, 0],
 };
 
+const TRAY_LABEL: Record<TrayKind, string> = { build: 'Build', units: 'Units', command: 'Command' };
+
+function trayOf(tool: Tool): TrayKind | null {
+  if (tool === 'demolish' || tool === 'select') return null;
+  if (BUILD_TOOLS.has(tool)) return 'build';
+  if (COMMAND_TOOLS.has(tool)) return 'command';
+  return 'units';
+}
+
 /**
  * Mouse wheels zoom. Trackpads scroll in small fractional steps and pinch with ctrl held, so a
  * two-finger scroll pans like a map and a pinch zooms.
@@ -118,7 +161,7 @@ type Pointer =
   /** Right button: drag sideways to rotate; release without moving to command squads. */
   /** Right button: drag sideways to rotate and up or down to tilt; a click without dragging releases everything. */
   | { mode: 'orbit'; startX: number; startY: number; px: number; py: number; moved: boolean }
-  | { mode: 'barricade'; x: number; y: number }
+  | { mode: 'barricade'; x: number; y: number; fortified: boolean; plan: boolean }
   | { mode: 'demolish' };
 
 export interface Target {
@@ -151,12 +194,15 @@ export class Controls {
   /** Called whenever tool, selection or pending order changes, so panels can re-render. */
   onChange: () => void = () => {};
   onToggleArmy: () => void = () => {};
+  onToggleCapabilities: () => void = () => {};
   /** Opens the situation report for an alert or find the player clicked. */
   onInfo: (subject: InfoSubject) => void = () => {};
   /** Esc with nothing to cancel. */
   onMenu: () => void = () => {};
   /** Opens or closes the build or units tray (null closes it). */
   onTray: (kind: TrayKind | null) => void = () => {};
+  /** Stops of a corridor or patrol route being drawn. */
+  route: Pt[] = [];
   /** Base ref new units set out from: the command post unless the player picks another on the map. */
   spawnFrom = 'hq';
   /** Placements drawn but not yet confirmed (with the confirm setting on). */
@@ -201,6 +247,7 @@ export class Controls {
   }
 
   setTool(tool: Tool): void {
+    if (tool !== this.tool) this.route = [];
     this.tool = tool;
     this.pending = null;
     this.routePreview = null;
@@ -209,10 +256,10 @@ export class Controls {
     for (const b of document.querySelectorAll<HTMLButtonElement>('[data-tool]')) b.classList.toggle('active', b.dataset.tool === tool);
     // The tray buttons name the tool in use, so it's clear what a click on the map will do.
     for (const b of document.querySelectorAll<HTMLButtonElement>('[data-tray]')) {
-      const mine = b.dataset.tray === 'build' ? BUILD_TOOLS.has(tool) && tool !== 'demolish' : tool === 'squad' || VEHICLE_TOOLS.has(tool);
+      const mine = trayOf(tool) === b.dataset.tray;
       b.classList.toggle('active', mine);
       const label = b.querySelector('.tray-label');
-      if (label) label.textContent = mine ? TOOL_LABEL[tool] : b.dataset.tray === 'build' ? 'Build' : 'Units';
+      if (label) label.textContent = mine ? TOOL_LABEL[tool] : TRAY_LABEL[b.dataset.tray as TrayKind];
     }
     this.onChange();
   }
@@ -416,7 +463,23 @@ export class Controls {
         this.pointer = { mode: 'press', px: e.clientX, py: e.clientY, lasso: e.shiftKey };
         break;
       case 'barricade':
-        this.pointer = { mode: 'barricade', x: g.x, y: g.y };
+      case 'wall':
+      case 'fallback':
+        this.pointer = { mode: 'barricade', x: g.x, y: g.y, fortified: this.tool === 'wall', plan: this.tool === 'fallback' };
+        break;
+      case 'fireworks':
+      case 'firebreak':
+      case 'closeBridge':
+      case 'vaccinate':
+        if (this.sim.use(this.tool as AbilityId, g.x, g.y)) this.setTool('select');
+        break;
+      case 'corridor':
+      case 'patrol':
+        if (e.detail >= 2) this.finishRoute();
+        else {
+          this.route.push([g.x, g.y]);
+          this.renderer.previewPath(this.route, ROUTE_COLOR[this.tool]);
+        }
         break;
       case 'demolish':
         this.sim.demolish(g.x, g.y);
@@ -424,13 +487,16 @@ export class Controls {
         break;
       case 'car':
       case 'van':
-      case 'bus': {
+      case 'bus':
+      case 'apc':
+      case 'heli':
+      case 'decoy': {
         const base = baseFor(this.sim.world, this.spawnRef, g.x, g.y);
         this.place({ kind: 'vehicle', vehicle: this.tool, x: g.x, y: g.y, from: base.ref, cost: this.sim.vehicleCost(this.tool) });
         break;
       }
       default:
-        this.place({ kind: 'point', tool: this.tool, x: g.x, y: g.y, cost: this.pointCost(this.tool), from: this.tool === 'squad' ? this.spawnRef : undefined });
+        this.place({ kind: 'point', tool: this.tool as PointTool, x: g.x, y: g.y, cost: this.pointCost(this.tool), from: this.tool === 'squad' ? this.spawnRef : undefined });
     }
   }
 
@@ -470,13 +536,17 @@ export class Controls {
       return;
     }
     if (p?.mode === 'barricade') {
-      const cost = this.sim.barricadeCost(p.x, p.y, g.x, g.y);
-      this.hoverCost = { materials: cost };
-      this.renderer.previewLine(p.x, p.y, g.x, g.y, cost <= this.sim.world.stock.materials);
+      const cost = this.sim.barricadeCost(p.x, p.y, g.x, g.y) * (p.fortified ? 2 : 1);
+      this.hoverCost = p.plan ? null : { materials: cost };
+      this.renderer.previewLine(p.x, p.y, g.x, g.y, p.plan || cost <= this.sim.world.stock.materials);
+      return;
+    }
+    if (this.tool === 'corridor' || this.tool === 'patrol') {
+      this.renderer.previewPath([...this.route, [g.x, g.y]], ROUTE_COLOR[this.tool]);
       return;
     }
     this.hoverCost =
-      this.tool === 'select' || this.tool === 'demolish' || this.tool === 'barricade'
+      this.tool === 'select' || this.tool === 'demolish' || this.tool === 'barricade' || this.tool === 'wall' || COMMAND_TOOLS.has(this.tool)
         ? null
         : VEHICLE_TOOLS.has(this.tool)
           ? this.sim.vehicleCost(this.tool as VehicleKind)
@@ -484,7 +554,11 @@ export class Controls {
     this.aimRoute(g);
     if (p?.mode === 'demolish') this.sim.demolish(g.x, g.y);
 
-    if (this.tool === 'squad') this.renderer.previewRadius(g.x, g.y, SQUAD.range, 0x4ea8ff);
+    if (this.tool === 'squad' || ROLE_TOOLS.has(this.tool)) this.renderer.previewRadius(g.x, g.y, SQUAD.range, 0x4ea8ff);
+    else if (TARGETED.has(this.tool)) {
+      const radius = { fireworks: SIREN_PREVIEW_M / 2, firebreak: 6, closeBridge: ABILITY_SPEC.closeBridge.searchRadius, vaccinate: ABILITY_SPEC.vaccinate.radius }[this.tool as Exclude<AbilityId, 'radio'>];
+      this.renderer.previewRadius(g.x, g.y, radius, this.tool === 'vaccinate' ? 0x7bd88f : 0xffa040);
+    }
     else if (this.tool === 'checkpoint') this.renderer.previewRadius(g.x, g.y, 4, 0xf2c94c, this.sim.canPlaceCheckpoint(g.x, g.y));
     else if (this.tool === 'demolish') this.renderer.previewRadius(g.x, g.y, DEMOLISH_RADIUS, 0xd04a3a);
     else if (STRUCTURE_TOOLS.has(this.tool)) {
@@ -513,8 +587,9 @@ export class Controls {
     if (p?.mode === 'orbit' && !p.moved) this.releaseAll();
     if (p?.mode === 'barricade') {
       const g = this.renderer.screenToGround(e.offsetX, e.offsetY);
-      const materials = this.sim.barricadeCost(p.x, p.y, g.x, g.y);
-      if (materials > 0) this.place({ kind: 'barricade', x0: p.x, y0: p.y, x1: g.x, y1: g.y, cost: { materials } });
+      const materials = this.sim.barricadeCost(p.x, p.y, g.x, g.y) * (p.fortified ? 2 : 1);
+      if (p.plan) this.planFallback(p.x, p.y, g.x, g.y);
+      else if (materials > 0) this.place({ kind: 'barricade', x0: p.x, y0: p.y, x1: g.x, y1: g.y, cost: { materials }, fortified: p.fortified });
       this.hoverCost = null;
       this.renderer.clearPreview();
     }
@@ -668,6 +743,35 @@ export class Controls {
     this.place({ kind: 'crew', x: base.x, y: base.y, from: base.ref, cost: CREW.cost });
   }
 
+  /** A barricade line that waits, unbuilt and unpaid, until zombies come near it. */
+  private planFallback(x0: number, y0: number, x1: number, y1: number): void {
+    if (Math.hypot(x1 - x0, y1 - y0) < 3) return;
+    const x = (x0 + x1) / 2;
+    const y = (y0 + y1) / 2;
+    const radius = Math.hypot(x1 - x0, y1 - y0) / 2 + FALLBACK_TRIGGER_M;
+    const fortified = this.sim.unlocked('fortifiedWall');
+    const label = `${fortified ? 'Fortified fallback' : 'Fallback'} line ${this.sim.world.places.describe(x, y)}`;
+    if (this.sim.addPlan({ kind: 'threat', x, y, radius }, { kind: 'barricade', x0, y0, x1, y1, fortified }, label)) {
+      this.sim.world.say('info', 'good', `Planned: ${label}. It is built when zombies come within ${FALLBACK_TRIGGER_M} m`, { x, y });
+    }
+  }
+
+  /** Finishes the corridor or patrol route being drawn. */
+  finishRoute(): void {
+    const points = this.route;
+    this.route = [];
+    this.renderer.clearPreview();
+    if (this.tool === 'corridor' && points.length >= 2) {
+      if (this.sim.addCorridor(points)) this.sim.world.say('info', 'good', 'Evacuation corridor marked: vehicles will keep to it');
+    } else if (this.tool === 'patrol' && points.length >= 1) {
+      const sel = this.selection;
+      const squads = sel?.kind === 'group' ? sel.squads.filter((s) => !s.dead) : [];
+      if (squads.length === 0) this.sim.world.say('info', 'warn', 'Select squads first, then draw their patrol route');
+      else this.sim.setPatrol(squads, points.map(([x, y]) => ({ x, y })));
+    }
+    this.setTool('select');
+  }
+
   /** Drafts the placement when confirming is on; otherwise gives the order straight away. */
   private place(draft: Draft): void {
     if (!settings.confirmPlacements) {
@@ -701,9 +805,9 @@ export class Controls {
       const v = this.sim.commissionVehicle(d.vehicle, d.from);
       if (v && this.sim.drive([v], d.x, d.y) > 0) follow(v, d);
     } else if (d.kind === 'barricade') {
-      if (this.sim.placeBarricadeLine(d.x0, d.y0, d.x1, d.y1) > 0) follow(from, { x: (d.x0 + d.x1) / 2, y: (d.y0 + d.y1) / 2 });
-    } else if (d.tool === 'squad') {
-      const squad = this.sim.placeSquad(d.x, d.y, d.from);
+      if (this.sim.placeBarricadeLine(d.x0, d.y0, d.x1, d.y1, d.fortified) > 0) follow(from, { x: (d.x0 + d.x1) / 2, y: (d.y0 + d.y1) / 2 });
+    } else if (d.tool === 'squad' || d.tool === 'militia' || d.tool === 'sniper' || d.tool === 'k9') {
+      const squad = this.sim.placeSquad(d.x, d.y, d.from, d.tool === 'squad' ? 'regular' : d.tool);
       if (squad) follow(squad, d);
     } else if (d.tool === 'checkpoint') {
       if (this.sim.placeCheckpoint(d.x, d.y)) follow(from, d);
@@ -736,6 +840,7 @@ export class Controls {
 
   pointCost(tool: PointTool): Cost {
     if (tool === 'squad') return this.sim.squadCost;
+    if (tool === 'militia' || tool === 'sniper' || tool === 'k9') return this.sim.roleCost(tool);
     if (tool === 'checkpoint') return COST.checkpoint;
     return STRUCTURES[tool].cost;
   }
@@ -756,7 +861,7 @@ export class Controls {
    * or from the base a new squad would set out from.
    */
   private aimRoute(g: { x: number; y: number }): void {
-    if (this.tool === 'squad' || VEHICLE_TOOLS.has(this.tool)) {
+    if (this.tool === 'squad' || ROLE_TOOLS.has(this.tool) || VEHICLE_TOOLS.has(this.tool)) {
       this.routePreview = { from: baseFor(this.sim.world, this.spawnRef, g.x, g.y), to: g };
       return;
     }
@@ -855,7 +960,8 @@ export class Controls {
         else this.setSpeed(this.speed === 0 ? this.pausedSpeed : 0);
         break;
       case 'enter':
-        if (this.drafts.length > 0) this.confirmDrafts();
+        if (this.route.length > 0) this.finishRoute();
+        else if (this.drafts.length > 0) this.confirmDrafts();
         else if (w.status === 'preparing') this.sim.begin();
         break;
       case 'backspace':
@@ -902,11 +1008,17 @@ export class Controls {
       case 'm':
         this.onToggleArmy();
         break;
+      case 'k':
+        this.onToggleCapabilities();
+        break;
       case 'b':
         this.onTray('build');
         break;
       case 'u':
         this.onTray('units');
+        break;
+      case 'c':
+        this.onTray('command');
         break;
       case 'o':
         this.debug = DEBUG_OVERLAYS[(DEBUG_OVERLAYS.indexOf(this.debug) + 1) % DEBUG_OVERLAYS.length];
@@ -920,6 +1032,10 @@ export class Controls {
         if (this.drafts.length > 0) {
           this.clearDrafts();
           break;
+        }
+        if (this.route.length > 0) {
+          this.route = [];
+          this.renderer.clearPreview();
         }
         const idle = !this.selection && this.tool === 'select' && !this.pending && !this.pointer && document.getElementById('agent-card')?.hidden !== false;
         this.onAgent(null);

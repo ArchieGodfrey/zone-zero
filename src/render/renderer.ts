@@ -9,7 +9,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import type { Pt } from '../map/types.ts';
-import { GUN_NEST, NIGHT as NIGHT_RULES, SIREN_PREVIEW_M, SQUAD, VEHICLES, VISION, WATCHTOWER, type StructureKind } from '../sim/config.ts';
+import { GUN_NEST, NIGHT as NIGHT_RULES, SIREN_PREVIEW_M, SUPPORT, SQUAD, VEHICLES, VISION, WATCHTOWER, type StructureKind } from '../sim/config.ts';
 import type { Hotspot } from '../sim/hotspots.ts';
 import type { Find, Home, Shelter, Squad, Vehicle, World } from '../sim/world.ts';
 import { Agents } from './agents.ts';
@@ -84,7 +84,22 @@ const ROUTE_DASH_MS = 700;
 /** The UI accent (quarantine yellow), for things that are the player's to choose. */
 const ACCENT = 0xe8de34;
 const SEND_TO_COLOUR = 0x4fd1c5;
-const DRAFT_REACH: Record<StructureKind, number> = { watchtower: WATCHTOWER.vision, gunNest: GUN_NEST.range, siren: SIREN_PREVIEW_M, depot: 6 };
+const SECTOR_COLOUR = 0xb48cff;
+const CORRIDOR_COLOUR = 0x7bd88f;
+const PLAN_COLOUR = 0xffa040;
+const SUSPECT_COLOUR = 0xff5c7a;
+const SEALED_COLOUR = 0x9aa0a6;
+const DRAFT_REACH: Record<StructureKind, number> = {
+  watchtower: WATCHTOWER.vision,
+  gunNest: GUN_NEST.range,
+  siren: SIREN_PREVIEW_M,
+  depot: 6,
+  testingTent: SUPPORT.testingTent.radius,
+  fieldHospital: SUPPORT.fieldHospital.radius,
+  foodPoint: 6,
+  generator: SUPPORT.generator.vision,
+  noiseTrap: SIREN_PREVIEW_M / 2,
+};
 const DAY = { sun: 3.4, sunColour: new Color(0xfff1dc), sky: new Color(0xdfe8ff), groundLight: new Color(0x4a4232), hemi: 1.0 };
 const NIGHT = { sun: 1.3, sunColour: new Color(0x9fb4e6), sky: new Color(0x5a6c9c), groundLight: new Color(0x1a1f2c), hemi: 1.1 };
 const NO_SQUADS: ReadonlySet<Squad> = new Set();
@@ -261,6 +276,7 @@ export class Renderer {
     this.drawSight(w);
     this.drawDrafts(w, view.drafts);
     this.drawSendTo(w);
+    this.drawPlans(w);
     if (view.bases) this.drawBases(view.bases.list, view.bases.chosen, now);
     this.agents.drawArrows(overhead, zoom);
     this.agents.drawLastSeen(overhead, w, zoom);
@@ -396,6 +412,14 @@ export class Renderer {
       .disc(x, y, radius, 0.22, c, 0.1, 64)
       .ring(x, y, radius, 0.25, 2 / this.zoom, c, 0.8, 64)
       .end();
+  }
+
+  /** A route being drawn: the stops so far, joined, with the pointer as the next stop. */
+  previewPath(points: Pt[], color: number): void {
+    const b = this.ground.preview.begin();
+    if (points.length > 1) b.line(points, 0.25, 2.5, color, 0.8);
+    for (const [x, y] of points) b.disc(x, y, 2.5, 0.27, color, 0.9, 16);
+    b.end();
   }
 
   clearPreview(): void {
@@ -593,6 +617,43 @@ export class Renderer {
     }
   }
 
+  /**
+   * Standing plans on the ground: sector outlines, evacuation corridors, the rings that trip
+   * contingency plans (with the line a fallback plan would build), and homes marked by the player
+   * or the K9 teams.
+   */
+  private drawPlans(w: World): void {
+    const marks = this.ground.marks;
+    const px = 1 / this.zoom;
+    for (const s of w.sectors) {
+      marks.line(s.polygon, 0.21, 2.5 * px, SECTOR_COLOUR, 0.8, true, false);
+      marks.poly(s.polygon, 0.19, SECTOR_COLOUR, 0.06);
+    }
+    for (const c of w.corridors) marks.line(c.points, 0.2, 5, CORRIDOR_COLOUR, 0.35);
+    for (const p of w.plans) {
+      if (p.trigger.kind !== 'threat') continue;
+      marks.ring(p.trigger.x, p.trigger.y, p.trigger.radius, 0.2, 1.5 * px, PLAN_COLOUR, 0.45, 64);
+      if (p.action.kind === 'barricade') {
+        const a = p.action;
+        marks.line(
+          [
+            [a.x0, a.y0],
+            [a.x1, a.y1],
+          ],
+          0.22,
+          2.5,
+          PLAN_COLOUR,
+          0.35,
+        );
+      }
+    }
+    for (const h of w.homes) {
+      if (!h.active || h.breached) continue;
+      if (h.suspected && w.explored[h.cell]) marks.ring(h.x, h.y, 5, 0.3, 2.5 * px, SUSPECT_COLOUR, 0.9, 24);
+      if (h.sealed) marks.ring(h.x, h.y, 4, 0.3, 2 * px, SEALED_COLOUR, 0.9, 4);
+    }
+  }
+
   /** Every base as a ring on the ground; the chosen one pulses in the accent colour. */
   private drawBases(list: readonly Base[], chosen: string, now: number): void {
     const marks = this.ground.marks;
@@ -630,8 +691,9 @@ export class Renderer {
         marks.ring(d.x, d.y, 6, 0.24, 2.5 * px, COLOR.crew, 0.9, 24);
         continue;
       }
-      const colour = d.tool === 'squad' ? COLOR.squad : d.tool === 'checkpoint' ? COLOR.checkpoint : STRUCTURE_COLOR[d.tool];
-      const reach = d.tool === 'squad' ? SQUAD.leash : d.tool === 'checkpoint' ? 6 : DRAFT_REACH[d.tool];
+      const squad = d.tool === 'squad' || d.tool === 'militia' || d.tool === 'sniper' || d.tool === 'k9';
+      const colour = squad ? COLOR.squad : d.tool === 'checkpoint' ? COLOR.checkpoint : STRUCTURE_COLOR[d.tool as StructureKind];
+      const reach = squad ? SQUAD.leash : d.tool === 'checkpoint' ? 6 : DRAFT_REACH[d.tool as StructureKind];
       marks.disc(d.x, d.y, 2.5, 0.22, colour, 0.8, 20);
       marks.ring(d.x, d.y, 2.5, 0.24, 2 * px, 0xffffff, 0.95, 20);
       marks.ring(d.x, d.y, reach, 0.2, 2 * px, colour, 0.5, 64);

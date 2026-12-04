@@ -6,7 +6,7 @@ import { FlowField } from './flowfield.ts';
 import type { ObjectiveId } from './objectives.ts';
 import type { MutationId } from './virus.ts';
 import type { PanicBand, PanicSource } from './panic.ts';
-import type { PerkId } from './perks.ts';
+import type { Choice, PerkId } from './perks.ts';
 import { PlaceIndex } from './places.ts';
 import { Rng } from './rng.ts';
 import { SpatialHash } from './spatial.ts';
@@ -48,6 +48,8 @@ export interface Civilian extends Body {
   incubation: number;
   /** Counts down an idle stroll or a flight from a zombie. */
   timer: number;
+  /** Vaccinated: bites don't infect. */
+  immune?: boolean;
 }
 
 export type SquadMode = 'hold' | 'hunt' | 'move' | 'return' | 'supply';
@@ -88,6 +90,11 @@ export interface Squad extends Point {
   leavesAt: number;
   /** Hunt around the post, or hold it and only shoot what comes in range. */
   stance: Stance;
+  /** What kind of unit: shapes its weapons, toughness and any special job. */
+  role: SquadRole;
+  /** A patrol route it walks in a loop, holding each stop in turn; null when on a fixed post. */
+  route: Point[] | null;
+  routeIndex: number;
   /** Which way a hunting squad circles while strafing: 1 or -1. */
   strafeSide: number;
   /** Retreat to the nearest base to recover when badly hurt. */
@@ -105,6 +112,7 @@ export interface AreaOrder extends Point {
 }
 
 export type Stance = 'hunt' | 'hold';
+export type SquadRole = 'regular' | 'militia' | 'sniper' | 'k9';
 export type Arrival = 'patrol' | 'hold';
 
 /** Standing orders the player can change on units, so they react without micromanagement. */
@@ -149,6 +157,10 @@ export interface Shelter extends Point {
   crewTimer: number;
   /** When the building's siren can sound again. */
   sirenReadyAt: number;
+  /** Seconds held safely so far; at SECURE_SECONDS it is secured and unlocks what it can teach. */
+  securedFor: number;
+  secured: boolean;
+  speciality: Speciality | null;
 }
 
 export interface Home extends Point {
@@ -165,6 +177,14 @@ export interface Home extends Point {
   breached: boolean;
   active: boolean;
   lastAttackedAt: number;
+  /** Locked down: nobody leaves, and if a carrier turns inside, the house is lost but nothing escapes. */
+  sealed?: boolean;
+  /** Vaccinated: residents can't be infected. */
+  immune?: boolean;
+  /** A carrier inside has been detected (thermal cameras, K9 teams). */
+  suspected?: boolean;
+  /** Demolished for a firebreak. */
+  demolished?: boolean;
   releaseTimer: number;
   targetShelter: number;
 }
@@ -175,7 +195,7 @@ export interface Checkpoint extends Point {
 }
 
 export type FindKind = 'cache' | 'survivors' | 'intel' | 'equipment';
-export type EquipmentId = 'floodlights' | 'radios' | 'vehicles' | 'nightvision';
+export type EquipmentId = 'floodlights' | 'radios' | 'vehicles' | 'nightvision' | 'thermal' | 'flares' | 'generators';
 
 export interface Find extends Point {
   id: number;
@@ -206,7 +226,8 @@ export interface Rival {
   rate: number;
 }
 
-export type JobKind = 'barricade' | 'checkpoint' | StructureKind;
+/** A firebreak job knocks down the home whose id is in `hp`. */
+export type JobKind = 'barricade' | 'checkpoint' | 'firebreak' | StructureKind;
 
 /** A construction order: paid for when placed, built on site by a work crew. */
 export interface Job extends Point {
@@ -269,6 +290,8 @@ export interface Vehicle extends Point {
   engage: boolean;
   /** Patrol cars: what to do once there. */
   arrival: Arrival;
+  /** Helicopters: the shelter it is lifting people off, or -1. */
+  liftFrom: number;
   /** A squad riding in a van; it is out of World.squads until it gets off. */
   cargo: Squad | null;
   /** Where the squad aboard gets off and takes up its post. */
@@ -314,6 +337,45 @@ export interface Outbreak extends Point {
   contained: boolean;
   /** When the site last had no zombies near it. */
   quietSince: number;
+  /** Where it really is; a report's (x, y) closes in on this as tips come in. */
+  trueX: number;
+  trueY: number;
+}
+
+export type Speciality = 'barracks' | 'workshop' | 'quarantine';
+
+/** A rule the player set up in advance: when the trigger happens, the action is carried out (once). */
+export interface Plan {
+  id: number;
+  trigger: PlanTrigger;
+  action: PlanAction;
+  label: string;
+  fired: boolean;
+}
+
+export type PlanTrigger =
+  /** Any zombie (seen or not) comes within `radius` of a point. */
+  | { kind: 'threat'; x: number; y: number; radius: number }
+  | { kind: 'panic'; above: number };
+
+export type PlanAction =
+  | { kind: 'directive'; polygon: Pt[]; directive: Directive; target: number }
+  | { kind: 'barricade'; x0: number; y0: number; x1: number; y1: number; fortified: boolean }
+  | { kind: 'siren'; shelter: number }
+  | { kind: 'broadcast' };
+
+/** A named stretch of the city with its own standing orders, and a status the player can watch. */
+export interface Sector extends Point {
+  id: number;
+  name: string;
+  polygon: Pt[];
+  stance: Stance;
+}
+
+/** A drawn route that vehicles prefer, e.g. for evacuation buses. */
+export interface Corridor {
+  id: number;
+  points: Pt[];
 }
 
 export interface Bash extends Point {
@@ -321,6 +383,7 @@ export interface Bash extends Point {
 }
 
 export type Status = 'preparing' | 'running' | 'won' | 'lost';
+export type WinRoute = 'relief' | 'eradicate' | 'cure';
 
 export const STANDING_SOURCES = ['sightings', 'kills', 'quarantines', 'survivors', 'review', 'objectives', 'breaches', 'strikes', 'requests'] as const;
 export type StandingSource = (typeof STANDING_SOURCES)[number];
@@ -435,7 +498,26 @@ export class World {
   readonly equipment = new Set<EquipmentId>();
   shots: Shot[] = [];
   outbreaks: Outbreak[] = [];
+  /** Capabilities earned so far (see unlocks.ts). */
+  readonly unlocks = new Set<string>();
+  /** Standing ever earned (gains only), which Army tiers are measured against. */
+  standingEarned = 0;
+  /** Hospital research: progress 0–1 towards a vaccine. */
+  vaccineResearch = 0;
+  /** Samples from the infected (quarantined carriers, treated patients, zombies put down): research needs them. */
+  samples = 0;
+  plans: Plan[] = [];
+  sectors: Sector[] = [];
+  corridors: Corridor[] = [];
+  /** Nightly curfew in force. */
+  curfew = false;
+  /** When each command ability can be used again, by id. */
+  readonly cooldowns = new Map<string, number>();
   outbreakTimer = 0;
+  progressTimer = 0;
+  planTimer = 0;
+  /** Cells on an evacuation corridor (1), which vehicles prefer. */
+  corridorMask: Uint8Array = new Uint8Array(0);
   bashes: Bash[] = [];
   exitCells: number[] = [];
   /** Where supply runs deliver: a door of the HQ building. */
@@ -465,6 +547,10 @@ export class World {
   readonly requestReadyAt: Record<string, number> = {};
   medicsUntil = -Infinity;
   eradicated = false;
+  /** How the run was won, once it has been. */
+  winRoute: WinRoute | null = null;
+  /** Played on past a win: no further win checks, only losses. */
+  endless = false;
   mutations: MutationId[] = [];
   mutationOrder: MutationId[] = [];
   status: Status = 'preparing';
@@ -480,7 +566,7 @@ export class World {
   briefing: string[] = [];
   objective: ObjectiveId | null = null;
   objectivesMet = 0;
-  perkChoices: PerkId[] = [];
+  perkChoices: Choice[] = [];
   perks: PerkId[] = [];
 
   readonly stats = {
@@ -536,6 +622,7 @@ export class World {
     this.homeDoorOf = new Int32Array(cells).fill(-1);
     this.checkpointOf = new Int32Array(cells).fill(-1);
     this.directiveGrid = new Uint8Array(cells);
+    this.corridorMask = new Uint8Array(cells);
     this.senseMask = new Uint8Array(cells);
     this.visible = new Uint8Array(cells);
     this.explored = new Uint8Array(cells);
@@ -576,6 +663,7 @@ export class World {
   /** Every change to standing goes through here, so the liaison can show where it came from. */
   gainStanding(amount: number, source: StandingSource): void {
     this.standing += amount;
+    if (amount > 0) this.standingEarned += amount;
     this.ledger[source] += amount;
     this.ledgerToday[source] += amount;
   }

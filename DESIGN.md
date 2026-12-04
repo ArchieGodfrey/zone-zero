@@ -33,9 +33,18 @@ a day lasts 12 minutes at 1×), from 06:00 on day 1.
 4. **Dawn (05:00–07:00)**: the **dawn review**. The Army grades your district against the others
    (standing), the Minister's request is judged and a new one set, and a **commendation** is
    offered. You pick it whenever you like; nothing pauses.
-5. **Win**: hold until the Army's relief column arrives at 06:00 on day 4 (three nights), or
-   eradicate the infection outright (no zombies, no carriers) any time from day 2.
+5. **Win**, by any of three routes, each with its progress shown under *Ways to win* in the story
+   panel:
+   - **Hold out** until the Army's relief column arrives at 06:00 on day 4 (three nights).
+   - **Eradicate**: no zombies and no carriers anywhere, any time from day 2. Progress is the
+     outbreaks contained so far (unconfirmed reports included).
+   - **Cure**: secure a hospital, gather **samples** (quarantined carriers, cured patients, sealed
+     homes that turn, and some zombies put down), and let the staffed hospital research them, using
+     medicine. Research can't outrun samples (12 for a cure); at 50% a vaccine unlocks *Vaccinate an
+     area*; at 100% *Release the cure* (40 medicine) wins.
    **Lose**: 12 breaches in one day, or fewer than a quarter of the population still safe.
+   After any win the end screen offers **Keep going (endless)**: the same city carries on with no
+   further win checks, until it falls.
 
 There is no expanding cordon and no pause between days. Progress comes from what you find in the
 fog, the standing you earn with the Army, and the commendations you collect.
@@ -513,6 +522,35 @@ gains −40%) · Field hospitals (every shelter treats the infected).
   A* for single trips.
 - The simulation has no DOM access, so it can move to a Web Worker behind the `Sim` facade when
   maps grow past 0.75 miles.
+
+## 13. Unlocks: earning new capabilities
+
+Most of the toolkit starts locked and is earned during the run (`sim/unlocks.ts` is the registry;
+each unlock lists every way to earn it, and the first one met grants it). Locked cards stay in the
+trays, greyed, saying how to earn them; *Capabilities* (K) lists everything with progress bars.
+
+| Source | How |
+|---|---|
+| Securing a building | Hold a public building for 30 s (3+ people inside, or a squad beside it, no attack for 10 s). Each kind teaches its own: police → K9, curfew, sealing homes; fire station → firebreak, closing bridges, noise traps, fallback lines; hospital → research, field hospital; community centre → radio, tip line, neighbourhood watch, militia; and so on |
+| Army standing | Total standing ever earned: snipers 40, K9 90, thermal cameras 120, armoured carrier 150, helicopter 220 |
+| Dawn doctrine | The dawn commendation offers two doctrine cards alongside the perks |
+| Equipment finds | Flares → fireworks, generators → floodlit generator, thermal cameras |
+| Research | The vaccine (see the cure route) |
+| Minister's thanks | Meeting a request grants one capability still locked |
+
+What there is to earn:
+
+- **Build**: fortified wall (twice the strength), testing tent, field hospital, food distribution
+  point, floodlit generator, noise trap.
+- **Units**: militia, sniper team, K9 team (sniffs carriers in crowds and homes), armoured carrier,
+  helicopter (flies straight, lifts people off a shelter), decoy car (a moving lure).
+- **Command**: radio broadcast, night curfew, fireworks, firebreak, close a bridge, vaccinate.
+- **Planning**: patrol routes, evacuation corridors (vehicle routing prefers them), contingency plans
+  (an area order or a shelter siren that waits for zombies to come near), fallback lines (a
+  barricade built, and paid for, only when zombies approach), sectors (named areas whose squads share
+  a stance, shown as cleared or not).
+- **Standing**: sealed homes, shelter roles (barracks, workshop, quarantine ward), the public tip
+  line (narrows unconfirmed reports), thermal cameras, neighbourhood watch, vaccine research.
 
 ## Backlog
 

@@ -1,0 +1,44 @@
+import type { PoiKind } from '../map/types.ts';
+import { EQUIPMENT_TEXT } from '../sim/exploration.ts';
+import { UNLOCKS, type UnlockId, type UnlockSource } from '../sim/unlocks.ts';
+import type { World } from '../sim/world.ts';
+
+const POI_NAME: Record<PoiKind, string> = {
+  hospital: 'a hospital',
+  police: 'a police station',
+  fire: 'a fire station',
+  school: 'a school',
+  pharmacy: 'a pharmacy',
+  supermarket: 'a supermarket',
+  hardware: 'a hardware store',
+  fuel: 'a fuel station',
+  community: 'a community centre',
+};
+
+/** One way to earn an unlock, with how far along it is when that can be measured (0–1). */
+export function sourceText(w: World, s: UnlockSource): { text: string; progress?: number } {
+  switch (s.kind) {
+    case 'start':
+      return { text: 'Available from the start' };
+    case 'doctrine':
+      return { text: 'Pick it at a dawn review' };
+    case 'standing':
+      return { text: `Earn ${s.at} standing with the Army (${Math.floor(w.standingEarned)} so far)`, progress: Math.min(1, w.standingEarned / s.at) };
+    case 'building': {
+      const holding = w.shelters.filter((x) => x.kind === s.poi && x.active && !x.secured);
+      const best = holding.reduce((m, x) => Math.max(m, x.securedFor), 0);
+      return { text: `Secure ${POI_NAME[s.poi]} (hold it 30 s with people inside or a squad beside it)`, progress: best > 0 ? Math.min(1, best / 30) : undefined };
+    }
+    case 'equipment':
+      return { text: `Find ${EQUIPMENT_TEXT[s.id].name.toLowerCase()} in a building` };
+    case 'research':
+      return { text: `Hospital research (${Math.round(w.vaccineResearch * 100)}%, ready at 50%)`, progress: Math.min(1, w.vaccineResearch / 0.5) };
+    case 'request':
+      return { text: "Meet one of the Minister's requests" };
+  }
+}
+
+/** Every way to earn an unlock, joined as one line. */
+export function howToUnlock(w: World, id: UnlockId): string {
+  return UNLOCKS[id].sources.map((s) => sourceText(w, s).text).join(' · or ');
+}

@@ -29,7 +29,7 @@ export function reportOutbreak(w: World, at: Point, seen: boolean): void {
   const off = seen ? 0 : REPORT_JITTER_M * Math.sqrt(w.rng.next());
   const x = at.x + Math.cos(a) * off;
   const y = at.y + Math.sin(a) * off;
-  w.outbreaks.push({ x, y, t: w.t, place: w.places.describe(x, y), radius, precise: seen, contained: false, quietSince: w.t });
+  w.outbreaks.push({ x, y, t: w.t, place: w.places.describe(x, y), radius, precise: seen, contained: false, quietSince: w.t, trueX: at.x, trueY: at.y });
 }
 
 /** Whether anything at a point is in view right now. */

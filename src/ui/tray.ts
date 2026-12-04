@@ -1,5 +1,7 @@
 import { Previews, type PreviewKind } from '../render/previews.ts';
-import { BARRICADE, COST, CREW, GUN_NEST, STRUCTURES, VEHICLES, WATCHTOWER, type VehicleKind } from '../sim/config.ts';
+import { ABILITY, BARRICADE, COST, CREW, GUN_NEST, SQUAD_ROLES, STRUCTURES, VEHICLES, WATCHTOWER, type VehicleKind } from '../sim/config.ts';
+import { UNLOCKS, type UnlockId } from '../sim/unlocks.ts';
+import { howToUnlock } from './unlocktext.ts';
 import type { Sim } from '../sim/sim.ts';
 import { STRUCTURE_TEXT } from '../sim/structures.ts';
 import type { Cost } from '../sim/types.ts';
@@ -8,17 +10,22 @@ import type { Controls, Tool } from './controls.ts';
 import { costHtml, esc } from './dom.ts';
 import { affordable } from './drafts.ts';
 
-export type TrayKind = 'build' | 'units';
+export type TrayKind = 'build' | 'units' | 'command';
 
 interface Item {
-  id: PreviewKind;
+  id: string;
+  /** A spinning model; command cards show a glyph instead. */
+  preview?: PreviewKind;
+  glyph?: string;
   name: string;
   key?: string;
   blurb: string;
   tip: string;
   cost: (sim: Sim) => Cost;
-  /** A tool to switch to, or a unit to commission on the spot. */
-  action: { tool: Tool } | { unit: 'crew' | VehicleKind };
+  /** Locked until earned; the card says how. */
+  unlock?: UnlockId;
+  /** A tool to switch to, a unit to commission on the spot, an instant order, or a pointer to where it lives. */
+  action: { tool: Tool } | { unit: 'crew' | VehicleKind } | { instant: 'radio' | 'curfew' } | { hint: string };
 }
 
 const PREVIEW_W = 120;
@@ -28,6 +35,7 @@ const REFRESH_MS = 300;
 const BUILD: Item[] = [
   {
     id: 'barricade',
+    preview: 'barricade',
     name: 'Barricade',
     key: '2',
     blurb: 'Drag across a street',
@@ -37,6 +45,7 @@ const BUILD: Item[] = [
   },
   {
     id: 'checkpoint',
+    preview: 'checkpoint',
     name: 'Checkpoint',
     key: '3',
     blurb: 'Screens evacuees',
@@ -46,6 +55,7 @@ const BUILD: Item[] = [
   },
   {
     id: 'watchtower',
+    preview: 'watchtower',
     name: STRUCTURE_TEXT.watchtower.name,
     key: '6',
     blurb: `Sees ${WATCHTOWER.vision} m, day and night`,
@@ -55,6 +65,7 @@ const BUILD: Item[] = [
   },
   {
     id: 'gunNest',
+    preview: 'gunNest',
     name: STRUCTURE_TEXT.gunNest.name,
     key: '7',
     blurb: `Shoots within ${GUN_NEST.range} m`,
@@ -64,6 +75,7 @@ const BUILD: Item[] = [
   },
   {
     id: 'depot',
+    preview: 'depot',
     name: STRUCTURE_TEXT.depot.name,
     key: '9',
     blurb: 'A forward base',
@@ -71,11 +83,34 @@ const BUILD: Item[] = [
     cost: () => STRUCTURES.depot.cost,
     action: { tool: 'depot' },
   },
+  {
+    id: 'wall',
+    preview: 'barricade',
+    name: 'Fortified wall',
+    blurb: 'A barricade twice as strong',
+    tip: `Drag across a street. Holds twice as long as a barricade. ${COST.barricade.materials * 2} materials per 3 m.`,
+    cost: () => ({ materials: COST.barricade.materials * 2 }),
+    unlock: 'fortifiedWall',
+    action: { tool: 'wall' },
+  },
+  ...(['testingTent', 'fieldHospital', 'foodPoint', 'generator', 'noiseTrap'] as const).map(
+    (k): Item => ({
+      id: k,
+      preview: k,
+      name: STRUCTURE_TEXT[k].name,
+      blurb: UNLOCKS[k].effect.split(':')[0],
+      tip: STRUCTURE_TEXT[k].effect,
+      cost: () => STRUCTURES[k].cost,
+      unlock: k,
+      action: { tool: k },
+    }),
+  ),
 ];
 
 const UNITS: Item[] = [
   {
     id: 'squad',
+    preview: 'squad',
     name: 'Squad',
     key: '4',
     blurb: 'Four soldiers, hunt nearby',
@@ -85,6 +120,7 @@ const UNITS: Item[] = [
   },
   {
     id: 'crew',
+    preview: 'crew',
     name: 'Work crew',
     blurb: 'Builds your orders',
     tip: 'Engineers who walk out and build whatever you order, nearest first. More crews build in parallel.',
@@ -93,6 +129,7 @@ const UNITS: Item[] = [
   },
   {
     id: 'car',
+    preview: 'car',
     name: VEHICLE_TEXT.car.name,
     blurb: 'Patrols, scouts, shoots',
     tip: VEHICLE_TEXT.car.effect,
@@ -101,6 +138,7 @@ const UNITS: Item[] = [
   },
   {
     id: 'van',
+    preview: 'van',
     name: VEHICLE_TEXT.van.name,
     blurb: 'Drives a squad out',
     tip: VEHICLE_TEXT.van.effect,
@@ -109,13 +147,126 @@ const UNITS: Item[] = [
   },
   {
     id: 'bus',
+    preview: 'bus',
     name: VEHICLE_TEXT.bus.name,
     blurb: `Evacuates ${VEHICLES.bus.capacity} at a time`,
     tip: VEHICLE_TEXT.bus.effect,
     cost: () => VEHICLES.bus.cost,
     action: { tool: 'bus' },
   },
+  ...(['militia', 'sniper', 'k9'] as const).map(
+    (role): Item => ({
+      id: role,
+      preview: 'squad',
+      name: UNLOCKS[role].name,
+      blurb: { militia: 'Cheap, half-trained', sniper: `Shoots to ${SQUAD_ROLES.sniper.range} m`, k9: 'Sniffs out carriers' }[role],
+      tip: `${UNLOCKS[role].effect}. Click where to post them.`,
+      cost: (sim) => sim.roleCost(role),
+      unlock: role,
+      action: { tool: role },
+    }),
+  ),
+  ...(['apc', 'heli', 'decoy'] as const).map(
+    (k): Item => ({
+      id: k,
+      preview: k,
+      name: VEHICLE_TEXT[k].name,
+      blurb: { apc: 'Armoured, carries a squad', heli: 'Flies over everything', decoy: 'Leads zombies away' }[k],
+      tip: VEHICLE_TEXT[k].effect,
+      cost: (sim) => sim.vehicleCost(k),
+      unlock: k,
+      action: { tool: k },
+    }),
+  ),
 ];
+
+const COMMAND: Item[] = [
+  {
+    id: 'radio',
+    glyph: '📻',
+    name: UNLOCKS.radio.name,
+    blurb: 'Calms the whole city',
+    tip: `${UNLOCKS.radio.effect}. Ready again after ${ABILITY.radio.cooldown / 60} min.`,
+    cost: () => ABILITY.radio.cost,
+    unlock: 'radio',
+    action: { instant: 'radio' },
+  },
+  {
+    id: 'curfew',
+    glyph: '☾',
+    name: UNLOCKS.curfew.name,
+    blurb: 'Indoors after dark',
+    tip: `${UNLOCKS.curfew.effect}. Click again to lift it.`,
+    cost: () => ({}),
+    unlock: 'curfew',
+    action: { instant: 'curfew' },
+  },
+  ...(['fireworks', 'firebreak', 'closeBridge', 'vaccinate'] as const).map(
+    (k): Item => ({
+      id: k,
+      glyph: { fireworks: '✷', firebreak: '⌧', closeBridge: '⊟', vaccinate: '✚' }[k],
+      name: UNLOCKS[k].name,
+      blurb: { fireworks: 'A loud lure, anywhere', firebreak: 'Knock down a house', closeBridge: 'Wall off a bridge', vaccinate: 'Immunise an area' }[k],
+      tip: `${UNLOCKS[k].effect}. Click the map.`,
+      cost: () => ABILITY[k].cost,
+      unlock: k,
+      action: { tool: k },
+    }),
+  ),
+  {
+    id: 'fallback',
+    glyph: '⤓',
+    name: UNLOCKS.fallback.name,
+    blurb: 'Built when zombies come',
+    tip: `${UNLOCKS.fallback.effect}. Drag the line; it is paid for when it is built.`,
+    cost: () => ({}),
+    unlock: 'fallback',
+    action: { tool: 'fallback' },
+  },
+  {
+    id: 'corridor',
+    glyph: '⇢',
+    name: UNLOCKS.corridors.name,
+    blurb: 'A route vehicles prefer',
+    tip: `${UNLOCKS.corridors.effect}. Click its stops, then Enter or double-click to finish.`,
+    cost: () => ({}),
+    unlock: 'corridors',
+    action: { tool: 'corridor' },
+  },
+  {
+    id: 'patrols',
+    glyph: '↻',
+    name: UNLOCKS.patrols.name,
+    blurb: 'Select squads first',
+    tip: `${UNLOCKS.patrols.effect}. Select squads, then choose "Patrol route…" on their orders.`,
+    cost: () => ({}),
+    unlock: 'patrols',
+    action: { hint: 'Select squads, then choose "Patrol route…" on their orders' },
+  },
+  {
+    id: 'sectors',
+    glyph: '▦',
+    name: UNLOCKS.sectors.name,
+    blurb: 'Shift+drag an area',
+    tip: `${UNLOCKS.sectors.effect}. Shift+drag a circle, then "Make it a sector".`,
+    cost: () => ({}),
+    unlock: 'sectors',
+    action: { hint: 'Shift+drag a circle, then choose "Make it a sector"' },
+  },
+  {
+    id: 'contingency',
+    glyph: '⚑',
+    name: UNLOCKS.contingency.name,
+    blurb: 'Orders that wait',
+    tip: `${UNLOCKS.contingency.effect}. Shift+drag a circle and pick a plan, or set one on a shelter.`,
+    cost: () => ({}),
+    unlock: 'contingency',
+    action: { hint: 'Shift+drag a circle and pick "When zombies come near…", or set an automatic siren on a shelter' },
+  },
+];
+
+const ITEMS: Record<TrayKind, Item[]> = { build: BUILD, units: UNITS, command: COMMAND };
+const TITLE: Record<TrayKind, string> = { build: 'Build', units: 'Units', command: 'Command' };
 
 /**
  * The card tray above the dock for building and recruiting: each card has a spinning model,
@@ -137,10 +288,24 @@ export class Tray {
     root.addEventListener('click', (e) => {
       const card = (e.target as HTMLElement).closest<HTMLElement>('[data-item]');
       if (!card) return;
-      const item = [...BUILD, ...UNITS].find((i) => i.id === card.dataset.item);
+      const item = [...BUILD, ...UNITS, ...COMMAND].find((i) => i.id === card.dataset.item);
       if (!item) return;
-      if ('tool' in item.action) controls.setTool(item.action.tool);
-      else controls.commission(item.action.unit);
+      const w = sim.world;
+      if (item.unlock && !sim.unlocked(item.unlock)) {
+        w.say('info', 'info', `${UNLOCKS[item.unlock].name} is locked. ${howToUnlock(w, item.unlock)}`);
+        return;
+      }
+      const a = item.action;
+      if ('tool' in a) controls.setTool(a.tool);
+      else if ('unit' in a) controls.commission(a.unit);
+      else if ('instant' in a) {
+        if (a.instant === 'radio') sim.use('radio');
+        else sim.setCurfew(!w.curfew);
+        this.refreshedAt = 0;
+        return;
+      } else {
+        w.say('info', 'info', a.hint);
+      }
       this.toggle(null);
     });
   }
@@ -156,18 +321,19 @@ export class Tray {
     if (!this.open) return;
     // Each time recruiting starts, units default to leaving from the command post.
     if (this.open === 'units') this.controls.spawnFrom = 'hq';
-    const items = this.open === 'build' ? BUILD : UNITS;
-    this.root.innerHTML = `<header><h3>${this.open === 'build' ? 'Build' : 'Units'}</h3></header>
+    const items = ITEMS[this.open];
+    this.root.innerHTML = `<header><h3>${TITLE[this.open]}</h3><span class="hint">Locked cards say how to earn them</span></header>
       <div class="cards">${items
         .map(
-          (i) => `<button class="tray-card" data-item="${i.id}" data-tip="${esc(i.tip)}">
-          <canvas width="${PREVIEW_W * 2}" height="${PREVIEW_H * 2}"></canvas>
+          (i) => `<button class="tray-card" data-item="${i.id}">
+          ${i.preview ? `<canvas data-preview="${i.preview}" width="${PREVIEW_W * 2}" height="${PREVIEW_H * 2}"></canvas>` : `<span class="card-glyph">${i.glyph ?? ''}</span>`}
           ${i.key ? `<span class="key">${i.key}</span>` : ''}
           <b>${esc(i.name)}</b><span class="blurb">${esc(i.blurb)}</span><span class="price"></span>
+          <span class="lock" hidden>🔒</span><i class="cooldown" hidden></i>
         </button>`,
         )
         .join('')}</div>`;
-    this.canvases = items.map((i, k) => ({ kind: i.id, canvas: this.root.querySelectorAll('canvas')[k] }));
+    this.canvases = [...this.root.querySelectorAll<HTMLCanvasElement>('canvas[data-preview]')].map((canvas) => ({ kind: canvas.dataset.preview as PreviewKind, canvas }));
     this.refreshedAt = 0;
   }
 
@@ -179,13 +345,23 @@ export class Tray {
     const now = performance.now();
     if (now - this.refreshedAt < REFRESH_MS) return;
     this.refreshedAt = now;
-    const items = this.open === 'build' ? BUILD : UNITS;
+    const items = ITEMS[this.open];
     const cards = this.root.querySelectorAll<HTMLElement>('.tray-card');
+    const w = this.sim.world;
     items.forEach((item, k) => {
       const cost = item.cost(this.sim);
       const card = cards[k];
-      card.classList.toggle('short', !affordable(cost, this.sim.world.stock));
-      card.classList.toggle('active', 'tool' in item.action && this.controls.tool === item.action.tool);
+      const locked = !!item.unlock && !this.sim.unlocked(item.unlock);
+      card.classList.toggle('locked', locked);
+      (card.querySelector('.lock') as HTMLElement).hidden = !locked;
+      const tip = locked && item.unlock ? `${item.tip}\n\nLocked. ${howToUnlock(w, item.unlock)}` : item.tip;
+      if (card.dataset.tip !== tip) card.dataset.tip = tip;
+      card.classList.toggle('short', !locked && !affordable(cost, w.stock));
+      card.classList.toggle('active', ('tool' in item.action && this.controls.tool === item.action.tool) || (item.id === 'curfew' && w.curfew));
+      const ready = w.cooldowns.get(item.id) ?? 0;
+      const cooling = (card.querySelector('.cooldown') as HTMLElement);
+      cooling.hidden = ready <= w.t;
+      if (ready > w.t) cooling.textContent = `${Math.ceil(ready - w.t)} s`;
       const price = card.querySelector('.price') as HTMLElement;
       const html = costHtml(cost);
       if (price.innerHTML !== html) price.innerHTML = html;

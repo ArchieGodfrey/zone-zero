@@ -10,6 +10,8 @@ import type { Intent } from './types.ts';
 import type { Civilian, Home, World } from './world.ts';
 
 const HOMES_BREACHED_HEADLINE_AT = 3;
+/** How dark it must be for the curfew to keep people in. */
+const CURFEW_DARK = 0.5;
 
 export const homeHeadcount = (h: Home) => h.residents + h.incubating.length;
 export const isHomeOccupied = (h: Home) => h.active && !h.breached && homeHeadcount(h) > 0;
@@ -89,12 +91,17 @@ export function updateHomes(w: World, dt: number): void {
     }
     if (h.residents <= 0) continue;
 
+    // Sealed homes let nobody out; under curfew, nobody leaves on their own after dark.
+    if (h.sealed) continue;
+    const curfew = w.curfew && w.dark > CURFEW_DARK;
     const d = directiveAtCell(w, h.cell);
     if (d !== 'stay') {
       h.releaseTimer -= dt;
       if (h.releaseTimer > 0) continue;
       h.releaseTimer = HOME.releaseInterval * w.rng.range(0.7, 1.3);
       release(w, h, intentFor(d));
+    } else if (curfew) {
+      continue;
     } else if (selfShelter > 0 && w.rng.next() < selfShelter * dt) {
       release(w, h, 'shelter');
     } else if (selfEvacuate > 0 && w.rng.next() < selfEvacuate * dt) {
@@ -148,14 +155,22 @@ export function breachHomeBy(w: World, h: Home): number {
 function breachHome(w: World, h: Home, cause: 'inside' | 'break-in'): void {
   const people = homeHeadcount(h);
   const share = Math.round(people * HOME.breachZombieShare);
-  const zombies = Math.min(HOME.maxBreachZombies, cause === 'inside' ? Math.max(1, share) : share);
+  // A sealed home is lost with everyone in it, but nothing gets out; the vaccinated don't turn.
+  const contained = cause === 'inside' && h.sealed;
+  const zombies = contained || h.immune ? 0 : Math.min(HOME.maxBreachZombies, cause === 'inside' ? Math.max(1, share) : share);
   const survivors = Math.min(HOME.maxBreachSurvivors, Math.max(0, people - zombies));
   h.residents = 0;
   h.incubating = [];
   h.breached = true;
   h.hp = 0;
   spawnAtDoors(w, h, zombies, (x, y) => w.spawnZombie(x, y));
-  if (cause === 'inside') reportOutbreak(w, h, seenAt(w, h));
+  if (contained) {
+    h.residents = 0;
+    w.samples++;
+    w.say('home-breached', 'warn', `A carrier turned inside a sealed home ${w.places.describe(h.x, h.y)}: nobody got out`, h);
+    return;
+  }
+  if (cause === 'inside' && zombies > 0) reportOutbreak(w, h, seenAt(w, h));
   spawnAtDoors(w, h, survivors, (x, y) => w.spawnCivilian(x, y, 'flee'));
   w.stats.turned += zombies;
   w.stats.homesBreached++;

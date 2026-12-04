@@ -1,5 +1,9 @@
 import type { Selection } from '../render/renderer.ts';
-import { HOME, SQUAD, VEHICLES } from '../sim/config.ts';
+import { ABILITY, CURE, HOME, SQUAD, VEHICLES } from '../sim/config.ts';
+import { SPECIALITY_TEXT } from '../sim/abilities.ts';
+import { researchBlocker, SECURE_SECONDS } from '../sim/progress.ts';
+import { UNLOCKS, UNLOCK_IDS } from '../sim/unlocks.ts';
+import type { Speciality } from '../sim/world.ts';
 import { DIRECTIVE_LABEL, directiveAtCell } from '../sim/directives.ts';
 import { homeHeadcount } from '../sim/homes.ts';
 import { headcount, KIND_TRAITS, maxHp, productionPerSecond, upgradeOptions, type UpgradeId } from '../sim/shelters.ts';
@@ -12,6 +16,9 @@ import { costHtml, esc, resourceIcon } from './dom.ts';
 import { circle, directiveButtons } from './orders.ts';
 
 const REFRESH_MS = 150;
+/** An automatic siren goes off when zombies come this close to the shelter. */
+const AUTO_SIREN_M = 150;
+const ROLE_NAME = { regular: 'Squad', militia: 'Militia', sniper: 'Sniper team', k9: 'K9 team' } as const;
 const NEIGHBOURHOOD_M = 60;
 
 const MODE_TEXT: Record<SquadMode, string> = {
@@ -44,6 +51,8 @@ export class Inspector {
   private html = '';
   private refreshedAt = 0;
   private current: Selection = null;
+  /** Starts drawing a patrol route for the selected squad. */
+  onPatrol: () => void = () => {};
   /** Home orders also cover the neighbours around it. */
   private neighbours = false;
 
@@ -107,13 +116,70 @@ export class Inspector {
         <dt>Door policy</dt><dd>${s.treatment ? 'Treating the infected' : s.screening ? 'Screening' : 'Open to all'}</dd>
       </dl>
 
-      <div class="actions">${buttons}</div>`;
+      ${this.securing(s)}
+      <div class="actions">${buttons}</div>
+      ${this.shelterPlans(s)}`;
+  }
+
+  /** Whether the building is secured, how close it is, and what securing it unlocks. */
+  private securing(s: Shelter): string {
+    const w = this.sim.world;
+    const teaches = UNLOCK_IDS.filter((id) => UNLOCKS[id].sources.some((src) => src.kind === 'building' && src.poi === s.kind));
+    const names = teaches.map((id) => `${w.unlocks.has(id) ? '✓' : '🔒'} ${UNLOCKS[id].name}`).join(' · ');
+    const status = s.secured
+      ? '<b class="good">Secured</b>'
+      : `Securing ${Math.floor(s.securedFor)}/${SECURE_SECONDS} s <span class="progress"><i style="width:${Math.round((s.securedFor / SECURE_SECONDS) * 100)}%"></i></span>
+         <span class="hint">Hold it with 3+ people inside or a squad beside it, with no attack for 10 s.</span>`;
+    let research = '';
+    if (s.kind === 'hospital' && s.secured) {
+      const blocker = researchBlocker(w);
+      research = `<h3>Cure research</h3>
+        <div>${Math.floor(w.vaccineResearch * 100)}% <span class="progress cure"><i style="width:${Math.round(w.vaccineResearch * 100)}%"></i></span> · samples ${w.samples}/${CURE.samplesNeeded}</div>
+        ${blocker ? `<p class="hint">${esc(blocker)}</p>` : ''}
+        ${w.vaccineResearch >= 1 ? `<button class="primary" data-cure>Release the cure ${costHtml(CURE.releaseCost)}</button>` : ''}`;
+    }
+    let roles = '';
+    if (this.sim.unlocked('specialise') && !s.speciality && !s.overrun) {
+      roles = `<h3>Give it a role</h3><div class="actions">${(Object.keys(SPECIALITY_TEXT) as Speciality[])
+        .map((r) => `<button data-role="${r}" data-tip="${esc(SPECIALITY_TEXT[r].effect)}"><span>${SPECIALITY_TEXT[r].name}</span><em>${esc(SPECIALITY_TEXT[r].effect)}</em></button>`)
+        .join('')}</div>`;
+    } else if (s.speciality) {
+      roles = `<p class="capability"><b>${SPECIALITY_TEXT[s.speciality].name}:</b> ${esc(SPECIALITY_TEXT[s.speciality].effect)}</p>`;
+    }
+    return `<div class="securing">${status}${teaches.length ? `<div class="teaches">Teaches: ${names}</div>` : ''}</div>${research}${roles}`;
+  }
+
+  private shelterPlans(s: Shelter): string {
+    const w = this.sim.world;
+    if (!this.sim.unlocked('contingency') || s.overrun) return '';
+    const planned = w.plans.some((p) => p.action.kind === 'siren' && p.action.shelter === s.id);
+    return planned
+      ? `<p class="hint">⚑ Its siren sounds by itself when zombies come within ${AUTO_SIREN_M} m.</p>`
+      : `<button data-auto-siren data-tip="A contingency plan: the siren sounds by itself the first time zombies come within ${AUTO_SIREN_M} m.">Sound the siren automatically</button>`;
   }
 
   private homeHtml(h: Home): string {
     const w = this.sim.world;
     const directive = directiveAtCell(w, h.cell);
-    const state = !h.active ? 'Outside the cordon' : h.breached ? 'Broken into' : homeHeadcount(h) === 0 ? 'Empty' : 'Occupied';
+    const state = !h.active
+      ? 'Outside the cordon'
+      : h.demolished
+        ? 'Knocked down'
+        : h.breached
+          ? 'Broken into'
+          : h.sealed
+            ? 'Sealed'
+            : homeHeadcount(h) === 0
+              ? 'Empty'
+              : 'Occupied';
+    const flags = [h.suspected ? '<b class="warn">Suspected carrier</b>' : '', h.immune ? '<b class="good">Vaccinated</b>' : ''].filter(Boolean).join(' · ');
+    const extra: string[] = [];
+    if (this.sim.unlocked('sealHome') && h.active && !h.breached && !h.sealed && !h.demolished) {
+      extra.push(`<button data-seal data-tip="Nothing gets in or out. If a carrier inside turns, the home is lost, but the infection stays inside.">Seal this home</button>`);
+    }
+    if (this.sim.unlocked('firebreak') && h.active && !h.demolished) {
+      extra.push(`<button data-firebreak data-tip="A crew knocks it down, opening a gap or blocking an alley.">Knock it down ${costHtml(ABILITY.firebreak.cost)}</button>`);
+    }
     const orders =
       h.active && !h.breached
         ? `<h3>Tell ${this.neighbours ? `everyone within ${NEIGHBOURHOOD_M} m` : 'this household'} to…</h3>
@@ -127,7 +193,9 @@ export class Inspector {
         <dt>Residents</dt><dd>${homeHeadcount(h)}</dd>
         <dt>Doors</dt><dd>${h.breached ? 'Broken' : `${Math.ceil(h.hp)} / ${h.maxHp} HP`}</dd>
       </dl>
+      ${flags ? `<p>${flags}</p>` : ''}
       ${orders}
+      ${extra.length ? `<div class="actions">${extra.join('')}</div>` : ''}
       <p class="hint">Zombies notice occupied homes within about 150 m. A break-in releases up to ${HOME.maxBreachZombies}.</p>`;
   }
 
@@ -135,8 +203,8 @@ export class Inspector {
     const w = this.sim.world;
     const mission = s.mission.kind === 'supply' ? w.shelters[s.mission.shelterId] : null;
     return `
-      <h2>Squad</h2>
-      <div class="sub">${MODE_TEXT[s.mode]}${mission ? ` from ${esc(mission.name)}` : ''}</div>
+      <h2>${s.elite ? 'National Guard' : ROLE_NAME[s.role]}</h2>
+      <div class="sub">${MODE_TEXT[s.mode]}${mission ? ` from ${esc(mission.name)}` : ''}${s.route ? ` · patrolling ${s.route.length} stops` : ''}</div>
       <dl>
         <dt>HP</dt><dd>${Math.floor(s.hp)} / ${squadMaxHp(s)}</dd>
         <dt>Magazine</dt><dd>${Math.floor(s.magazine)} / ${SQUAD.magazine}</dd>
@@ -151,6 +219,12 @@ export class Inspector {
         ['true', 'Fall back', 'Retreat to the nearest base, heal, then return to the post'],
         ['false', 'Stand', 'Fight on wherever it is'],
       ])}
+      ${
+        this.sim.unlocked('patrols')
+          ? `<div class="actions"><button data-patrol data-tip="Click each stop on the map; Enter or double-click to finish.">${s.route ? 'New patrol route…' : 'Patrol route…'}</button>
+             ${s.route ? '<button data-patrol-stop data-tip="Stop patrolling and hold the current stop.">Stop patrolling</button>' : ''}</div>`
+          : ''
+      }
 `;
   }
 
@@ -213,6 +287,19 @@ export class Inspector {
       this.sim.setBehaviour(sel.squads, sel.vehicles, set);
     }
     if (sel?.kind === 'shelter' && target.dataset.upgrade) this.sim.upgradeShelter(sel.shelter, target.dataset.upgrade as UpgradeId);
+    if (sel?.kind === 'shelter' && target.dataset.role) this.sim.specialise(sel.shelter, target.dataset.role as Speciality);
+    if (target.dataset.cure !== undefined) this.sim.releaseCure();
+    if (sel?.kind === 'shelter' && target.dataset.autoSiren !== undefined) {
+      const s = sel.shelter;
+      this.sim.addPlan({ kind: 'threat', x: s.x, y: s.y, radius: AUTO_SIREN_M }, { kind: 'siren', shelter: s.id }, `${s.name}'s siren sounds when zombies come near`);
+    }
+    if (sel?.kind === 'home' && target.dataset.seal !== undefined) this.sim.sealHome(sel.home);
+    if (sel?.kind === 'home' && target.dataset.firebreak !== undefined) this.sim.use('firebreak', sel.home.x, sel.home.y);
+    if (sel?.kind === 'group' && target.dataset.patrol !== undefined) this.onPatrol();
+    if (sel?.kind === 'group' && target.dataset.patrolStop !== undefined) {
+      const s = sel.squads[0];
+      if (s) this.sim.setPatrol([s], [{ x: s.x, y: s.y }]);
+    }
     if (sel?.kind === 'home' && target.dataset.home) {
       const h = sel.home;
       this.sim.setAreaDirective(this.neighbours ? circle(h.x, h.y, NEIGHBOURHOOD_M) : h.pts, target.dataset.home as Directive);

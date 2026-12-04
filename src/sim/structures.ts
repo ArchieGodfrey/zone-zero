@@ -1,5 +1,6 @@
 import { fire } from './combat.ts';
-import { GUN_NEST, NIGHT, SIREN, STRUCTURES, type StructureKind } from './config.ts';
+import { GUN_NEST, NIGHT, SIREN, STANDING, STRUCTURES, SUPPORT, type StructureKind } from './config.ts';
+import { relievePanic } from './panic.ts';
 import type { Structure, World } from './world.ts';
 
 export const STRUCTURE_TEXT: Record<StructureKind, { name: string; effect: string }> = {
@@ -7,6 +8,11 @@ export const STRUCTURE_TEXT: Record<StructureKind, { name: string; effect: strin
   gunNest: { name: 'Gun nest', effect: 'Shoots zombies within 26 m, using your ammo' },
   siren: { name: 'Siren', effect: 'For a minute, draws every zombie within earshot to it' },
   depot: { name: 'Supply depot', effect: 'A forward base: supply runs unload here and crews set out from here' },
+  testingTent: { name: 'Testing tent', effect: 'Screens everyone walking past and quarantines the carriers it catches' },
+  fieldHospital: { name: 'Field hospital', effect: 'Cures infected people nearby before they turn (1 medicine each)' },
+  foodPoint: { name: 'Food point', effect: 'Hands out rations, calming the city' },
+  generator: { name: 'Floodlit generator', effect: `Lights the street: full view ${SUPPORT.generator.vision} m around, night and day` },
+  noiseTrap: { name: 'Noise trap', effect: `Rattles for ${SUPPORT.noiseTrap.sounds} s every minute, drawing zombies in` },
 };
 
 export function completeStructure(w: World, kind: StructureKind, cell: number): Structure {
@@ -39,6 +45,7 @@ export function updateStructures(w: World, dt: number): void {
       changed = true;
       continue;
     }
+    support(w, s, dt);
     if (s.kind !== 'gunNest') continue;
     s.cooldown -= dt;
     if (s.cooldown > 0 || w.stock.ammo < 1) continue;
@@ -63,4 +70,42 @@ export function damageStructure(w: World, s: Structure): void {
   w.say('info', 'warn', `${STRUCTURE_TEXT[s.kind].name} destroyed ${w.places.describe(s.x, s.y)}`, s);
 }
 
-export const activeSirens = (w: World) => w.structures.filter((s) => s.kind === 'siren' && !s.dead);
+/** Lures sounding now: sirens, and noise traps during their rattle. */
+export const activeSirens = (w: World) => w.structures.filter((s) => !s.dead && (s.kind === 'siren' || (s.kind === 'noiseTrap' && rattling(w, s))));
+
+const rattling = (w: World, s: Structure) => (w.t + s.id) % SUPPORT.noiseTrap.every < SUPPORT.noiseTrap.sounds;
+
+/** The support structures' effects on the people around them. */
+function support(w: World, s: Structure, dt: number): void {
+  switch (s.kind) {
+    case 'testingTent': {
+      for (const c of w.civilians) {
+        if (c.dead || c.incubation < 0 || Math.hypot(c.x - s.x, c.y - s.y) > SUPPORT.testingTent.radius) continue;
+        if (w.rng.next() > SUPPORT.testingTent.detect * dt) continue;
+        c.dead = true;
+        w.stats.quarantined++;
+        w.samples++;
+        w.gainStanding(STANDING.quarantined, 'quarantines');
+      }
+      return;
+    }
+    case 'fieldHospital': {
+      s.cooldown -= dt;
+      if (s.cooldown > 0 || w.stock.medicine < 1) return;
+      const patient = w.civilians.find((c) => !c.dead && c.incubation >= 0 && Math.hypot(c.x - s.x, c.y - s.y) <= SUPPORT.fieldHospital.radius);
+      if (!patient) return;
+      patient.incubation = -1;
+      w.stock.medicine -= 1;
+      w.samples++;
+      s.cooldown = 1 / SUPPORT.fieldHospital.curesPerSec;
+      return;
+    }
+    case 'foodPoint': {
+      const need = SUPPORT.foodPoint.rationsPerSec * dt;
+      if (w.stock.rations < need) return;
+      w.stock.rations -= need;
+      relievePanic(w, SUPPORT.foodPoint.panicReliefPerSec * dt, 'food');
+      return;
+    }
+  }
+}

@@ -99,6 +99,9 @@ export const COLOR = {
   crew: 0xff9f1c,
   car: 0xe8ecf2,
   van: 0x3c6e9e,
+  apc: 0x5a6b45,
+  heli: 0x2f3a44,
+  decoy: 0xf06a3a,
   bus: 0xf2b134,
 };
 
@@ -107,6 +110,11 @@ export const STRUCTURE_COLOR: Record<StructureKind, number> = {
   gunNest: 0xff8a3d,
   siren: 0xf2c94c,
   depot: 0x7bd88f,
+  testingTent: 0xe8f0ff,
+  fieldHospital: 0xff5c7a,
+  foodPoint: 0x7fd47f,
+  generator: 0xffe27a,
+  noiseTrap: 0xffa040,
 };
 
 export const toCss = (color: number) => `#${color.toString(16).padStart(6, '0')}`;

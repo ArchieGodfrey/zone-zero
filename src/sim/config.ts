@@ -164,14 +164,48 @@ export const CREW = {
   barricadeWork: 1.2,
 } as const;
 
-export type StructureKind = 'watchtower' | 'gunNest' | 'siren' | 'depot';
+export type StructureKind = 'watchtower' | 'gunNest' | 'siren' | 'depot' | 'testingTent' | 'fieldHospital' | 'foodPoint' | 'generator' | 'noiseTrap';
 
 export const STRUCTURES: Record<StructureKind, { cost: Cost; work: number; hp: number }> = {
   watchtower: { cost: { materials: 50 }, work: 14, hp: 20 },
   gunNest: { cost: { materials: 60, ammo: 20 }, work: 12, hp: 16 },
   siren: { cost: { materials: 25 }, work: 5, hp: 6 },
   depot: { cost: { materials: 80 }, work: 20, hp: 30 },
+  testingTent: { cost: { materials: 50, medicine: 5 }, work: 10, hp: 12 },
+  fieldHospital: { cost: { materials: 80, medicine: 10 }, work: 18, hp: 20 },
+  foodPoint: { cost: { materials: 40, rations: 30 }, work: 8, hp: 12 },
+  generator: { cost: { materials: 60, fuel: 20 }, work: 10, hp: 14 },
+  noiseTrap: { cost: { materials: 20 }, work: 5, hp: 8 },
 };
+
+/** How each kind of squad differs from a regular one. */
+export const SQUAD_ROLES = {
+  regular: { hp: 8, range: 24, accuracy: 0, reload: 1, speed: 1, cost: null as Cost | null },
+  militia: { hp: 5, range: 20, accuracy: -0.2, reload: 1.2, speed: 1, cost: { materials: 40, ammo: 20 } as Cost },
+  sniper: { hp: 5, range: 60, accuracy: 0.25, reload: 3, speed: 0.8, cost: { materials: 90, ammo: 40 } as Cost },
+  k9: { hp: 6, range: 18, accuracy: -0.1, reload: 1.2, speed: 1.15, cost: { materials: 70, ammo: 20 } as Cost },
+} as const;
+
+/** K9 teams: how close they need to be to smell a carrier on the street or in a home. */
+export const K9 = { streetRadius: 14, homeRadius: 22 } as const;
+
+/** Command abilities: costs and cooldowns (seconds). */
+export const ABILITY = {
+  radio: { cost: {} as Cost, cooldown: 180, relief: 18 },
+  fireworks: { cost: { materials: 10 } as Cost, cooldown: 60, seconds: 20, panic: 4 },
+  firebreak: { cost: { materials: 30 } as Cost, cooldown: 0 },
+  closeBridge: { cost: { materials: 6 } as Cost, cooldown: 0, searchRadius: 40 },
+  vaccinate: { cost: { medicine: 20 } as Cost, cooldown: 30, radius: 60 },
+} as const;
+
+/** What the support structures do, per second unless noted. */
+export const SUPPORT = {
+  testingTent: { radius: 12, detect: 0.8 },
+  fieldHospital: { radius: 18, curesPerSec: 0.25 },
+  foodPoint: { panicReliefPerSec: 0.08, rationsPerSec: 0.03 },
+  generator: { vision: 45 },
+  noiseTrap: { every: 60, sounds: 10 },
+} as const;
 export const CHECKPOINT_WORK = 12;
 
 export const WATCHTOWER = { vision: 70 } as const;
@@ -182,7 +216,7 @@ export const SIREN_PREVIEW_M = 400;
 /** A siren draws every zombie within earshot for its duration, then falls silent and is removed. */
 export const SIREN = { seconds: 60, reachCost: 1600, recharge: 120 } as const;
 
-export type VehicleKind = 'car' | 'van' | 'bus';
+export type VehicleKind = 'car' | 'van' | 'bus' | 'apc' | 'heli' | 'decoy';
 
 export const VEHICLES = {
   car: {
@@ -200,6 +234,12 @@ export const VEHICLES = {
   },
   /** Carries one squad; comes with a squad aboard when commissioned. */
   van: { cost: { materials: 60, fuel: 25 } as Cost, speed: 8, hp: 12, vision: 30, fuelPerSec: 0.04, boardRange: 10 },
+  /** Armoured carrier: a van that can take a beating and run zombies down. */
+  apc: { cost: { materials: 150, fuel: 40 } as Cost, speed: 7, hp: 24, vision: 35, fuelPerSec: 0.06, ramDamage: 0.1 },
+  /** Flies straight over everything; lifts people off a shelter or carries a squad. */
+  heli: { cost: { materials: 200, fuel: 60 } as Cost, speed: 18, hp: 8, vision: 70, fuelPerSec: 0.15, capacity: 12 },
+  /** Drives with its siren on: zombies follow it. */
+  decoy: { cost: { materials: 30, fuel: 15 } as Cost, speed: 8, hp: 3, vision: 30, fuelPerSec: 0.03 },
   bus: { cost: { materials: 80, fuel: 30 } as Cost, speed: 6.5, hp: 10, vision: 25, fuelPerSec: 0.05, capacity: 30, loadPerSec: 2.5, pickupRadius: 60 },
 } as const;
 
@@ -238,7 +278,7 @@ export const CAMPAIGN = {
   /** The relief column arrives at 06:00 on this day; reaching it wins the run. */
   reliefDay: 4,
   /** Eradicating every zombie and carrier wins early, from this day on. */
-  eradicationFromDay: 3,
+  eradicationFromDay: 2,
   breachesAllowed: 12,
   /** The run is lost if fewer than this share of the starting population is still safe. */
   fallenBelowShare: 0.25,
@@ -258,6 +298,17 @@ export const CAMPAIGN = {
   minNestDistanceFromHq: 250,
   minSiteEdgeMetres: 60,
   dawnBonus: { materials: 120, rations: 60, ammo: 80, medicine: 5, fuel: 30 } as Cost,
+} as const;
+
+/** The cure route: research at a secured hospital, held back by samples, then a city-wide release. */
+export const CURE = {
+  /** Seconds of fully staffed research from nothing to a finished cure (a day and a half). */
+  researchSeconds: 1080,
+  /** Research can't get ahead of the samples: each one is worth this share of the work. */
+  samplesNeeded: 12,
+  /** At this share of the work, a vaccine for area use is ready. */
+  vaccineAt: 0.5,
+  releaseCost: { medicine: 40 } as Cost,
 } as const;
 
 export const CLOCK = {
@@ -292,6 +343,8 @@ export const VISION = {
   checkpoint: 30,
   civilian: 10,
   crew: 16,
+  /** Neighbourhood watch: what an occupied home sees of its street. */
+  watch: 9,
   /** Units hear a zombie this close, even behind them, and turn to face it. */
   hearing: 25,
   /** How long a unit keeps facing a threat before going back to scanning. */

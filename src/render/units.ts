@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  CapsuleGeometry,
   Color,
   ConeGeometry,
   CylinderGeometry,
@@ -24,6 +25,7 @@ import { COLOR, STRUCTURE_COLOR } from './palette.ts';
 import type { Sketch } from './sketch.ts';
 
 const MAX_BLUEPRINTS = 4096;
+const HELI_ALTITUDE_M = 22;
 const VEHICLE_TURN_RATE = 0.2;
 /** Footprint and height of what each order will become, for its blueprint. */
 const BLUEPRINT_SIZE: Record<JobKind, [number, number, number]> = {
@@ -33,6 +35,12 @@ const BLUEPRINT_SIZE: Record<JobKind, [number, number, number]> = {
   gunNest: [3.6, 1.2, 3.6],
   siren: [1.2, 6, 1.2],
   depot: [6, 3, 5],
+  testingTent: [4, 2.6, 4],
+  fieldHospital: [6, 3, 5],
+  foodPoint: [4, 2.2, 3],
+  generator: [2, 5, 2],
+  noiseTrap: [1.2, 1.2, 1.2],
+  firebreak: [CELL, 0.5, CELL],
 };
 const SIREN_PULSE_MS = 900;
 const SIREN_REACH_M = 45;
@@ -80,6 +88,25 @@ export function buildStructure(kind: StructureKind): Group {
       g.add(part(new CylinderGeometry(0.12, 0.16, 6, 6), METAL, 0, 3, 0));
       g.add(part(new ConeGeometry(0.7, 1.4, 10, 1, true).rotateZ(-Math.PI / 2), accent, 0.7, 6, 0));
       break;
+    case 'testingTent':
+      g.add(part(new ConeGeometry(2.8, 2.6, 4).rotateY(Math.PI / 4), lambert(0xe8f0ff), 0, 1.3, 0));
+      g.add(part(new BoxGeometry(0.9, 0.9, 0.12), accent, 0, 1.6, 1.4));
+      break;
+    case 'fieldHospital':
+      g.add(part(new BoxGeometry(6, 2.6, 4.5), lambert(0xf2f2f2), 0, 1.3, 0));
+      g.add(part(new BoxGeometry(1.6, 0.5, 0.12), accent, 0, 2.0, 2.3), part(new BoxGeometry(0.5, 1.6, 0.12), accent, 0, 2.0, 2.3));
+      break;
+    case 'foodPoint':
+      g.add(part(new BoxGeometry(4, 1, 2.4), CRATE, 0, 0.5, 0));
+      g.add(part(new BoxGeometry(4.4, 0.15, 3), accent, 0, 2.2, 0), part(new BoxGeometry(0.15, 2.2, 0.15), WOOD, 2, 1.1, 1.3), part(new BoxGeometry(0.15, 2.2, 0.15), WOOD, -2, 1.1, 1.3));
+      break;
+    case 'generator':
+      g.add(part(new BoxGeometry(1.8, 1.2, 1.2), METAL, 0, 0.6, 0));
+      g.add(part(new CylinderGeometry(0.1, 0.12, 5, 6), METAL, 0, 2.5, 0), part(new BoxGeometry(1.2, 0.4, 0.6), accent, 0, 5, 0));
+      break;
+    case 'noiseTrap':
+      g.add(part(new BoxGeometry(0.8, 0.6, 0.8), METAL, 0, 0.3, 0), part(new ConeGeometry(0.4, 0.7, 8, 1, true).rotateZ(-Math.PI / 2), accent, 0.5, 0.6, 0));
+      break;
     case 'depot':
       g.add(part(new BoxGeometry(6, 2.6, 5), lambert(0x8f9a86), 0, 1.3, 0));
       g.add(part(new BoxGeometry(6.4, 0.3, 5.4), accent, 0, 2.75, 0));
@@ -95,6 +122,19 @@ export function buildVehicle(kind: VehicleKind): Group {
     g.add(part(new BoxGeometry(4.4, 0.9, 1.9), lambert(COLOR.car), 0, 0.75, 0));
     g.add(part(new BoxGeometry(2.3, 0.7, 1.7), GLASS, -0.2, 1.5, 0));
     g.add(part(new BoxGeometry(0.3, 0.18, 1.2), lambert(0x2f6bff, 0x2f6bff), -0.2, 1.95, 0));
+  } else if (kind === 'apc') {
+    g.add(part(new BoxGeometry(6, 2, 2.7), lambert(COLOR.apc), 0, 1.3, 0));
+    g.add(part(new BoxGeometry(2.2, 0.8, 2.2), lambert(0x4a5838), -0.4, 2.6, 0));
+    g.add(part(new BoxGeometry(1.8, 0.2, 0.2), METAL, 1.2, 2.7, 0));
+  } else if (kind === 'heli') {
+    g.add(part(new CapsuleGeometry(1.1, 3, 4, 10).rotateZ(Math.PI / 2), lambert(COLOR.heli), 0, 1.4, 0));
+    g.add(part(new BoxGeometry(4.5, 0.4, 0.4), lambert(COLOR.heli), -3.2, 1.6, 0));
+    g.add(part(new BoxGeometry(11, 0.08, 0.5), METAL, 0, 2.7, 0), part(new BoxGeometry(0.5, 0.08, 11), METAL, 0, 2.7, 0));
+    g.add(part(new BoxGeometry(1.2, 0.8, 1.6), GLASS, 1.4, 1.6, 0));
+  } else if (kind === 'decoy') {
+    g.add(part(new BoxGeometry(4.4, 0.9, 1.9), lambert(COLOR.decoy), 0, 0.75, 0));
+    g.add(part(new BoxGeometry(2.3, 0.7, 1.7), GLASS, -0.2, 1.5, 0));
+    g.add(part(new ConeGeometry(0.4, 0.7, 8, 1, true).rotateZ(-Math.PI / 2), lambert(0xf2c94c, 0xf2c94c), 0.6, 2.1, 0));
   } else if (kind === 'van') {
     g.add(part(new BoxGeometry(5.6, 2.1, 2.2), lambert(COLOR.van), 0, 1.35, 0));
     g.add(part(new BoxGeometry(1.2, 0.8, 2.1), GLASS, 2.2, 1.85, 0));
@@ -177,7 +217,9 @@ export class Units {
       const target = -v.heading;
       const turn = Math.atan2(Math.sin(target - g.rotation.y), Math.cos(target - g.rotation.y));
       g.rotation.y += turn * VEHICLE_TURN_RATE;
-      const length = v.kind === 'bus' ? 10 : v.kind === 'van' ? 5.6 : 4.4;
+      const length = v.kind === 'bus' ? 10 : v.kind === 'van' || v.kind === 'apc' ? 6 : v.kind === 'heli' ? 11 : 4.4;
+      // A flying helicopter is drawn in the air.
+      g.position.y = v.kind === 'heli' && v.path ? HELI_ALTITUDE_M : 0;
       if (selected.has(v)) {
         marks.ring(v.x, v.y, length / 2 + 12 * px, 0.2, 2.5 * px, 0xffffff, 1);
         if (v.path && v.pathIndex < v.path.length) {
@@ -263,5 +305,6 @@ export class Units {
 function blueprintColour(job: Job): number {
   if (job.kind === 'barricade') return COLOR.barricadeTop;
   if (job.kind === 'checkpoint') return COLOR.checkpoint;
+  if (job.kind === 'firebreak') return COLOR.danger;
   return STRUCTURE_COLOR[job.kind];
 }

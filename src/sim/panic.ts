@@ -27,7 +27,11 @@ export type PanicSource =
   | 'strike'
   | 'stay-order'
   | 'quiet'
-  | 'community';
+  | 'community'
+  | 'food'
+  | 'radio'
+  | 'curfew'
+  | 'fireworks';
 
 /** Contributions fade over about this long, so the breakdown shows what's driving panic now. */
 const FLOW_WINDOW_S = 60;
@@ -39,7 +43,9 @@ function record(w: World, source: PanicSource, amount: number): void {
 export function addPanic(w: World, amount: number, source: PanicSource): void {
   if (amount <= 0) return;
   const before = w.panic;
-  w.panic = Math.min(100, w.panic + amount * w.mods.panicGain * (1 + NIGHT.panicGain * w.dark));
+  // A curfew takes much of the fear out of the night.
+  const night = NIGHT.panicGain * w.dark * (w.curfew ? 0.3 : 1);
+  w.panic = Math.min(100, w.panic + amount * w.mods.panicGain * (1 + night));
   record(w, source, w.panic - before);
   w.lastIncidentAt = w.t;
   w.day.peakPanic = Math.max(w.day.peakPanic, w.panic);

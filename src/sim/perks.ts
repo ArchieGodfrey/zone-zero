@@ -1,5 +1,6 @@
 import { maxHp } from './shelters.ts';
 import { createSquad } from './squads.ts';
+import { doctrineOptions, type UnlockId } from './unlocks.ts';
 import type { World } from './world.ts';
 
 export type PerkId =
@@ -109,6 +110,31 @@ export const PERKS: Record<PerkId, Perk> = {
     },
   },
 };
+
+/** A dawn choice: a one-off commendation, or a doctrine that unlocks a capability for the run. */
+export type Choice = PerkId | `doctrine:${UnlockId}`;
+
+export const isDoctrine = (c: Choice): c is `doctrine:${UnlockId}` => c.startsWith('doctrine:');
+
+/**
+ * Three cards: doctrines (new capabilities) come first while any remain to earn, so every dawn
+ * moves the player's options on; commendations fill the rest.
+ */
+export function rollChoices(w: World, n: number): Choice[] {
+  const doctrines = shuffle(w, doctrineOptions(w)).slice(0, DOCTRINE_CARDS).map((id): Choice => `doctrine:${id}`);
+  return [...doctrines, ...rollPerks(w, n - doctrines.length)];
+}
+
+const DOCTRINE_CARDS = 2;
+
+function shuffle<T>(w: World, items: T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(w.rng.next() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
 
 export function rollPerks(w: World, n: number): PerkId[] {
   const ids = Object.keys(PERKS) as PerkId[];

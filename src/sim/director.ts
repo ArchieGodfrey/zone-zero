@@ -4,7 +4,7 @@ import { CELL } from '../map/grid.ts';
 import type { PoiKind } from '../map/types.ts';
 import { isHealthy } from './civilians.ts';
 import { dayIndex, elapsedMinutes, updateDarkness } from './clock.ts';
-import { CAMPAIGN, CIVILIAN, CLOCK, CREW, OBJECTIVE_REWARD, SCORE, STANDING } from './config.ts';
+import { CAMPAIGN, CIVILIAN, CLOCK, CREW, CURE, OBJECTIVE_REWARD, SCORE, STANDING } from './config.ts';
 import { createCrew } from './logistics.ts';
 import { placeFinds } from './exploration.ts';
 import { settleRouteFields } from './fields.ts';
@@ -12,7 +12,8 @@ import { UNREACHED } from './flowfield.ts';
 import { homeHeadcount, openDoor, openHomes, populateHomes } from './homes.ts';
 import { briefingFor, headline } from './narrative.ts';
 import { OBJECTIVES, type ObjectiveId } from './objectives.ts';
-import { PERKS, rollPerks, type PerkId } from './perks.ts';
+import { isDoctrine, PERKS, rollChoices, type Choice } from './perks.ts';
+import { grant, grantForRequest, grantStarting, type UnlockId } from './unlocks.ts';
 import { activateShelters, headcount } from './shelters.ts';
 import { computeVision } from './vision.ts';
 import { mutate, mutationOrder } from './virus.ts';
@@ -23,10 +24,11 @@ const HQ_SEARCH_M = 450;
 const SITE_ATTEMPTS = 120;
 const MINUTES_PER_DAY = 24 * 60;
 const FIRST_NIGHTFALL_MIN = CLOCK.nightfall - CLOCK.startMinute;
-const ERADICATION_BONUS = 1000;
+const EARLY_WIN_BONUS = 1000;
 
 /** Sets up the whole map, the opening outbreak and the hidden ones to come; pauses on a briefing. */
 export function startCampaign(w: World): void {
+  grantStarting(w);
   const { grid } = w;
   grid.setZone({ x0: 0, y0: 0, x1: grid.w, y1: grid.h });
   w.zoneVersion++;
@@ -123,6 +125,7 @@ function review(w: World): void {
   if (met && objective) {
     w.objectivesMet++;
     w.gain(OBJECTIVE_REWARD);
+    grantForRequest(w);
   }
   w.gain(CAMPAIGN.dawnBonus);
   w.say(
@@ -131,13 +134,14 @@ function review(w: World): void {
     `Dawn review, day ${w.stage + 1}: ${Math.round(safeShare * 100)}% of the city is safe; standing ${gained >= 0 ? '+' : ''}${gained}.${objective ? ` Request "${objective.title}" ${met ? 'achieved' : 'missed'}.` : ''}`,
   );
 
-  if (w.stage + 1 >= CAMPAIGN.reliefDay) {
+  if (!w.endless && w.stage + 1 >= CAMPAIGN.reliefDay) {
     w.status = 'won';
+    w.winRoute = 'relief';
     headline(w, 'relief');
     w.say('run-won', 'good', `The Army's relief column has reached the city. ${saved(w).toLocaleString()} people saved.`);
     return;
   }
-  w.perkChoices = rollPerks(w, PERK_CHOICES);
+  w.perkChoices = rollChoices(w, PERK_CHOICES);
   w.say('review', 'info', 'A commendation is available: choose one when you are ready.');
   w.day = emptyDayStats();
   w.day.population = safeInZone(w);
@@ -169,19 +173,43 @@ export function checkOutcome(w: World): void {
     w.say('run-lost', 'danger', 'The city has fallen. Too few people are left to save.');
     return;
   }
-  if (w.stage + 1 >= CAMPAIGN.eradicationFromDay && isEradicated(w)) {
+  if (!w.endless && w.stage + 1 >= CAMPAIGN.eradicationFromDay && isEradicated(w)) {
     w.status = 'won';
+    w.winRoute = 'eradicate';
     w.eradicated = true;
     headline(w, 'day-secured');
     w.say('run-won', 'good', `The infection has been eradicated. ${saved(w).toLocaleString()} people saved.`);
   }
 }
 
-export function choosePerk(w: World, id: PerkId): boolean {
+export function choosePerk(w: World, id: Choice): boolean {
   if (!w.canAct || !w.perkChoices.includes(id)) return false;
-  PERKS[id].apply(w);
-  w.perks.push(id);
+  if (isDoctrine(id)) grant(w, id.slice('doctrine:'.length) as UnlockId, 'doctrine');
+  else {
+    PERKS[id].apply(w);
+    w.perks.push(id);
+  }
   w.perkChoices = [];
+  return true;
+}
+
+/** Ends the run in victory by releasing a finished cure across the city. */
+export function releaseCure(w: World): boolean {
+  if (w.status !== 'running' || w.endless || w.vaccineResearch < 1) return false;
+  if (!w.spend(CURE.releaseCost, 'releasing the cure')) return false;
+  for (const c of w.civilians) if (!c.dead) c.immune = true;
+  w.status = 'won';
+  w.winRoute = 'cure';
+  w.say('run-won', 'good', `The cure has been released. ${saved(w).toLocaleString()} people saved.`);
+  return true;
+}
+
+/** Plays on after a win: the city keeps going, with only the losing conditions left. */
+export function goEndless(w: World): boolean {
+  if (w.status !== 'won' || w.endless) return false;
+  w.endless = true;
+  w.status = 'running';
+  w.say('stage-started', 'info', 'Endless: the response carries on. How long can you hold?');
   return true;
 }
 
@@ -216,7 +244,8 @@ export function saved(w: World): number {
 }
 
 export function score(w: World): number {
-  const days = w.status === 'won' ? CAMPAIGN.reliefDay - 1 : w.stage;
+  // A win counts every day to relief; an endless run keeps adding days beyond that.
+  const days = w.winRoute ? Math.max(CAMPAIGN.reliefDay - 1, w.stage) : w.stage;
   return Math.max(
     0,
     Math.round(
@@ -225,7 +254,7 @@ export function score(w: World): number {
         w.objectivesMet * SCORE.perObjective -
         w.stats.breaches * SCORE.perBreach +
         w.standing +
-        (w.eradicated ? ERADICATION_BONUS : 0),
+        (w.winRoute === 'eradicate' || w.winRoute === 'cure' ? EARLY_WIN_BONUS : 0),
     ),
   );
 }
@@ -287,7 +316,7 @@ function seedCarriers(w: World, at: { x: number; y: number }, n: number): void {
   const nearby = w.homes.filter((h) => h.active && h.residents > 0 && Math.hypot(h.x - at.x, h.y - at.y) <= CAMPAIGN.carrierRadius);
   for (let i = 0; i < n && nearby.length > 0; i++) {
     const h = w.rng.pick(nearby);
-    if (h.residents <= 0) continue;
+    if (h.residents <= 0 || h.immune) continue;
     h.residents--;
     h.incubating.push(w.rng.range(...CAMPAIGN.carrierIncubation));
   }

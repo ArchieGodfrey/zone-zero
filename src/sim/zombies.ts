@@ -117,7 +117,8 @@ function nearestTarget(w: World, z: Zombie): { at: { x: number; y: number }; hit
     }
   };
   for (const c of w.crews) if (!c.dead) consider(c, () => damageCrew(w, c));
-  for (const v of w.vehicles) if (!v.dead) consider(v, () => damageVehicle(w, v));
+  // A helicopter in the air is out of reach.
+  for (const v of w.vehicles) if (!v.dead && !(v.kind === 'heli' && v.path)) consider(v, () => damageVehicle(w, v));
   for (const s of w.structures) if (!s.dead) consider(s, () => damageStructure(w, s));
   return best;
 }

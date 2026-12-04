@@ -95,6 +95,9 @@ export function createShelters(w: World): void {
       starvingCarry: 0,
       crewTimer: 0,
       sirenReadyAt: 0,
+      securedFor: 0,
+      secured: false,
+      speciality: null,
     });
   }
 }
@@ -174,7 +177,11 @@ export function updateShelters(w: World, dt: number): void {
     if (s.incubating.length > 0) {
       let turned = 0;
       s.incubating = s.incubating.map((t) => t - dt).filter((t) => (t > 0 ? true : (turned++, false)));
-      if (turned > 0) insideOutbreak(w, s, turned);
+      if (turned > 0 && s.speciality === 'quarantine') {
+        // Held in isolation: they turn, but nobody else is caught and nothing gets out.
+        w.stats.turned += turned;
+        w.samples += turned;
+      } else if (turned > 0) insideOutbreak(w, s, turned);
     }
     if (s.overrun) continue;
 
@@ -315,7 +322,7 @@ function consumeRations(w: World, dt: number): void {
 function produce(w: World, s: Shelter, dt: number): void {
   const out = productionPerSecond(w, s);
   if (!out) return;
-  const amount = out.perSec * dt;
+  const amount = out.perSec * dt * (s.speciality === 'workshop' ? 1.5 : 1);
   const safe = !w.zombieHash.nearest(s.x, s.y, SHELTER.trickleSafeRadius, (z) => !z.dead);
   const delivered = safe ? amount * SHELTER.trickleShare : 0;
   w.stock[out.resource] += delivered;

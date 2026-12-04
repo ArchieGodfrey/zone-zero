@@ -1,6 +1,6 @@
 import { pointInPolygon } from '../map/geom.ts';
 import type { Pt } from '../map/types.ts';
-import { SQUAD } from '../sim/config.ts';
+import { ABILITY, SQUAD } from '../sim/config.ts';
 import { directiveAtCell } from '../sim/directives.ts';
 import { homeHeadcount } from '../sim/homes.ts';
 import type { Sim } from '../sim/sim.ts';
@@ -9,6 +9,8 @@ import type { Controls, PendingOrder } from './controls.ts';
 import { costHtml } from './dom.ts';
 
 const REFRESH_MS = 300;
+/** A contingency plan on an area trips when zombies come this far beyond its edge. */
+const PLAN_REACH_M = 60;
 const ANCHOR_GAP_PX = 14;
 const EDGE_PX = 12;
 
@@ -94,6 +96,12 @@ export class OrderBar {
   private render(): string {
     const pending = this.controls.pending;
     const sel = this.controls.selection;
+    const tool = this.controls.tool;
+    if (tool === 'patrol' || tool === 'corridor') {
+      const stops = this.controls.route.length;
+      return `<div class="hint">Click each stop${stops ? ` (${stops} so far)` : ''} · <kbd>⏎</kbd> or double-click to finish · <kbd>Esc</kbd> to cancel</div>`;
+    }
+    if (tool === 'fallback') return '<div class="hint">Drag the line to fall back to. It is built, and paid for, only when zombies come near</div>';
     if (pending) {
       const carsOnly = pending === 'drive' && sel?.kind === 'group' && sel.vehicles.every((v) => v.kind === 'car');
       const hint = carsOnly ? 'Click where it should patrol: it drives there, then circles the streets around it' : PENDING_HINT[pending];
@@ -123,7 +131,8 @@ export class OrderBar {
       sections.push(`<header class="summary"><b>This area</b> ${homes} homes · ${residents} residents · ${people} on the street
         <button class="link close" data-order="close" aria-label="Close">✕</button></header>
         ${directiveButtons(current, 'data-directive', true)}
-        <button class="link clear" data-directive="clear" data-tip="Lift this area's order: residents go back to staying at home.">Clear the area order</button>`);
+        <button class="link clear" data-directive="clear" data-tip="Lift this area's order: residents go back to staying at home.">Clear the area order</button>
+        ${this.planning()}`);
     }
     const units: string[] = [];
     if (squads.length) units.push(`${squads.length} squad${squads.length > 1 ? 's' : ''}`);
@@ -136,6 +145,9 @@ export class OrderBar {
         buttons.push(
           `<button data-order="defend" data-tip="Then click where they should hold. They hunt within 120 m of it.">Defend here…</button>`,
           `<button data-order="supply" data-tip="Then click a producing building. They ferry its stock to the nearest base until told otherwise.">Supply run…</button>`,
+          ...(this.sim.unlocked('patrols')
+            ? [`<button data-order="patrol" data-tip="Then click each stop on the map; Enter or double-click to finish. They walk the loop, holding each stop for a moment.">Patrol route…</button>`]
+            : []),
           `<button data-order="disband" data-tip="Send them home and get half the cost back.">Disband ${costHtml(refund)}</button>`,
         );
       }
@@ -147,6 +159,21 @@ export class OrderBar {
       sections.push(`<div class="units"><span class="label">${units.join(' · ')}</span>${buttons.join('')}</div>`);
     }
     return sections.join('');
+  }
+
+  /** The area's planning options, for whatever has been unlocked. */
+  private planning(): string {
+    const sim = this.sim;
+    const buttons: string[] = [];
+    if (sim.unlocked('contingency')) {
+      buttons.push(
+        `<button data-order="plan-shelter" data-tip="A plan that waits: the moment zombies come within ${PLAN_REACH_M} m of this area, everyone in it goes to shelter.">Shelter when zombies near</button>`,
+        `<button data-order="plan-evacuate" data-tip="A plan that waits: the moment zombies come within ${PLAN_REACH_M} m of this area, everyone in it evacuates.">Evacuate when zombies near</button>`,
+      );
+    }
+    if (sim.unlocked('sectors')) buttons.push(`<button data-order="sector" data-tip="Name this area as a sector: set its squads' stance together and watch it get cleared.">Make it a sector</button>`);
+    if (sim.unlocked('vaccinate')) buttons.push(`<button data-order="vaccinate" data-tip="Everyone within ${ABILITY.vaccinate.radius} m of the middle becomes immune.">Vaccinate ${costHtml(ABILITY.vaccinate.cost)}</button>`);
+    return buttons.length ? `<div class="planning"><span class="label">Plans</span>${buttons.join('')}</div>` : '';
   }
 
   private onAction(e: PointerEvent): void {
@@ -161,6 +188,22 @@ export class OrderBar {
     } else if (order === 'disband') {
       this.sim.disbandSquads(sel.squads);
       this.controls.select(sel.area || sel.vehicles.length ? { ...sel, squads: [] } : null);
+    } else if (order === 'patrol') {
+      this.controls.setTool('patrol');
+    } else if (order === 'sector' && sel.area) {
+      if (this.sim.addSector(sel.area, 'hunt')) this.controls.select(null);
+    } else if (order === 'vaccinate' && sel.area) {
+      const c = centre(sel.area);
+      if (this.sim.use('vaccinate', c.x, c.y)) this.controls.select(null);
+    } else if ((order === 'plan-shelter' || order === 'plan-evacuate') && sel.area) {
+      const c = centre(sel.area);
+      const r = Math.max(...sel.area.map(([x, y]) => Math.hypot(x - c.x, y - c.y))) + PLAN_REACH_M;
+      const directive: Directive = order === 'plan-shelter' ? 'shelter' : 'evacuate';
+      const label = `${directive === 'shelter' ? 'Shelter' : 'Evacuate'} ${this.sim.world.places.describe(c.x, c.y)} when zombies come near`;
+      if (this.sim.addPlan({ kind: 'threat', x: c.x, y: c.y, radius: r }, { kind: 'directive', polygon: sel.area, directive, target: -1 }, label)) {
+        this.sim.world.say('info', 'good', `Planned: ${label}`, c);
+        this.controls.select(null);
+      }
     } else if (order === 'defend' || order === 'supply' || order === 'send-to' || order === 'drive') {
       this.controls.beginPending(order);
     } else if (directive && sel.area) {
@@ -171,6 +214,8 @@ export class OrderBar {
     this.update(true);
   }
 }
+
+const centre = (area: Pt[]) => ({ x: area.reduce((t, p) => t + p[0], 0) / area.length, y: area.reduce((t, p) => t + p[1], 0) / area.length });
 
 /** A circle of ground as a polygon, for "this home and its neighbours". */
 export function circle(x: number, y: number, r: number, points = 24): Pt[] {

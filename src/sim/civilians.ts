@@ -18,6 +18,12 @@ export const isHealthy = (c: Civilian) => c.incubation < 0;
 export const isSymptomatic = (c: Civilian) => c.incubation >= 0 && c.incubation < CIVILIAN.symptomaticAt;
 
 export function infect(w: World, c: Civilian): void {
+  // Vaccinated people are knocked about but not infected.
+  if (c.immune) {
+    c.intent = 'flee';
+    c.timer = CIVILIAN.fleeSeconds;
+    return;
+  }
   c.incubation = w.rng.range(...CIVILIAN.incubation) * (w.mutations.includes('dormant') ? VIRUS.longIncubation : 1);
   c.intent = 'flee';
   c.timer = CIVILIAN.fleeSeconds;
@@ -156,6 +162,7 @@ function screen(w: World, c: Civilian): void {
   if (isSymptomatic(c) || w.rng.next() < detect) {
     c.dead = true;
     w.stats.quarantined++;
+    w.samples++;
     w.gainStanding(STANDING.quarantined, 'quarantines');
     w.say('checkpoint', 'good', 'Checkpoint quarantined an infected evacuee', c);
   } else {

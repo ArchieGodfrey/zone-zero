@@ -6,6 +6,7 @@ import { alerts, type Hotspot } from './sim/hotspots.ts';
 import { Sim } from './sim/sim.ts';
 import { AgentCard } from './ui/agentcard.ts';
 import { ArmyPanel } from './ui/army.ts';
+import { CapabilitiesPanel } from './ui/capabilities.ts';
 import { Briefing } from './ui/briefing.ts';
 import { CommendationPanel } from './ui/commendation.ts';
 import { Controls } from './ui/controls.ts';
@@ -99,15 +100,20 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     ['inspector', 'h2, .sub'],
     ['briefing', 'header'],
     ['army', 'header'],
+    ['capabilities', 'header'],
   ] as const) {
     makeDraggable(el(id), handle);
   }
   const situation = new SituationPanel(el('situation'), sim, (x, y) => controls.flyTo(x, y));
   const toasts = new Toasts(el('toasts'), el('feedback'), (x, y) => controls.flyTo(x, y));
   const inspector = new Inspector(el('inspector'), sim);
+  inspector.onPatrol = () => controls.setTool('patrol');
   const orders = new OrderBar(el('orders'), sim, controls, (x, y) => renderer.groundToScreen(x, y));
   const briefing = new Briefing(el('briefing'), sim, (x, y) => controls.flyTo(x, y));
   const army = new ArmyPanel(el('army'), sim, (id) => controls.targetRequest(id));
+  const capabilities = new CapabilitiesPanel(el('capabilities'), sim, (x, y) => controls.flyTo(x, y));
+  controls.onToggleCapabilities = () => capabilities.toggle();
+  el('capabilities-open').addEventListener('click', () => capabilities.toggle());
   const commendation = new CommendationPanel(el('commendation'), sim);
   const modal = new Modal(el('modal'), sim, {
     onRunEnded: (score) => recordScore(loaded.dailyKey, score),
@@ -187,6 +193,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     orders.update();
     briefing.update(!el('inspector').hidden);
     army.update();
+    capabilities.update();
     commendation.update();
     situation.update();
     agentCard.update();

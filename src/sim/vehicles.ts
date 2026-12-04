@@ -17,6 +17,18 @@ export const VEHICLE_TEXT: Record<VehicleKind, { name: string; effect: string }>
     name: 'Patrol car',
     effect: 'Fast and far-sighted: patrols the streets around where you send it, scouts the fog and collects finds. Its two officers stop to shoot zombies within 18 m, using your ammo. Burns fuel.',
   },
+  apc: {
+    name: 'Armoured carrier',
+    effect: 'Comes with a squad aboard and drives it where you click. Heavily armoured: it ploughs through zombies with barely a scratch.',
+  },
+  heli: {
+    name: 'Helicopter',
+    effect: `Flies straight over everything. Carries a squad anywhere, or sent to a shelter it lifts up to ${VEHICLES.heli.capacity} people off the roof and out of the zone.`,
+  },
+  decoy: {
+    name: 'Decoy car',
+    effect: 'Drives with its siren on: zombies within earshot follow it. Lead hordes away, or into a trap.',
+  },
   van: {
     name: 'Squad van',
     effect: 'Comes with a squad aboard and drives it wherever you click, where it gets off and takes up its post. Back at base, it carries newly recruited squads to their posts; right-click a squad to pick it up. Burns fuel.',
@@ -46,6 +58,7 @@ export function createVehicle(w: World, kind: VehicleKind, at: Point): Vehicle {
     engage: true,
     arrival: 'patrol',
     cargo: null,
+    liftFrom: -1,
     dropAt: null,
     collect: -1,
     gunCooldown: 0,
@@ -74,14 +87,16 @@ export function orderVehicle(w: World, v: Vehicle, x: number, y: number): boolea
   v.state = 'driving';
   v.pickup = v.kind === 'bus' ? spot : null;
   v.post = v.kind === 'car' ? spot : null;
-  v.dropAt = v.kind === 'van' && v.cargo ? spot : null;
+  v.dropAt = CARRIERS.has(v.kind) && v.cargo ? spot : null;
+  // A helicopter sent empty to a shelter lifts people off its roof.
+  v.liftFrom = v.kind === 'heli' && !v.cargo ? (w.shelters.find((s) => s.active && !s.overrun && s.occupants > 0 && Math.hypot(s.x - spot.x, s.y - spot.y) < HELI_LIFT_M)?.id ?? -1) : -1;
   v.collect = -1;
   return true;
 }
 
 /** Sends an empty van to collect a squad, which waits where it is. */
 export function orderCollect(w: World, v: Vehicle, squad: Squad): boolean {
-  if (v.kind !== 'van' || v.cargo || squad.dead) return false;
+  if (!CARRIERS.has(v.kind) || v.cargo || squad.dead) return false;
   const goal = w.grid.nearestOpen(w.grid.cellAt(squad.x, squad.y), 6);
   if (goal < 0 || !route(w, v, goal)) return false;
   orderDefend(w, squad, squad.x, squad.y);
@@ -130,6 +145,7 @@ function act(w: World, v: Vehicle, dt: number): void {
   const cell = w.grid.cellAt(v.x, v.y);
   // A patrol car stops to fight anything that gets close.
   if (v.kind === 'car' && shoot(w, v, dt)) return;
+  if (v.kind === 'heli') return fly(w, v, dt);
   const moving = v.state === 'driving' || v.state === 'evacuating' || (v.state === 'patrolling' && v.path !== null);
   if (moving) {
     const burn = spec.fuelPerSec * dt;
@@ -141,7 +157,7 @@ function act(w: World, v: Vehicle, dt: number): void {
     v.stranded = false;
     w.stock.fuel -= burn;
     const arrived = walkPath(w, v, spec.speed * dt, cell, false);
-    if (v.kind === 'car') ram(w, v);
+    if (v.kind === 'car' || v.kind === 'apc') ram(w, v);
     if (v.dead || !arrived) return;
     if (v.state === 'patrolling') {
       v.pause = VEHICLES.car.patrolPause;
@@ -151,7 +167,7 @@ function act(w: World, v: Vehicle, dt: number): void {
 
   switch (v.state) {
     case 'driving':
-      if (v.kind === 'van') {
+      if (CARRIERS.has(v.kind)) {
         arriveVan(w, v);
         return;
       }
@@ -172,7 +188,8 @@ function act(w: World, v: Vehicle, dt: number): void {
 
 /** A moving patrol car runs down any zombie in its way, taking damage for each. */
 function ram(w: World, v: Vehicle): void {
-  const { reach, damage } = VEHICLES.car.ram;
+  const { reach } = VEHICLES.car.ram;
+  const damage = v.kind === 'apc' ? VEHICLES.apc.ramDamage : VEHICLES.car.ram.damage;
   const hit: Zombie[] = [];
   w.zombieHash.forEachWithin(v.x, v.y, reach, (z) => {
     if (!z.dead) hit.push(z);
@@ -201,6 +218,78 @@ function shoot(w: World, v: Vehicle, dt: number): boolean {
     v.gunCooldown = gun.reload;
   }
   return true;
+}
+
+/** Vehicles that carry a squad: it gets off where they're sent. */
+const CARRIERS = new Set<VehicleKind>(['van', 'apc', 'heli']);
+export const carries = (v: Vehicle) => CARRIERS.has(v.kind);
+const HELI_LIFT_M = 40;
+
+/**
+ * Helicopter movement: straight at its next stop, ignoring the ground. Lifts people from a shelter
+ * when sent to one empty, flies them out over the cordon, then comes back.
+ */
+function fly(w: World, v: Vehicle, dt: number): void {
+  const spec = VEHICLES.heli;
+  const goal = v.path?.[v.pathIndex];
+  if (goal === undefined) {
+    v.path = null;
+    if (v.state === 'driving') arriveHeli(w, v);
+    return;
+  }
+  const burn = spec.fuelPerSec * dt;
+  if (w.stock.fuel < burn) {
+    if (!v.stranded) w.say('info', 'warn', 'The helicopter is out of fuel', v);
+    v.stranded = true;
+    return;
+  }
+  v.stranded = false;
+  w.stock.fuel -= burn;
+  const tx = w.grid.centreX(goal);
+  const ty = w.grid.centreY(goal);
+  const d = Math.hypot(tx - v.x, ty - v.y);
+  const step = spec.speed * dt;
+  if (d <= step) {
+    v.x = tx;
+    v.y = ty;
+    v.path = null;
+    if (v.state === 'evacuating') return unload(w, v);
+    arriveHeli(w, v);
+    return;
+  }
+  v.x += ((tx - v.x) / d) * step;
+  v.y += ((ty - v.y) / d) * step;
+}
+
+function arriveHeli(w: World, v: Vehicle): void {
+  const s = v.liftFrom >= 0 ? w.shelters[v.liftFrom] : undefined;
+  v.liftFrom = -1;
+  if (!s || v.cargo || s.overrun) return arriveVan(w, v);
+  const n = Math.min(VEHICLES.heli.capacity, s.occupants);
+  s.occupants -= n;
+  v.passengers = n;
+  const carriers = Math.min(s.incubating.length, Math.round((n * s.incubating.length) / Math.max(1, n + s.incubating.length)));
+  for (let k = 0; k < carriers; k++) v.carriers.push(s.incubating.pop() as number);
+  v.pickup = null;
+  w.say('info', 'good', `The helicopter lifted ${n} people off ${s.name}`, s);
+  const edge = nearestEdge(w, v);
+  if (edge < 0) return;
+  v.path = [edge];
+  v.pathIndex = 0;
+  v.state = 'evacuating';
+}
+
+function nearestEdge(w: World, v: Vehicle): number {
+  let best = -1;
+  let bestD = Infinity;
+  for (const c of w.exitCells) {
+    const d = Math.hypot(w.grid.centreX(c) - v.x, w.grid.centreY(c) - v.y);
+    if (d < bestD) {
+      best = c;
+      bestD = d;
+    }
+  }
+  return best;
 }
 
 /** At the end of a van's drive: drop its squad, or collect the one it came for, then head back. */
@@ -324,6 +413,7 @@ function unload(w: World, v: Vehicle): void {
     if (atCheckpoint && w.rng.next() < detect) {
       caught++;
       w.stats.quarantined++;
+      w.samples++;
     } else {
       recordBreach(w, 'An infected bus passenger left the zone', v);
     }
@@ -372,7 +462,8 @@ function nearestExit(w: World, v: Vehicle): number {
 
 function route(w: World, v: Vehicle, goal: number): boolean {
   if (goal < 0) return false;
-  v.path = findDrivePath(w.grid, w.grid.cellAt(v.x, v.y), goal);
+  // Helicopters fly straight there.
+  v.path = v.kind === 'heli' ? [goal] : findDrivePath(w.grid, w.grid.cellAt(v.x, v.y), goal, w.corridors.length > 0 ? w.corridorMask : undefined);
   v.pathIndex = 0;
   return v.path !== null;
 }

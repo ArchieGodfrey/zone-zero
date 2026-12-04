@@ -2,6 +2,7 @@ import { rank } from '../sim/army.ts';
 import { OBJECTIVES, objectiveStatus } from '../sim/objectives.ts';
 import type { Sim } from '../sim/sim.ts';
 import { dayClock, el, esc } from './dom.ts';
+import { missionHtml } from './mission.ts';
 
 const REFRESH_MS = 200;
 
@@ -13,6 +14,7 @@ export class Hud {
   private readonly sim: Sim;
   private refreshedAt = 0;
   private logSeq = -1;
+  private missionHtml = '';
 
   constructor(sim: Sim, title: string, attribution: string, onFocus: (x: number, y: number) => void) {
     this.sim = sim;
@@ -26,6 +28,9 @@ export class Hud {
       const collapsed = logbox.classList.toggle('collapsed');
       localStorage.setItem(LOG_COLLAPSED_KEY, collapsed ? '1' : '0');
     });
+    el('mission-body').addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('[data-mission="cure"]')) sim.releaseCure();
+    });
     el('title').textContent = title;
     el('attribution').textContent = attribution;
   }
@@ -35,6 +40,12 @@ export class Hud {
     if (now - this.refreshedAt < REFRESH_MS) return;
     this.refreshedAt = now;
     const w = this.sim.world;
+
+    const mission = missionHtml(this.sim);
+    if (mission !== this.missionHtml) {
+      this.missionHtml = mission;
+      el('mission-body').innerHTML = mission;
+    }
 
     const others = w.rivals.length + 1;
     el('liaison-summary').innerHTML = `Standing <b>${Math.floor(w.standing).toLocaleString()}</b> · priority <b>#${rank(w)}</b> of ${others}`;

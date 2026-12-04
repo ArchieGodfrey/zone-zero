@@ -56,6 +56,11 @@
 
     <aside id="panel" class="game-ui story">
       <header class="brand drag-handle"><h1>ZONE ZERO</h1><span id="title"></span></header>
+      <section id="mission">
+        <h3 data-tip="Any one of these wins the scenario. Below them, how close you are to losing.">Ways to win</h3>
+        <div id="mission-body"></div>
+        <button id="capabilities-open">Capabilities and plans <kbd>K</kbd></button>
+      </section>
       <section>
         <h3 data-tip="A secondary goal for today, judged at dawn. Meeting it earns supplies, score and standing.">The Minister's request</h3>
         <div id="objective"></div>
@@ -78,6 +83,7 @@
     </aside>
 
     <aside id="army" class="game-ui story" hidden></aside>
+    <aside id="capabilities" class="game-ui story" hidden></aside>
     <section id="briefing" class="game-ui story" hidden></section>
     <div id="toasts" class="game-ui" aria-live="polite"></div>
     <div id="feedback" class="game-ui" role="status"></div>
@@ -106,6 +112,7 @@
         <button data-tool="select" class="active" data-tip="Select (1) · Shift+drag to circle an area"><span class="key">1</span>Select</button>
         <button class="tray-button" data-tray="build" data-tip="Build (B)"><span class="key">B</span><span class="tray-label">Build</span><i aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></i></button>
         <button class="tray-button" data-tray="units" data-tip="Units (U)"><span class="key">U</span><span class="tray-label">Units</span><i aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></i></button>
+        <button class="tray-button" data-tray="command" data-tip="Command (C): abilities and plans"><span class="key">C</span><span class="tray-label">Command</span><i aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></i></button>
         <button data-tool="demolish" data-tip="Demolish (5): refunds part of the cost, unbuilt orders in full"><span class="key">5</span>Demolish</button>
       </div>
     </nav>

@@ -1,6 +1,6 @@
 import { CELL } from '../map/grid.ts';
 import { isHealthy } from './civilians.ts';
-import { NIGHT, STANDING, VEHICLES, VISION, WATCHTOWER } from './config.ts';
+import { NIGHT, STANDING, SUPPORT, VEHICLES, VISION, WATCHTOWER } from './config.ts';
 import { discoverFinds } from './exploration.ts';
 import { deployStationedSquad, headcount, isOpen } from './shelters.ts';
 import type { World } from './world.ts';
@@ -38,9 +38,21 @@ export function computeVision(w: World): void {
     stamp(s.x, s.y, s.floodlights ? VISION.floodlit : VISION.shelter * night);
   }
   for (const c of w.checkpoints) stamp(c.x, c.y, VISION.checkpoint * night);
+  const thermal = w.unlocks.has('thermal');
   for (const s of w.structures) {
-    if (s.dead) continue;
-    stamp(s.x, s.y, s.kind === 'watchtower' ? WATCHTOWER.vision : VISION.checkpoint * night);
+    if (s.dead || s.building === -2) continue;
+    if (s.kind === 'watchtower') {
+      stamp(s.x, s.y, WATCHTOWER.vision);
+      if (thermal) spotCarriers(w, s.x, s.y, WATCHTOWER.vision);
+    } else if (s.kind === 'generator') {
+      stamp(s.x, s.y, SUPPORT.generator.vision);
+    } else {
+      stamp(s.x, s.y, VISION.checkpoint * night);
+    }
+  }
+  // Neighbourhood watch: occupied homes keep an eye on their own doorstep.
+  if (w.unlocks.has('watch')) {
+    for (const h of w.homes) if (h.active && !h.breached && h.residents > 0) stamp(h.x, h.y, VISION.watch * night);
   }
   // Every unit of yours looks ahead in a cone and keeps a small all-round awareness.
   for (const v of w.vehicles) if (!v.dead) cone(v, VEHICLES[v.kind].vision * (v.kind === 'car' ? Math.max(night, 0.75) : night));
@@ -64,6 +76,15 @@ export function computeVision(w: World): void {
     deployStationedSquad(w, s);
   }
   discoverFinds(w);
+}
+
+/** Thermal cameras: homes with a carrier inside, within range, are flagged. */
+function spotCarriers(w: World, x: number, y: number, radius: number): void {
+  for (const h of w.homes) {
+    if (h.suspected || !h.active || h.incubating.length === 0 || Math.hypot(h.x - x, h.y - y) > radius) continue;
+    h.suspected = true;
+    w.say('info', 'warn', `Thermal cameras show a carrier inside a home ${w.places.describe(h.x, h.y)}`, h);
+  }
 }
 
 export interface Looker {

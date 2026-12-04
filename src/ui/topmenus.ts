@@ -24,6 +24,10 @@ const PANIC_LABEL: Record<PanicSource, [string, IncidentStyle]> = {
   'stay-order': ['Stay-at-home orders', 'good'],
   quiet: ['Quiet streets', 'good'],
   community: ['Community buildings open', 'good'],
+  food: ['Food handed out', 'good'],
+  radio: ['Radio broadcasts', 'news'],
+  curfew: ['Night curfew', 'news'],
+  fireworks: ['Fireworks', 'strike'],
 };
 
 /** Below this much change in the last minute, a cause isn't worth listing. */

@@ -7,7 +7,14 @@ const MAX_EXPANDED = 400_000;
  * A* over walkable cells; returns the cells after `from` up to `to`, or null. People on foot climb
  * barricades; vehicles (`climb` false) have to go round them.
  */
-export function findPath(grid: Grid, from: number, to: number, climb = true, costs: readonly number[] = TERRAIN_COST): number[] | null {
+export function findPath(
+  grid: Grid,
+  from: number,
+  to: number,
+  climb = true,
+  costs: readonly number[] = TERRAIN_COST,
+  prefer?: Uint8Array,
+): number[] | null {
   const passable = (i: number) => (climb ? !grid.solid(i) : grid.open(i));
   if (from < 0 || to < 0 || grid.solid(to)) return null;
   if (from === to) return [];
@@ -44,7 +51,8 @@ export function findPath(grid: Grid, from: number, to: number, climb = true, cos
       const v = ny * w + nx;
       if (!passable(v)) continue;
       if (k >= 4 && (!passable(uy * w + nx) || !passable(ny * w + ux))) continue;
-      const step = costs[grid.terrain[v]];
+      // Off a preferred route every step costs double, which keeps the heuristic admissible.
+      const step = costs[grid.terrain[v]] * (prefer && prefer[v] === 0 ? 2 : 1);
       const ng = gu + (k < 4 ? step : Math.round(step * 1.414));
       if (ng < (g.get(v) ?? Infinity)) {
         g.set(v, ng);
@@ -60,8 +68,8 @@ export function findPath(grid: Grid, from: number, to: number, climb = true, cos
 const VEHICLE_COST = [60, 10, 90];
 
 /** A road route for a vehicle, smoothed into straight runs so it drives rather than zig-zags. */
-export function findDrivePath(grid: Grid, from: number, to: number): number[] | null {
-  const path = findPath(grid, from, to, false, VEHICLE_COST);
+export function findDrivePath(grid: Grid, from: number, to: number, prefer?: Uint8Array): number[] | null {
+  const path = findPath(grid, from, to, false, VEHICLE_COST, prefer);
   return path && smooth(grid, from, path);
 }
 

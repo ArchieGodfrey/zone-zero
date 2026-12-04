@@ -6,6 +6,8 @@ import { RESOURCES } from '../sim/types.ts';
 import { MUTATIONS } from '../sim/virus.ts';
 import { esc, resourceIcon } from './dom.ts';
 
+const WIN_TITLE = { relief: 'The city held', eradicate: 'Infection eradicated', cure: 'The cure worked' } as const;
+
 export interface RunRecord {
   best?: number;
   isNewBest: boolean;
@@ -23,6 +25,8 @@ export class Modal {
   private readonly sim: Sim;
   private readonly callbacks: ModalCallbacks;
   private shown = false;
+  /** The day a won run went endless, for the report when it finally ends. */
+  private endlessFrom = -1;
 
   constructor(root: HTMLElement, sim: Sim, callbacks: ModalCallbacks) {
     this.root = root;
@@ -32,6 +36,11 @@ export class Modal {
       const button = (e.target as HTMLElement).closest('button');
       if (button?.dataset.action === 'retry') callbacks.onRetry();
       else if (button?.dataset.action === 'menu') callbacks.onMenu();
+      else if (button?.dataset.action === 'endless' && sim.goEndless()) {
+        this.shown = false;
+        this.endlessFrom = sim.world.stage;
+        root.hidden = true;
+      }
     });
   }
 
@@ -47,13 +56,23 @@ export class Modal {
     const final = score(w);
     const record = this.callbacks.onRunEnded(final);
     const won = w.status === 'won';
+    const title = won ? WIN_TITLE[w.winRoute ?? 'relief'] : w.endless ? 'The city finally fell' : 'Containment failed';
+    const summary = won
+      ? w.winRoute === 'eradicate'
+        ? `Eradicated on day ${w.stage + 1}.`
+        : w.winRoute === 'cure'
+          ? `The cure was released on day ${w.stage + 1}.`
+          : `You held until the relief column arrived on day ${CAMPAIGN.reliefDay}.`
+      : w.endless
+        ? `After winning, you held on for ${w.stage - this.endlessFrom} more day${w.stage - this.endlessFrom === 1 ? '' : 's'}, until day ${w.stage + 1}.`
+        : `The response failed on day ${w.stage + 1}.`;
     const s = w.stats;
     const gathered = RESOURCES.map((r) => `${resourceIcon(r)}${Math.round(s.gathered[r])}`).join(' ');
     this.root.innerHTML = `
       <div class="card">
         <span class="kicker">${won ? 'Incident closed' : 'Public inquiry'}</span>
-        <h2 class="${won ? 'good' : 'danger'}">${won ? (w.eradicated ? 'Infection eradicated' : 'The city held') : 'Containment failed'}</h2>
-        <p>${won ? (w.eradicated ? `Eradicated on day ${w.stage + 1}.` : `You held until the relief column arrived on day ${CAMPAIGN.reliefDay}.`) : `The response failed on day ${w.stage + 1}.`}
+        <h2 class="${won ? 'good' : 'danger'}">${title}</h2>
+        <p>${summary}
           ${w.mutations.length ? `The virus mutated: ${w.mutations.map((m) => MUTATIONS[m].name).join(', ')}.` : ''}
           ${w.perks.length ? `Commendations: ${w.perks.map((p) => esc(PERKS[p].name)).join(', ')}.` : ''}</p>
         <dl class="report">
@@ -72,7 +91,8 @@ export class Modal {
         <p class="score">Score <b>${final.toLocaleString()}</b>${record.isNewBest ? ' · new best!' : record.best !== undefined ? ` · best ${record.best.toLocaleString()}` : ''}</p>
         <p class="hint">Every run is deterministic: the same scenario and the same orders at the same moments play out identically. Try a different approach to the same night.</p>
         <div class="actions">
-          <button class="primary" data-action="retry">Retry the scenario</button>
+          ${won ? '<button class="primary" data-action="endless" data-tip="Carry on in the same city with no win conditions left: see how long you can hold.">Keep going (endless)</button>' : ''}
+          <button class="${won ? '' : 'primary'}" data-action="retry">Retry the scenario</button>
           <button data-action="menu">Main menu</button>
         </div>
       </div>`;

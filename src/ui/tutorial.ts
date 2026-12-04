@@ -15,7 +15,7 @@ interface Step {
 const STEPS: Step[] = [
   {
     title: 'Welcome, Director',
-    body: "An outbreak has started in this city. Contain it until the Army's relief column arrives at dawn on day 4. You lose if 12 infected cross the cordon in one day, or the city falls below a quarter of its people.",
+    body: "An outbreak has started in this city. There are three ways to win: hold until the Army's relief column arrives at dawn on day 4, wipe out every zombie and carrier, or research a cure and release it. You lose if 12 infected cross the cordon in one day, or the city falls below a quarter of its people.",
   },
   { target: '#briefing', title: "Today's briefing", body: "What's happened and where. Time is stopped until you begin, so plan first." },
   {
@@ -28,11 +28,21 @@ const STEPS: Step[] = [
     body: "The Minister's request for today and your standing with the Army. Everything in a yellow-topped panel is the story; the rest is yours to run.",
   },
   {
+    target: '#mission',
+    title: 'Ways to win',
+    body: 'How far along each route to victory is, and how close you are to losing. Capabilities (K) shows everything you can still unlock and how: secure buildings, earn standing, research, find equipment.',
+  },
+  {
     title: 'Orders to the public',
     body: 'Everyone stays at home unless you say otherwise. Shift+drag a circle to move one area to a shelter or out of the zone, or click a home. Keep it local: every order spreads fear.',
   },
   { target: '[data-tray="build"]', title: 'Build', body: 'Barricades, checkpoints and structures. A work crew walks out to build each one.' },
   { target: '[data-tray="units"]', title: 'Units', body: 'Squads, work crews and vehicles. Select a unit, then click the map to send it there.' },
+  {
+    target: '[data-tray="command"]',
+    title: 'Command',
+    body: 'Abilities and plans: broadcasts, curfews, fallback lines, corridors and more. Most start locked: each card says how to earn it.',
+  },
   { target: '#resources', title: 'Supplies', body: 'Everything costs supplies. What you plan shows here before you confirm it with Enter.' },
   { target: '#cycle', title: "What's happening", body: 'Alerts, hordes, your units, shelters and finds. Hover one for a list; Tab jumps between them.' },
   { target: '#panic-toggle', title: 'Panic', body: 'Frightened people run, crowd shelters and flee the zone. Hover to see what is driving it.' },
