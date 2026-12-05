@@ -8,6 +8,8 @@ import { SIREN } from '../abilities/config.ts';
 import { sirenNear } from '../abilities/queries.ts';
 import type { Siren } from '../abilities/types.ts';
 import { hasRoom } from '../city/queries.ts';
+import { virusMod } from '../virus/queries.ts';
+import { spawnZombie } from './api.ts';
 import type { Building } from '../city/types.ts';
 import { isSealed } from '../measures/queries.ts';
 import { damageSquad, squadNear } from '../squads/api.ts';
@@ -42,7 +44,7 @@ export const zombies: Feature = {
       }
       const siren = sirenNear(w, z.x, z.y, SIREN.radius);
       if (siren) {
-        lure(w, z, siren, z.speed * (1 + ZOMBIES.nightSpeed * w.dark) * dt);
+        lure(w, z, siren, speedOf(w, z) * dt);
         continue;
       }
       if (z.luredTo) {
@@ -62,10 +64,12 @@ export const zombies: Feature = {
         }
         continue;
       }
-      march(w, z, z.speed * (1 + ZOMBIES.nightSpeed * w.dark) * dt);
+      march(w, z, speedOf(w, z) * dt);
     }
   },
 };
+
+const speedOf = (w: World, z: Zombie) => z.speed * virusMod(w, 'zombieSpeed') * (1 + ZOMBIES.nightSpeed * virusMod(w, 'nightSpeed') * w.dark);
 
 const occupied = (b: Building) =>
   b.kind === 'home' ? !b.home.breached && b.home.residents + b.home.infected > 0 : !b.shelter.overrun && b.shelter.occupants + b.shelter.infected > 0;
@@ -90,12 +94,21 @@ function retarget(w: World, z: Zombie, targets: Building[]): void {
     if (sealedHere) return d === here;
     return d === here || !isSealed(w, w.city.districts[d]);
   });
+  // The dead follow the dead: one near a zombie that has picked a building often goes for it too.
+  const herd = w.zombies.hash.nearest(z.x, z.y, ZOMBIES.herdM, (o) => o !== z && !o.dead && o.target !== null && reachable.some((b) => placeOf(b) === placeOf(o.target as Building)));
+  if (herd?.target && w.rng.next() < ZOMBIES.herdChance) {
+    setTarget(w, z, herd.target);
+    return;
+  }
   const nearest = reachable
     .map((b) => ({ b, d: distance(placeOf(b), z) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, ZOMBIES.targetChoices);
   if (nearest.length === 0) return;
-  const pick = nearest[Math.floor(w.rng.next() * nearest.length)].b;
+  setTarget(w, z, nearest[Math.floor(w.rng.next() * nearest.length)].b);
+}
+
+function setTarget(w: World, z: Zombie, pick: Building): void {
   const door = placeOf(pick).doors.find((d) => w.grid.open(d)) ?? placeOf(pick).doors[0];
   z.target = pick;
   z.path = route(w, w.grid.cellAt(z.x, z.y), door);
@@ -155,14 +168,19 @@ function strike(w: World, b: Building): void {
   const people = b.kind === 'home' ? b.home.residents : b.shelter.occupants;
   const bitten = Math.ceil(people * ZOMBIES.breachBite);
   const fled = flee(w, p, people - bitten);
+  // Some of the bitten turn on the spot and join the horde at the door.
+  const turned = Math.min(bitten, Math.round(bitten * ZOMBIES.turnOnBite * virusMod(w, 'bite')));
+  const door = p.doors[0];
+  for (let i = 0; i < turned; i++) spawnZombie(w, w.grid.centreX(door) + w.rng.range(-1.5, 1.5), w.grid.centreY(door) + w.rng.range(-1.5, 1.5));
+  w.infection.byDistrict[p.district].turned += turned;
   if (b.kind === 'home') {
     b.home.breached = true;
-    b.home.infected += people - fled;
+    b.home.infected += people - fled - turned;
     b.home.residents = 0;
     w.say('breach', 'warn', `Zombies broke into a home ${where}`, p);
   } else {
     b.shelter.overrun = true;
-    b.shelter.infected += people - fled;
+    b.shelter.infected += people - fled - turned;
     b.shelter.occupants = 0;
     w.say('breach', 'danger', `${b.shelter.name} has been overrun`, p);
   }

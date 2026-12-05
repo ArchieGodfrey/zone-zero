@@ -4,11 +4,14 @@ import { esc } from '../dom.ts';
 
 const SHOW_MS = 5000;
 const MAX = 4;
+/** Break-ins come thick and fast once hordes form: one card at a time, the log has the rest. */
+const BREACH_GAP_MS = 6000;
 
 /** Danger and good news as cards at the top of the screen; everything else stays in the log. */
 export class Toasts {
   private readonly root: HTMLElement;
   private seen = 0;
+  private breachAt = -Infinity;
   onFocus: (x: number, y: number) => void = () => {};
   /** Sends the nearest squad to a spot; false if there is none to send. */
   onSendSquad: (x: number, y: number) => boolean = () => false;
@@ -36,6 +39,10 @@ export class Toasts {
   }
 
   private show(e: GameEvent): void {
+    if (e.kind === 'breach') {
+      if (performance.now() - this.breachAt < BREACH_GAP_MS) return;
+      this.breachAt = performance.now();
+    }
     const card = document.createElement('div');
     card.className = `toast ${e.severity}`;
     if (e.x !== undefined) {

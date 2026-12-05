@@ -9,10 +9,18 @@ Earlier designs (a district-by-district city builder, then tower defence) are in
 
 One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everything else is live.
 
-1. **The infection spreads.** People in each district infect one another at home and in the
-   street. Infected people incubate, then turn: they break out of their homes as zombies and
-   attack nearby homes. Every break-in infects more people. The map shows each district's
-   infection as a heat tint, and zombies as figures in the streets.
+1. **The infection spreads.** It starts with one reported case: someone has turned violent in one
+   district, and the camera opens there. Behind it are hidden cases. People in each district
+   infect one another at home and in the street. Infected people incubate, then turn: they break
+   out of their homes as zombies.
+   - **Hordes:** the dead go for the nearest occupied buildings, and follow one another to the
+     same one, so hordes form. A break-in bites most of the people inside. Some turn on the spot
+     and join the horde; the rest flee to a shelter or incubate. Left alone, a few become hundreds
+     within minutes.
+   - **The virus mutates:** the more people carry it, the sooner it picks up a trait (airborne,
+     quickening, runners, hardened, drug resistance, nocturnal, frenzy), each making some part of
+     the outbreak worse.
+
 2. **You only see what you've measured.** A district shows *reported* cases: the people who have
    turned and the cases testing has found. Its true infection is hidden until you test it.
    Spread you haven't measured is the thing that catches you out.
@@ -67,7 +75,8 @@ src/
       world.ts             the state container: map, grid, clock, rng, events, one slot per feature
       feature.ts           the Feature interface: init(w), tick(w, dt)
       clock.ts events.ts rng.ts spatial.ts flowfield.ts pathfind.ts movement.ts places.ts types.ts
-    features/<name>/       city, infection, zombies, squads, measures, abilities, cure, campaign
+    features/<name>/       city, infection, virus, zombies, squads, measures, abilities, cure,
+                           campaign
       types.ts             the feature's state and entities
       config.ts            every tunable it uses
       queries.ts           read-only questions other features and the UI may ask

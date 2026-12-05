@@ -13,12 +13,13 @@ import { abilities, buildBarricade, callStrike, dropSquad, soundSiren } from './
 import type { MeasureId } from './features/measures/types.ts';
 import { huntWith, moveSquads, squads } from './features/squads/feature.ts';
 import { zombies } from './features/zombies/feature.ts';
+import { virus } from './features/virus/feature.ts';
 
 /** Seconds of game time per tick: the sim always steps by this, whatever the frame rate. */
 export const TICK = 0.05;
 
 /** Set up in this order; ticked in this order (the city has no tick of its own). */
-const FEATURES: Feature[] = [city, infection, measures, cure, abilities, zombies, squads, campaign];
+const FEATURES: Feature[] = [city, zombies, virus, infection, measures, cure, abilities, squads, campaign];
 
 export type Action =
   | { kind: 'begin' }

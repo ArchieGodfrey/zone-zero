@@ -3,6 +3,7 @@ import type { World } from '../../core/world.ts';
 import type { Shelter } from '../city/types.ts';
 import { trueInfection } from '../infection/queries.ts';
 import { spendAuthority } from '../measures/api.ts';
+import { virusMod } from '../virus/queries.ts';
 import { CURE } from './config.ts';
 import { fundingCost, isLab, workingLabs } from './queries.ts';
 
@@ -25,7 +26,7 @@ export const cure: Feature = {
     if (st.research < 1) {
       const studied = Math.min(st.samples, workingLabs(w).length * CURE.samplesPerSecond * dt);
       st.samples -= studied;
-      st.research = Math.min(1, st.research + studied * CURE.researchPerSample);
+      st.research = Math.min(1, st.research + studied * CURE.researchPerSample * virusMod(w, 'research'));
       if (st.research >= 1) {
         st.nextRolloutAt = w.t;
         w.say('cure', 'good', 'The cure is ready. It is rolling out to the worst-hit districts first.');

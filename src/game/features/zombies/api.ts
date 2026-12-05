@@ -1,4 +1,5 @@
 import type { World } from '../../core/world.ts';
+import { virusMod } from '../virus/queries.ts';
 import { ZOMBIES } from './config.ts';
 import type { Zombie } from './types.ts';
 
@@ -8,7 +9,7 @@ export function spawnZombie(w: World, x: number, y: number): Zombie {
     x,
     y,
     dead: false,
-    hp: ZOMBIES.hp,
+    hp: ZOMBIES.hp * virusMod(w, 'zombieHp'),
     speed: w.rng.range(...ZOMBIES.speed),
     cooldown: 0,
     heading: w.rng.next() * Math.PI * 2,

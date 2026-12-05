@@ -36,3 +36,24 @@ describe('zombies', () => {
     assert.equal(w.city.districtOf[now], d.id, 'it never left');
   });
 });
+
+describe('hordes', () => {
+  it('follow one another to the same building, and grow at every break-in', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    w.squads.list = [];
+    const home = occupiedHome(w);
+    const door = home.doors[0];
+    const herd = Array.from({ length: 10 }, () => spawnZombie(w, w.grid.centreX(door) + 8, w.grid.centreY(door) + 2));
+    run(sim, 0.2);
+    const counts = new Map<unknown, number>();
+    for (const z of herd) {
+      const place = z.target?.kind === 'home' ? z.target.home : z.target?.shelter;
+      counts.set(place, (counts.get(place) ?? 0) + 1);
+    }
+    assert.ok(Math.max(...counts.values()) >= 6, 'most went for the same building');
+    const before = w.zombies.list.filter((z) => !z.dead).length;
+    run(sim, 60);
+    assert.ok(w.zombies.list.filter((z) => !z.dead).length > before, 'break-ins added to the horde');
+  });
+});

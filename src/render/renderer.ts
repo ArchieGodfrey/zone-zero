@@ -166,6 +166,7 @@ export class Renderer {
         if (s.hunt === null) marks.segment(s.x, s.y, s.post.x, s.post.y, 0.28, 1.5 * px, COLOR.squad, 0.6);
       }
     }
+    this.agents.drawStains(marks, this.animMs / 1000);
     this.drawTools(w, view, now, px);
     for (const shot of w.squads.shots) overhead.segment(shot.x0, shot.y0, shot.x1, shot.y1, 1.4, Math.max(0.6, 1.5 * px), 0xfff2b0, 0.9);
     marks.end();

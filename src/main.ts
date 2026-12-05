@@ -52,7 +52,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const w = sim.world;
   console.info(`map=${loaded.map.name} seed=${loaded.seed} (add &seed=${loaded.seed} to the URL to replay)`);
   const renderer = new Renderer(el('stage'), w);
-  renderer.focus(w.city.hq.x, w.city.hq.y, START_ZOOM);
+  renderer.focus(w.infection.origin.x, w.infection.origin.y, START_ZOOM);
   loading.hidden = true;
   document.body.classList.add('playing');
   installTooltips();
@@ -74,11 +74,14 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   overlays.onRetry = () => (location.search === scenario() ? location.reload() : (location.search = scenario()));
   overlays.onMenu = () => (location.search = '');
   labels.onPick = (id) => selection.selectDistrict(id);
+  overlays.onBegin = () => selection.selectDistrict(w.infection.origin.district);
   toasts.onFocus = (x, y) => renderer.flyTo(x, y);
   toasts.onSendSquad = (x, y) => {
     const nearest = w.squads.list.filter((s) => !s.dead).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
     return nearest ? sim.apply({ kind: 'move', squads: [nearest.id], to: { x, y } }) : sim.apply({ kind: 'squad', at: { x, y } });
   };
+
+  if (import.meta.env.DEV) Object.assign(window, { __zoneZero: { sim, renderer, selection } });
 
   let speed = 1;
   let resume = 1;

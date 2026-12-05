@@ -6,14 +6,16 @@ import { INFECTION } from '../../src/game/features/infection/config.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
 
 describe('infection', () => {
-  it('starts with a few hidden cases in one home', () => {
+  it('starts with a few hidden cases in one home, and one reported case out on the street', () => {
     const w = newSim().world;
     const cases = w.city.homes.filter((h) => h.infected > 0);
     assert.equal(cases.length, 1);
     assert.equal(cases[0].infected, INFECTION.patientZero);
     const d = w.city.districts[w.infection.origin.district];
-    assert.equal(reported(w, d).cases, 0, 'nobody knows yet');
-    assert.equal(reported(w, d).share, null, 'untested');
+    assert.equal(reported(w, d).cases, 1, 'the first to turn is reported');
+    assert.equal(w.zombies.list.length, 1);
+    assert.equal(reported(w, d).share, null, 'nobody has tested yet');
+    assert.ok(w.events.entries.some((e) => e.kind === 'outbreak'));
   });
 
   it('spreads among people living alongside the infected', () => {

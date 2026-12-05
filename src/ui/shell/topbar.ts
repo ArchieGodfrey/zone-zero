@@ -5,6 +5,8 @@ import { CAMPAIGN } from '../../game/features/campaign/config.ts';
 import { fundingCost } from '../../game/features/cure/queries.ts';
 import { workingLabs } from '../../game/features/cure/queries.ts';
 import { averageTrust } from '../../game/features/measures/queries.ts';
+import { VIRUS } from '../../game/features/virus/config.ts';
+import { mutationProgress } from '../../game/features/virus/queries.ts';
 import { el, percent, render } from '../dom.ts';
 
 const REFRESH_MS = 250;
@@ -45,6 +47,8 @@ export class TopBar {
       <div class="stat ${trust < 0.3 ? 'danger' : ''}" data-tip="Average trust across the districts. Measures work only as well as people trust you; below ${percent(CAMPAIGN.collapseTrust)}, order collapses.">
         <b>${percent(trust)}</b><span>trust</span></div>
       <div class="stat" data-tip="Spent on measures and research; earned faster when people trust you."><b>${Math.floor(w.measures.authority)}</b><span>authority</span></div>
+      <div class="stat virus ${w.virus.traits.length ? 'danger' : ''}" data-tip="${virusTip(w)}">
+        <b>${w.virus.traits.length}</b><span>mutations</span><span class="bar"><i style="width:${percent(mutationProgress(w))}"></i></span></div>
       <div class="stat cure" data-tip="${cureTip(w)}">
         <b>${percent(w.cure.research)}</b><span>cure · ${Math.floor(w.cure.samples)} samples</span></div>`,
     );
@@ -59,4 +63,9 @@ function cureTip(w: Sim['world']): string {
   if (w.cure.labs.length === 0) return 'No labs yet: click a hospital and open one. Labs turn samples into a cure.';
   const working = workingLabs(w).length;
   return `${working} of ${w.cure.labs.length} lab${w.cure.labs.length === 1 ? '' : 's'} working. Samples come from cases your testing isolates and the dead your squads put down; a lab stops while its district is out of control.`;
+}
+
+function virusTip(w: Sim['world']): string {
+  const traits = w.virus.traits.map((t) => `${VIRUS.traits[t].name}: ${VIRUS.traits[t].effect}.`).join(' ');
+  return `${traits || 'No mutations yet.'} The more people carry it, the sooner it changes again (${percent(mutationProgress(w))} of the way).`;
 }

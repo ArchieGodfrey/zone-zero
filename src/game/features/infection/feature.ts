@@ -6,6 +6,7 @@ import { healthyOf, infect, placesByDistrict, weightedPick, type Place } from '.
 import { contactFactor, isSealed } from '../measures/queries.ts';
 import { spawnZombie } from '../zombies/api.ts';
 import { INFECTION } from './config.ts';
+import { virusMod } from '../virus/queries.ts';
 
 const isOpen = (p: Place) => ('breached' in p ? !p.breached : !p.overrun);
 
@@ -35,14 +36,15 @@ export const infection: Feature = {
       }
       const { healthy, infected, all } = stats[d.id];
       const people = healthy + infected;
-      let pressure = people > 0 ? (INFECTION.contactRate * contactFactor(w, d) * infected * healthy) / people : 0;
+      const rate = INFECTION.contactRate * virusMod(w, 'contact');
+      let pressure = people > 0 ? (rate * contactFactor(w, d) * infected * healthy) / people : 0;
       if (!isSealed(w, d)) {
         for (const id of d.neighbours) {
           const nb = w.city.districts[id];
           if (isSealed(w, nb) || isCured(w, nb)) continue;
           const o = stats[id];
           const theirs = o.healthy + o.infected;
-          if (theirs > 0) pressure += (INFECTION.crossShare * INFECTION.contactRate * contactFactor(w, nb) * o.infected * healthy) / theirs;
+          if (theirs > 0) pressure += (INFECTION.crossShare * rate * contactFactor(w, nb) * o.infected * healthy) / theirs;
         }
       }
       s.spreadCarry += pressure * dt;
@@ -52,7 +54,7 @@ export const infection: Feature = {
         if (!p) break;
         infect(p, 1);
       }
-      s.turnCarry += (all * dt) / INFECTION.incubationSeconds;
+      s.turnCarry += (all * dt) / (INFECTION.incubationSeconds * virusMod(w, 'incubation'));
       while (s.turnCarry >= 1) {
         s.turnCarry -= 1;
         const p = weightedPick(w, here, (x) => x.infected);
@@ -107,4 +109,9 @@ function seedPatientZero(w: World): void {
   if (!home) return;
   infect(home, INFECTION.patientZero);
   w.infection.origin = { x: home.x, y: home.y, district: home.district };
+  // The first to turn is what sets the response going: one reported case, out on the street.
+  w.infection.byDistrict[home.district].turned = 1;
+  const door = home.doors[0];
+  spawnZombie(w, w.grid.centreX(door), w.grid.centreY(door));
+  w.say('outbreak', 'danger', `Someone has turned violent ${w.places.describe(home.x, home.y)}. There will be others nobody knows about yet.`, home);
 }

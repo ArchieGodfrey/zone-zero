@@ -15,7 +15,7 @@ export class Overlays {
     this.sim = sim;
     const briefing = el('briefing');
     briefing.innerHTML = `<div class="card"><span class="kicker">${esc(title)}</span><h2>An outbreak</h2>
-      <p>People are turning violent somewhere in the city. Nobody knows where it started, or how far it has spread.</p>
+      <p>Someone has turned violent in <b>${esc(sim.world.city.districts[sim.world.infection.origin.district]?.name ?? 'the city')}</b>. There will be others nobody knows about yet, and the virus will change as it spreads.</p>
       <p>Click a district to see what is known about it and act there: <b>test</b> to find the infection, <b>curfew</b> and
       <b>quarantine</b> to slow it, <b>evacuate</b> people out of danger, and send <b>response teams</b> after the turned.
       Harsh measures cost people's trust, and measures only work as well as people trust you.</p>

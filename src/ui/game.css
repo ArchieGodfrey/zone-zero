@@ -456,3 +456,12 @@ body:not(.playing) .district-labels {
   padding: 3px 8px;
   font-size: 12px;
 }
+
+.stat.virus .bar {
+  width: 54px;
+  height: 3px;
+  margin-top: 2px;
+}
+.stat.virus .bar i {
+  background: var(--danger);
+}
