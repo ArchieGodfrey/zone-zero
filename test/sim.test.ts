@@ -971,6 +971,23 @@ describe('outbreaks and routes', () => {
     assert.equal(marching.length, first.size, 'they set off the moment night falls');
   });
 
+  it('brings a wave in where its route leaves the fog, and breaks into nothing under it', () => {
+    const sim = foggySim();
+    const w = sim.world;
+    sim.begin();
+    const first = w.forecasts.find((f) => f.outbreak) as Forecast;
+    const route = waveRoute(w, first);
+    const entry = route.findIndex((c) => w.knownCells[c] === 1);
+    sim.surviveNight();
+    run(sim, 0.2);
+    const wave = w.zombies.filter((z) => z.march === route);
+    assert.equal(wave.length, first.size);
+    assert.ok(wave.every((z) => Math.hypot(z.x - w.grid.centreX(route[entry]), z.y - w.grid.centreY(route[entry])) < 35) && wave.every((z) => z.visible), 'they start in view, just inside the fog');
+    for (const h of w.homes) if (!w.knownCells[h.cell] && h.residents === 0) h.residents = 5;
+    run(sim, 60);
+    assert.ok(w.homes.every((h) => !h.breached || w.knownCells[h.cell]), 'no home under the fog was broken into');
+  });
+
   it('ends the night once every one of the dead is down', () => {
     const sim = foggySim();
     const w = sim.world;

@@ -106,9 +106,6 @@ const TRAIL_MAX_MS = 2500;
 const LANE_DASH = 6;
 const LANE_STEP_MS = 160;
 const THREAT_REFRESH_MS = 300;
-/** The dead under the fog show as dots this big, at the height of the fog cloud. */
-const FOG_MARCHER_M = 2.2;
-const FOG_MARCHER_Y = 33;
 const LANE_COLOUR = 0xff3b47;
 /** Transport routes are drawn in steps this many cells long, each red if the dead are near it. */
 const TRANSPORT_STEP = 4;
@@ -435,7 +432,6 @@ export class Renderer {
       this.ground.marks.ring(st.x, st.y, reach, 0.3, 2 / this.zoom, ACCENT, 0.45, 64);
     }
     this.drawPlans(w);
-    this.drawFogMarchers(w);
     if (view.lassoArea) {
       this.overhead.poly(view.lassoArea, 0.3, ACCENT, 0.12);
     }
@@ -806,16 +802,6 @@ export class Renderer {
       if (!h.active || h.breached) continue;
       if (h.suspected && w.explored[h.cell]) marks.ring(h.x, h.y, 5, 0.3, 2.5 * px, SUSPECT_COLOUR, 0.9, 24);
       if (h.sealed) marks.ring(h.x, h.y, 4, 0.3, 2 * px, SEALED_COLOUR, 0.9, 4);
-    }
-  }
-
-  /** The dead marching under the fog, drawn over it, so a wave is seen coming long before it arrives. */
-  private drawFogMarchers(w: World): void {
-    const known = w.knownCells;
-    if (known.length === 0) return;
-    for (const z of w.zombies) {
-      if (z.dead || !z.march || known[w.grid.cellAt(z.x, z.y)]) continue;
-      this.overhead.disc(z.x, z.y, FOG_MARCHER_M, FOG_MARCHER_Y, LANE_COLOUR, 0.9, 12);
     }
   }
 

@@ -1,3 +1,4 @@
+import { computeVision } from './vision.ts';
 import { CELL } from '../map/grid.ts';
 import { clockAt, elapsedMinutes } from './clock.ts';
 import { BARRICADE, BIG_WAVE, DEFENCE, SETPIECE_SCHEDULE, SETPIECES, VIRUS } from './config.ts';
@@ -7,6 +8,9 @@ import { inTerritory } from './wards.ts';
 import { holdsFacility } from './landmarks.ts';
 
 const EARLY_WARNING_MIN = 14 * 60;
+/** A wave bunches up this tightly where its route comes out of the fog. */
+const ENTRY_SPREAD_M = 5;
+const ENTRY_INSET_CELLS = 5;
 import type { Forecast, SetPieceKind, World } from './world.ts';
 
 const MINUTES_PER_DAY = 24 * 60;
@@ -112,8 +116,18 @@ function arrive(w: World, f: Forecast): void {
   } else {
     const route = waveRoute(w, f);
     const bosses = bossesIn(w, f);
+    // The dead come in where their route leaves the fog: what happens beyond it is never played.
+    const known = w.knownCells;
+    const edge = Math.max(0, route.findIndex((c) => known.length === 0 || known[c] === 1));
+    // A few cells in, clear of the fog cloud's soft edge.
+    const entry = edge === 0 ? 0 : Math.min(route.length - 1, edge + ENTRY_INSET_CELLS);
+    const start = route.length > 1 ? { x: w.grid.centreX(route[entry]), y: w.grid.centreY(route[entry]) } : f;
+    const atEntry = () => {
+      const cell = w.grid.nearestOpen(w.grid.cellAt(start.x + w.rng.range(-ENTRY_SPREAD_M, ENTRY_SPREAD_M), start.y + w.rng.range(-ENTRY_SPREAD_M, ENTRY_SPREAD_M)), 4);
+      return cell >= 0 ? { x: w.grid.centreX(cell), y: w.grid.centreY(cell) } : start;
+    };
     for (let i = 0; i < f.size; i++) {
-      const p = point();
+      const p = atEntry();
       const z = w.spawnZombie(p.x, p.y);
       if (i < bosses) {
         z.boss = true;
@@ -123,10 +137,10 @@ function arrive(w: World, f: Forecast): void {
       }
       if (route.length > 1) {
         z.march = route;
-        z.marchAt = 0;
+        z.marchAt = entry;
       }
     }
-    w.reveals.push({ x: f.x, y: f.y, radius: spread * 2.5, until: w.t + 45 });
+    computeVision(w);
     w.say('setpiece', 'danger', f.outbreak ? 'The infected have set off for the command post along the red route' : `The wave has reached the city from the ${f.side}`, f);
   }
 }

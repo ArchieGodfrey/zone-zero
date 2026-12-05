@@ -204,6 +204,7 @@ function occupiedDoorNear(w: World, cell: number): number {
       const y = cy + dy;
       if (x < 0 || y < 0 || x >= grid.w || y >= grid.h) continue;
       const c = y * grid.w + x;
+      if (w.knownCells.length > 0 && !w.knownCells[c]) continue;
       const shelter = w.doorOf[c];
       const occupied = (shelter >= 0 && isOccupied(w.shelters[shelter])) || !!occupiedHomeAt(w, c);
       const d = dx * dx + dy * dy;
@@ -216,7 +217,7 @@ function occupiedDoorNear(w: World, cell: number): number {
   return best;
 }
 
-/** The occupied buildings a march along this route would stop to break into. */
+/** The occupied buildings in districts you know that a march along this route would stop to break into. */
 export function routeTargets(w: World, route: readonly number[]): { homes: Set<number>; shelters: Set<number> } {
   const homes = new Set<number>();
   const shelters = new Set<number>();
@@ -233,6 +234,7 @@ export function routeTargets(w: World, route: readonly number[]): { homes: Set<n
         const c = y * grid.w + x;
         if (seen.has(c)) continue;
         seen.add(c);
+        if (w.knownCells.length > 0 && !w.knownCells[c]) continue;
         const shelter = w.doorOf[c];
         if (shelter >= 0 && isOccupied(w.shelters[shelter])) shelters.add(shelter);
         const home = occupiedHomeAt(w, c);
