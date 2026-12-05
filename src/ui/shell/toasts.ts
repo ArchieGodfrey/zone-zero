@@ -4,14 +4,15 @@ import { esc } from '../dom.ts';
 
 const SHOW_MS = 5000;
 const MAX = 4;
-/** Break-ins come thick and fast once hordes form: one card at a time, the log has the rest. */
-const BREACH_GAP_MS = 6000;
+/** Break-ins come thick and fast once hordes form: one card per district this often at most; the log has every one. */
+const DISTRICT_GAP_MS = 60000;
 
 /** Danger and good news as cards at the top of the screen; everything else stays in the log. */
 export class Toasts {
   private readonly root: HTMLElement;
   private seen = 0;
-  private breachAt = -Infinity;
+  private readonly districtAt = new Map<number, number>();
+  private world: World | null = null;
   onFocus: (x: number, y: number) => void = () => {};
   /** Sends the nearest squad to a spot; false if there is none to send. */
   onSendSquad: (x: number, y: number) => boolean = () => false;
@@ -32,6 +33,7 @@ export class Toasts {
   }
 
   update(w: World): void {
+    this.world = w;
     const fresh = w.events.entries.filter((e) => e.seq > this.seen);
     if (fresh.length === 0) return;
     this.seen = w.events.latestSeq;
@@ -39,9 +41,13 @@ export class Toasts {
   }
 
   private show(e: GameEvent): void {
-    if (e.kind === 'breach') {
-      if (performance.now() - this.breachAt < BREACH_GAP_MS) return;
-      this.breachAt = performance.now();
+    let text = e.text;
+    if (e.kind === 'breach' && this.world && e.x !== undefined && e.y !== undefined) {
+      const w = this.world;
+      const district = e.district ?? -1;
+      if (performance.now() - (this.districtAt.get(district) ?? -Infinity) < DISTRICT_GAP_MS) return;
+      this.districtAt.set(district, performance.now());
+      if (district >= 0) text = `The dead are breaking into homes in ${w.city.districts[district].name}`;
     }
     const card = document.createElement('div');
     card.className = `toast ${e.severity}`;
@@ -49,7 +55,7 @@ export class Toasts {
       card.dataset.x = String(e.x);
       card.dataset.y = String(e.y);
     }
-    card.innerHTML = `<span>${esc(e.text)}</span>${e.kind === 'breach' && e.x !== undefined ? '<button data-send>Send squad</button>' : ''}`;
+    card.innerHTML = `<span>${esc(text)}</span>${e.kind === 'breach' && e.x !== undefined ? '<button data-send>Send squad</button>' : ''}`;
     this.root.prepend(card);
     while (this.root.children.length > MAX) this.root.lastElementChild?.remove();
     setTimeout(() => card.remove(), SHOW_MS);

@@ -3,7 +3,7 @@ import type { World } from '../../core/world.ts';
 import { isCured } from '../cure/queries.ts';
 import type { District } from '../city/types.ts';
 import { healthyOf, infect, placesByDistrict, weightedPick, type Place } from './api.ts';
-import { contactFactor, isSealed } from '../measures/queries.ts';
+import { borderFactor, contactFactor, isSealed } from '../measures/queries.ts';
 import { spawnZombie } from '../zombies/api.ts';
 import { INFECTION } from './config.ts';
 import { virusMod } from '../virus/queries.ts';
@@ -44,7 +44,7 @@ export const infection: Feature = {
           if (isSealed(w, nb) || isCured(w, nb)) continue;
           const o = stats[id];
           const theirs = o.healthy + o.infected;
-          if (theirs > 0) pressure += (INFECTION.crossShare * rate * contactFactor(w, nb) * o.infected * healthy) / theirs;
+          if (theirs > 0) pressure += (INFECTION.crossShare * rate * contactFactor(w, nb) * borderFactor(w, d) * borderFactor(w, nb) * o.infected * healthy) / theirs;
         }
       }
       s.spreadCarry += pressure * dt;

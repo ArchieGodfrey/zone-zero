@@ -54,7 +54,7 @@ export class World {
     return this.nextId++;
   }
 
-  say(kind: string, severity: Severity, text: string, at?: Point): void {
-    this.events.add(this.t, kind, severity, text, at);
+  say(kind: string, severity: Severity, text: string, at?: Point, district?: number): void {
+    this.events.add(this.t, kind, severity, text, at, district);
   }
 }

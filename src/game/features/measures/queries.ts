@@ -8,7 +8,14 @@ export const trustOf = (w: World, d: District) => w.measures.byDistrict[d.id].tr
 /** How much contact there is inside a district, against normal life: a curfew cuts it, as far as people keep to it. */
 export function contactFactor(w: World, d: District): number {
   const m = w.measures.byDistrict[d.id];
-  return m.curfew ? 1 - MEASURES.curfewCut * m.trust : 1;
+  const hygiene = w.measures.city.hygiene ? 1 - MEASURES.city.hygiene.cut * m.trust : 1;
+  return hygiene * (m.curfew ? 1 - MEASURES.curfewCut * m.trust : 1);
+}
+
+/** How much of the spread across a district's borders gets through: checkpoints cut it. */
+export function borderFactor(w: World, d: District): number {
+  const m = w.measures.byDistrict[d.id];
+  return m.checkpoints ? 1 - MEASURES.checkpointCut * m.trust : 1;
 }
 
 /** A quarantine holds while people trust it; below the unrest line, they slip through. */

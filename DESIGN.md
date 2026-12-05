@@ -24,16 +24,23 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
 2. **You only see what you've measured.** A district shows *reported* cases: the people who have
    turned and the cases testing has found. Its true infection is hidden until you test it.
    Spread you haven't measured is the thing that catches you out.
-3. **You respond, per district.** Click a district and apply measures. Each costs authority and
-   most cost trust:
+3. **You respond, per district and across the city.** Click a district for its panel. Each measure
+   costs authority, and most cost trust:
 
-   | Measure       | Effect                                             | Trust                 |
-   |---------------|----------------------------------------------------|-----------------------|
-   | Testing       | Reveals the true infection; isolates cases found   | small cost            |
-   | Curfew        | Halves contact inside the district                 | falls while it runs   |
-   | Quarantine    | Stops spread and movement across its borders       | falls fast while it runs |
-   | Evacuate      | Moves the healthy to shelters in another district  | one-off cost          |
-   | Response team | A squad that hunts zombies in the district         | none                  |
+   | Measure       | Effect                                                         | Trust              |
+   |---------------|----------------------------------------------------------------|--------------------|
+   | Testing       | Reveals the true infection; isolates the cases it finds        | small cost         |
+   | Checkpoints   | Cuts spread to and from neighbouring districts by over half    | small cost         |
+   | Curfew        | Halves contact inside the district                             | falls while it runs |
+   | Quarantine    | Stops spread and the dead crossing its borders                 | falls fast         |
+   | Evacuate      | Moves the healthy to shelters elsewhere, hidden infection too  | one-off cost       |
+   | Response team | A squad that hunts the dead in the district                    | none               |
+   | Fortify       | Boards up every occupied home there (priced per home)          | none               |
+   | Reassure      | Officials on the streets: trust rises                          | gains trust        |
+
+   **City measures** (top bar), for before any reports come in:
+   - **Hygiene campaign:** cuts contact everywhere.
+   - **Surveillance:** estimates every district's infection every 20 seconds, without testing.
 
 4. **You fight on the map.** A tool dock (keys 1–4), each tool paid in authority:
    - **Squad:** sends a squad from the command post to where you click. It drives there fast, its
@@ -44,14 +51,15 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    - **Barricade:** dragged across a street. The dead go round it, or batter through where there
      is no way round.
 
-   Click a home to **evacuate** it to the nearest shelter or **board up** its door. Breach alerts
-   carry a **Send squad** button. Selected squads can be moved (right-click) or set to hunt the
+   Click a home to **evacuate** it to the nearest shelter or **board up** its door. Break-ins flash
+   red on the map; each district under attack raises one alert (at most once a minute) with a
+   **Send squad** button. Selected squads can be moved (right-click) or set to hunt the
    district they are in.
 5. **Trust decides how well measures work.** A measure's effect scales with the district's
    trust. Harsh measures wear trust down; deaths wear it down; quiet time builds it back up. A
    district with no trust ignores your measures, and people leave it, carrying the infection.
-6. **Research the cure, and earn it.** Nothing happens on its own. Click a hospital and **open a
-   lab**. Labs study **samples**: the cases your testing isolates and the dead your squads put
+6. **Research the cure, and earn it.** Nothing happens on its own. Every hospital has a marker
+   on the map, and clicking the cure readout jumps to one. **Open a lab** there. Labs study **samples**: the cases your testing isolates and the dead your squads put
    down. A lab stops while its district is out of control or overrun, and authority can fund it
    faster. At 100% the cure rolls out to the worst-hit districts first. Treated people can no
    longer turn, and the infected recover.

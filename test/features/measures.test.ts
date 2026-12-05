@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { peopleIn } from '../../src/game/features/city/queries.ts';
 import { MEASURES } from '../../src/game/features/measures/config.ts';
-import { contactFactor, isSealed } from '../../src/game/features/measures/queries.ts';
+import { borderFactor, contactFactor, isSealed } from '../../src/game/features/measures/queries.ts';
 import { reported, trueInfection } from '../../src/game/features/infection/queries.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
 
@@ -77,5 +77,43 @@ describe('measures', () => {
     assert.ok(sim.apply({ kind: 'response', district: d.id }));
     assert.equal(w.squads.list.length, 1);
     assert.equal(w.squads.list[0].hunt, d.id);
+  });
+});
+
+describe('proactive measures', () => {
+  it('surveillance estimates every district without testing, and keeps costing while it runs', () => {
+    const sim = newSim();
+    const w = sim.world;
+    assert.ok(w.city.districts.every((d) => reported(w, d).share === null));
+    const before = w.measures.authority;
+    assert.ok(sim.apply({ kind: 'city-measure', measure: 'surveillance', on: true }));
+    assert.ok(w.city.districts.every((d) => reported(w, d).share !== null), 'every district has an estimate');
+    run(sim, 10);
+    assert.ok(w.measures.authority < before + 10 * 3 - MEASURES.city.surveillance.start, 'it costs while it runs');
+  });
+
+  it('a hygiene campaign cuts contact everywhere; checkpoints cut spread across borders', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const d = w.city.districts[0];
+    sim.apply({ kind: 'city-measure', measure: 'hygiene', on: true });
+    assert.ok(w.city.districts.every((x) => contactFactor(w, x) < 1));
+    assert.equal(borderFactor(w, d), 1);
+    sim.apply({ kind: 'measure', district: d.id, measure: 'checkpoints', on: true });
+    assert.ok(borderFactor(w, d) < 0.7);
+  });
+
+  it('fortifies every occupied home in a district, and reassures people there', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    w.measures.authority = 1000;
+    const d = w.city.districts[0];
+    const homes = w.city.homes.filter((h) => h.district === d.id && h.residents > 0);
+    const hp = homes.map((h) => h.maxHp);
+    assert.ok(sim.apply({ kind: 'fortify', district: d.id }));
+    homes.forEach((h, k) => assert.ok(h.maxHp > hp[k]));
+    w.measures.byDistrict[d.id].trust = 0.4;
+    assert.ok(sim.apply({ kind: 'reassure', district: d.id }));
+    assert.ok(w.measures.byDistrict[d.id].trust > 0.4);
   });
 });

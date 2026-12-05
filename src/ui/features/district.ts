@@ -11,7 +11,7 @@ import { esc, percent, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
 const REFRESH_MS = 200;
-const STANDING: MeasureId[] = ['testing', 'curfew', 'quarantine'];
+const STANDING: MeasureId[] = ['testing', 'checkpoints', 'curfew', 'quarantine'];
 
 /**
  * The district panel: what is known about the selected district, how far its people trust you,
@@ -34,6 +34,8 @@ export class DistrictPanel {
       if (b.dataset.measure) sim.apply({ kind: 'measure', district: d, measure: b.dataset.measure as MeasureId, on: b.dataset.on === '1' });
       if (b.dataset.evacuate !== undefined) sim.apply({ kind: 'evacuate', district: d });
       if (b.dataset.response !== undefined) sim.apply({ kind: 'response', district: d });
+      if (b.dataset.fortify !== undefined) sim.apply({ kind: 'fortify', district: d });
+      if (b.dataset.reassure !== undefined) sim.apply({ kind: 'reassure', district: d });
       if (b.dataset.evacuateHome !== undefined && selection.building?.kind === 'home') sim.apply({ kind: 'evacuate-home', home: selection.building.id });
       if (b.dataset.boardUp !== undefined && selection.building) sim.apply({ kind: 'board-up', building: selection.building });
       if (b.dataset.openLab !== undefined && selection.building?.kind === 'shelter') sim.apply({ kind: 'open-lab', shelter: selection.building.id });
@@ -91,7 +93,7 @@ export class DistrictPanel {
       ? '<b class="good">Cured</b>'
       : r.share === null
         ? '<span class="muted">Untested: the true infection is unknown</span>'
-        : `<b class="${r.share > CURE.controlBelow ? 'danger' : 'good'}">${percent(r.share)} infected</b> <span class="muted">(tested)</span>`;
+        : `<b class="${r.share > CURE.controlBelow ? 'danger' : 'good'}">${percent(r.share)} infected</b> <span class="muted">(${m.testing ? 'tested' : 'surveillance estimate'})</span>`;
     const standing = STANDING.map((id) => {
       const spec = MEASURES.standing[id];
       const on = m[id];
@@ -101,6 +103,10 @@ export class DistrictPanel {
     }).join('');
     const ev = MEASURES.evacuate;
     const rt = MEASURES.response;
+    const fo = MEASURES.fortify;
+    const re = MEASURES.reassure;
+    const homes = w.city.homes.filter((h) => h.district === d.id && !h.breached && h.residents + h.infected > 0).length;
+    const fortifyCost = Math.ceil(homes * fo.perHome);
     const hospitals = w.city.shelters.filter((s) => s.district === d.id && s.kind === 'hospital');
     return `${this.buildingHtml()}<header><h2>${esc(d.name)}</h2><button class="close" data-close aria-label="Close">×</button></header>
       <dl>
@@ -110,11 +116,14 @@ export class DistrictPanel {
         <dt>Trust</dt><dd><span class="bar ${m.trust < MEASURES.unrestBelow ? 'danger' : ''}"><i style="width:${percent(m.trust)}"></i></span> ${percent(m.trust)}</dd>
         ${hospitals.length ? `<dt>Hospitals</dt><dd>${hospitals.map((h) => esc(h.name) + (h.overrun ? ' (overrun)' : isLab(w, h) ? ' (lab)' : '')).join(', ')}</dd>` : ''}
       </dl>
-      <h3>Measures</h3>
-      <div class="measures">${standing}</div>
-      <div class="measures">
+      <h3>Standing measures</h3>
+      <div class="measures two">${standing}</div>
+      <h3>Act now</h3>
+      <div class="measures two">
         <button class="measure" data-evacuate ${authority < ev.cost ? 'disabled' : ''} data-tip="${esc(ev.blurb)}"><b>${ev.name}</b><span>Once</span><em>${ev.cost}</em></button>
         <button class="measure" data-response ${authority < rt.cost ? 'disabled' : ''} data-tip="${esc(rt.blurb)}"><b>${rt.name}</b><span>Once</span><em>${rt.cost}</em></button>
+        <button class="measure" data-fortify ${homes === 0 || authority < fortifyCost ? 'disabled' : ''} data-tip="${esc(fo.blurb)}"><b>${fo.name}</b><span>${homes} homes</span><em>${fortifyCost}</em></button>
+        <button class="measure" data-reassure ${authority < re.cost ? 'disabled' : ''} data-tip="${esc(re.blurb)}"><b>${re.name}</b><span>+trust</span><em>${re.cost}</em></button>
       </div>
       <p class="hint">Measures work as well as people here trust you. Curfews and quarantines wear that trust down while they run.</p>`;
   }

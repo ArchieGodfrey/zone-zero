@@ -177,12 +177,12 @@ function strike(w: World, b: Building): void {
     b.home.breached = true;
     b.home.infected += people - fled - turned;
     b.home.residents = 0;
-    w.say('breach', 'warn', `Zombies broke into a home ${where}`, p);
+    w.say('breach', 'warn', `Zombies broke into a home ${where}`, p, p.district);
   } else {
     b.shelter.overrun = true;
     b.shelter.infected += people - fled - turned;
     b.shelter.occupants = 0;
-    w.say('breach', 'danger', `${b.shelter.name} has been overrun`, p);
+    w.say('breach', 'danger', `${b.shelter.name} has been overrun`, p, p.district);
   }
 }
 

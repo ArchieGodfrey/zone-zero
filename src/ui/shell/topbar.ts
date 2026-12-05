@@ -21,6 +21,8 @@ export class TopBar {
   private refreshedAt = 0;
   speed: number = 1;
   onSpeed: (speed: number) => void = () => {};
+  /** Clicking the cure readout jumps to a hospital. */
+  onCure: () => void = () => {};
 
   constructor(sim: Sim) {
     this.sim = sim;
@@ -29,6 +31,9 @@ export class TopBar {
       if (b) this.onSpeed(Number(b.dataset.speed));
     });
     el('fund').addEventListener('click', () => sim.apply({ kind: 'fund' }));
+    el('stats').addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('.stat.cure')) this.onCure();
+    });
   }
 
   update(): void {
@@ -60,7 +65,7 @@ export class TopBar {
 }
 
 function cureTip(w: Sim['world']): string {
-  if (w.cure.labs.length === 0) return 'No labs yet: click a hospital and open one. Labs turn samples into a cure.';
+  if (w.cure.labs.length === 0) return 'No labs yet: click here to go to a hospital and open one. Labs turn samples into a cure.';
   const working = workingLabs(w).length;
   return `${working} of ${w.cure.labs.length} lab${w.cure.labs.length === 1 ? '' : 's'} working. Samples come from cases your testing isolates and the dead your squads put down; a lab stops while its district is out of control.`;
 }

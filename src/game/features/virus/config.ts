@@ -3,7 +3,7 @@ import type { ModId, TraitId } from './types.ts';
 export const VIRUS = {
   /** Mutation points a second for each infected person, plus each zombie. */
   perInfected: 0.012,
-  perZombie: 0.02,
+  perZombie: 0.008,
   /** Points for the first mutation, and how much more each after it needs. */
   firstAt: 18,
   growth: 1.7,

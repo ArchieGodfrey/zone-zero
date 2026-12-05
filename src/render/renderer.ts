@@ -55,6 +55,9 @@ const NIGHT = { sun: 1.7, sunColour: new Color(0x9fb4e6), sky: new Color(0x5a6c9
 /** How much of the night's darkness the scene shows: night is a tint, not a blindfold. */
 const NIGHT_SHADE = 0.35;
 const PAINT_MS = 300;
+/** Break-ins stay marked on the map this long; only the latest events are looked through. */
+const BREACH_SHOW_S = 12;
+const BREACH_SCAN = 120;
 /** A district's wash: reported infection in red, up to this alpha; a cured one in green. */
 const HEAT_ALPHA = 150;
 const CURED_ALPHA = 60;
@@ -167,11 +170,27 @@ export class Renderer {
       }
     }
     this.agents.drawStains(marks, this.animMs / 1000);
+    this.drawBreaches(w, now, px);
     this.drawTools(w, view, now, px);
     for (const shot of w.squads.shots) overhead.segment(shot.x0, shot.y0, shot.x1, shot.y1, 1.4, Math.max(0.6, 1.5 * px), 0xfff2b0, 0.9);
     marks.end();
     overhead.end();
     this.gl.render(this.scene, this.rig.camera);
+  }
+
+  /** A pulsing ring at each recent break-in, so where the dead are getting in reads at a glance. */
+  private drawBreaches(w: World, now: number, px: number): void {
+    const entries = w.events.entries;
+    for (let i = entries.length - 1; i >= 0 && i >= entries.length - BREACH_SCAN; i--) {
+      const e = entries[i];
+      if (e.kind !== 'breach' || e.x === undefined || e.y === undefined) continue;
+      const age = w.t - e.t;
+      if (age > BREACH_SHOW_S) continue;
+      const fade = 1 - age / BREACH_SHOW_S;
+      const pulse = (now / 700) % 1;
+      this.ground.marks.ring(e.x, e.y, 6 + 10 * pulse, 0.32, 3 * px, COLOR.danger, 0.9 * fade * (1 - pulse), 32);
+      this.ground.marks.ring(e.x, e.y, 5, 0.32, 2.5 * px, COLOR.danger, 0.8 * fade, 24);
+    }
   }
 
   /** Strikes about to land and sirens sounding, and a preview of the armed tool under the pointer. */

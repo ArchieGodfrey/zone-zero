@@ -8,9 +8,9 @@ import { begin, campaign } from './features/campaign/feature.ts';
 import { city } from './features/city/feature.ts';
 import { cure, fundResearch, openLab } from './features/cure/feature.ts';
 import { infection } from './features/infection/feature.ts';
-import { boardUp, evacuate, evacuateHome, measures, responseTeam, setMeasure } from './features/measures/feature.ts';
+import { boardUp, evacuate, evacuateHome, fortify, measures, reassure, responseTeam, setCityMeasure, setMeasure } from './features/measures/feature.ts';
 import { abilities, buildBarricade, callStrike, dropSquad, soundSiren } from './features/abilities/feature.ts';
-import type { MeasureId } from './features/measures/types.ts';
+import type { CityMeasureId, MeasureId } from './features/measures/types.ts';
 import { huntWith, moveSquads, squads } from './features/squads/feature.ts';
 import { zombies } from './features/zombies/feature.ts';
 import { virus } from './features/virus/feature.ts';
@@ -35,7 +35,10 @@ export type Action =
   | { kind: 'evacuate-home'; home: number }
   | { kind: 'board-up'; building: { kind: 'home' | 'shelter'; id: number } }
   | { kind: 'hunt'; squads: number[]; district: number }
-  | { kind: 'open-lab'; shelter: number };
+  | { kind: 'open-lab'; shelter: number }
+  | { kind: 'city-measure'; measure: CityMeasureId; on: boolean }
+  | { kind: 'fortify'; district: number }
+  | { kind: 'reassure'; district: number };
 
 export interface LoggedAction {
   tick: number;
@@ -109,6 +112,12 @@ export class Sim {
         const place = b.kind === 'home' ? w.city.homes[b.id] : w.city.shelters[b.id];
         return !!place && boardUp(w, place);
       }
+      case 'city-measure':
+        return setCityMeasure(w, action.measure, action.on);
+      case 'fortify':
+        return !!district && fortify(w, district);
+      case 'reassure':
+        return !!district && reassure(w, district);
       case 'open-lab':
         return !!w.city.shelters[action.shelter] && openLab(w, w.city.shelters[action.shelter]);
       case 'hunt':

@@ -8,9 +8,10 @@ import { trueInfection } from '../infection/queries.ts';
 import { createSquad } from '../squads/api.ts';
 import { MEASURES } from './config.ts';
 import { averageTrust, isSealed } from './queries.ts';
-import type { MeasureId } from './types.ts';
+import type { CityMeasureId, MeasureId } from './types.ts';
 
-const STANDING: MeasureId[] = ['testing', 'curfew', 'quarantine'];
+const STANDING: MeasureId[] = ['testing', 'checkpoints', 'curfew', 'quarantine'];
+const CITY: CityMeasureId[] = ['hygiene', 'surveillance'];
 
 /**
  * The response, district by district: standing measures that cost authority while they run and
@@ -22,12 +23,25 @@ export const measures: Feature = {
   init(w) {
     w.measures = {
       authority: MEASURES.startAuthority,
-      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, isolateCarry: 0 })),
+      city: { hygiene: false, surveillance: false },
+      surveyedAt: -Infinity,
+      byDistrict: w.city.districts.map(() => ({ testing: false, checkpoints: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, isolateCarry: 0 })),
     };
   },
   tick(w, dt) {
     const st = w.measures;
     st.authority += (MEASURES.income + MEASURES.incomeAtFullTrust * averageTrust(w)) * dt;
+    for (const id of CITY) {
+      if (!st.city[id]) continue;
+      const spec = MEASURES.city[id];
+      if (st.authority < spec.perSecond * dt) {
+        st.city[id] = false;
+        w.say('measure', 'warn', `${spec.name} lapsed: no authority left to keep it going`);
+        continue;
+      }
+      st.authority -= spec.perSecond * dt;
+    }
+    if (st.city.surveillance && w.t - st.surveyedAt >= MEASURES.city.surveillance.every) survey(w);
     for (const d of w.city.districts) {
       const m = st.byDistrict[d.id];
       for (const id of STANDING) {
@@ -51,6 +65,47 @@ export const measures: Feature = {
     }
   },
 };
+
+/** Surveillance: an estimate of every district's infection, as if it had just been tested. */
+function survey(w: World): void {
+  w.measures.surveyedAt = w.t;
+  for (const d of w.city.districts) {
+    const s = w.infection.byDistrict[d.id];
+    s.measured = trueInfection(w, d);
+    s.measuredAt = w.t;
+  }
+  w.say('measure', 'info', 'Surveillance report: every district\'s infection estimated');
+}
+
+export function setCityMeasure(w: World, id: CityMeasureId, on: boolean): boolean {
+  if (w.measures.city[id] === on) return false;
+  const spec = MEASURES.city[id];
+  if (on && !spendAuthority(w, spec.start, spec.name)) return false;
+  w.measures.city[id] = on;
+  if (on && id === 'surveillance') survey(w);
+  w.say('measure', 'info', `${spec.name} ${on ? 'started' : 'stopped'} across the city`);
+  return true;
+}
+
+/** Boards up every occupied home in a district, paid per home. */
+export function fortify(w: World, d: District): boolean {
+  const homes = homesIn(w, d).filter((h) => !h.breached && h.residents + h.infected > 0);
+  const cost = Math.ceil(homes.length * MEASURES.fortify.perHome);
+  if (homes.length === 0 || !spendAuthority(w, cost, MEASURES.fortify.name)) return false;
+  for (const h of homes) {
+    h.maxHp = Math.round(h.maxHp * (1 + MEASURES.boardUp.hpGain));
+    h.hp = h.maxHp;
+  }
+  w.say('measure', 'info', `${homes.length} homes boarded up in ${d.name}`, d);
+  return true;
+}
+
+export function reassure(w: World, d: District): boolean {
+  if (!spendAuthority(w, MEASURES.reassure.cost, MEASURES.reassure.name)) return false;
+  const m = w.measures.byDistrict[d.id];
+  m.trust = Math.min(1, m.trust + MEASURES.reassure.trust);
+  return true;
+}
 
 /** Testing measures the true infection and isolates some of the cases it finds. */
 function test(w: World, d: District, dt: number): void {
