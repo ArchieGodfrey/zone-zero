@@ -96,6 +96,12 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   overlays.onMenu = () => (location.search = '');
   overlays.onBegin = () => selection.selectDistrict(w.infection.origin.district);
   toasts.onFocus = (x, y) => renderer.flyTo(x, y);
+  toasts.onOpen = (kind) => {
+    if (kind === 'cure') command.open('cure');
+    else if (kind === 'virus') command.open('virus');
+    else if (kind === 'squad') command.open('army');
+    else renderer.fit();
+  };
   hints.onDistrict = (id) => {
     selection.selectDistrict(id);
     renderer.flyTo(w.city.districts[id].x, w.city.districts[id].y);

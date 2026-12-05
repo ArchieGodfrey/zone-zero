@@ -19,7 +19,7 @@ export const MEASURES = {
     quarantine: { name: 'Quarantine', start: 0, perSecond: 0.4, trust: 0.004, blurb: 'Sends everyone home, then seals its borders: no spread, no people and no dead get across' },
   } satisfies Record<MeasureId, { name: string; start: number; perSecond: number; trust: number; blurb: string }>,
   /** Trust levels a standing measure can be set to lift itself at. */
-  autoLiftAt: [0.5, 0.4, 0.3],
+  autoLiftAt: [0.5, 0.25, 0.1, 0],
   /** A quarantine holds once everyone out is home, or after this long whoever is still out. */
   sealWithinSeconds: 20,
   /** How much contact a curfew takes away, at full trust. */

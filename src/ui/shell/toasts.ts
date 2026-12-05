@@ -14,19 +14,22 @@ export class Toasts {
   private readonly districtAt = new Map<number, number>();
   private world: World | null = null;
   onFocus: (x: number, y: number) => void = () => {};
+  /** Where an alert with no place on the map takes you, by its kind. */
+  onOpen: (kind: string) => void = () => {};
   /** Sends a response team to a district; false if it could not go. */
   onSendSquad: (district: number) => boolean = () => false;
 
   constructor(root: HTMLElement) {
     this.root = root;
     root.addEventListener('click', (e) => {
-      const card = (e.target as HTMLElement).closest<HTMLElement>('[data-x]');
+      const card = (e.target as HTMLElement).closest<HTMLElement>('.toast');
       if (!card) return;
       if ((e.target as HTMLElement).closest('[data-send]')) {
         if (this.onSendSquad(Number(card.dataset.district))) card.remove();
         return;
       }
-      this.onFocus(Number(card.dataset.x), Number(card.dataset.y));
+      if (card.dataset.x !== undefined) this.onFocus(Number(card.dataset.x), Number(card.dataset.y));
+      else this.onOpen(card.dataset.kind ?? '');
     });
   }
 
@@ -35,7 +38,7 @@ export class Toasts {
     const fresh = w.events.entries.filter((e) => e.seq > this.seen);
     if (fresh.length === 0) return;
     this.seen = w.events.latestSeq;
-    for (const e of fresh) if (e.severity === 'danger' || e.severity === 'good' || e.kind === 'measure' || e.kind === 'breach' || e.kind === 'squad' || e.kind === 'breakout' || e.kind === 'scientist' || e.kind === 'test') this.show(e);
+    for (const e of fresh) if (e.severity === 'danger' || e.severity === 'good' || e.kind === 'measure' || e.kind === 'breach' || e.kind === 'squad' || e.kind === 'breakout' || e.kind === 'scientist' || e.kind === 'test' || e.kind === 'hospitals') this.show(e);
   }
 
   private show(e: GameEvent): void {
@@ -54,6 +57,7 @@ export class Toasts {
       card.dataset.y = String(e.y);
     }
     if (e.district !== undefined) card.dataset.district = String(e.district);
+    card.dataset.kind = e.kind;
     card.innerHTML = `<span>${esc(text)}</span>${e.kind === 'breach' && e.district !== undefined ? '<button data-send>Send a team by car</button>' : ''}`;
     this.root.prepend(card);
     while (this.root.children.length > MAX) this.root.lastElementChild?.remove();

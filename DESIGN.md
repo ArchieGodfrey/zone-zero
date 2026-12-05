@@ -20,7 +20,10 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
 
    The run opens with a few people sick in one district, reported, and a short grace period
    before anyone can turn: time to set up.
-   - **Hordes:** the dead go for the nearest occupied buildings and follow one another, so hordes
+   - **The street first:** the dead chase anyone out on foot within 25 m (walkers, people
+     walking to be tested, scientists) before any door. Someone caught either turns where they
+     fall or gets home bitten and sick.
+   - **Hordes:** otherwise the dead go for the nearest occupied buildings and follow one another, so hordes
      form. A break-in bites most of the people inside, some of whom turn on the spot.
    - **The virus mutates** as it spreads, picking up traits that make some part of the outbreak
      worse.
@@ -39,7 +42,11 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    - Every vehicle routes on the real streets' centre lines, keeping to the left-hand lane.
    - Vehicles are small voxel models; zoomed out they become blocks (squares for cars, bars for
      buses and trains). A vehicle with someone visibly sick aboard carries a green marker.
-   - Homes with sick people in them are tinted amber (unwell) or green (known).
+   - Homes with sick people in them are painted amber (unwell) or green (known), with a bubble
+     over the roof (`?` or `!`) that keeps its size on screen, so they stand out more the further
+     you zoom out; clicking the bubble opens the home.
+   - A vehicle takes the colour of who is aboard: amber for the unwell, green once a booth
+     confirms them, red for a breakout.
 3. **You respond, district by district.** Click a district's sign or any building in it. Its
    card, on the right, shows the sick, the turned, the tested infection and trust, and its
    **standing measures**. They are free to start and cost authority while they run:
@@ -59,9 +66,9 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
        cars and halve the spread over that border.
      - **Quarantine takes hold.** Ordering it sends everyone home: the district shows
        *Quarantining…* and the border stays open until they are in (at most 20 seconds).
-     - Each one shows what it costs in trust an in-game hour, and the clock time trust will run
-       out (or a quarantine start to leak). A running measure can be set to lift itself once
-       trust falls below 50%, 40% or 30%.
+     - Each one shows *On* or *Off*, what it costs in trust an in-game hour, and the clock time
+       trust will run out (or a quarantine start to leak). A row under it lifts it automatically
+       when trust falls to 50%, 25%, 10% or 0%; clicking the rest of the row stops that.
      - A selected district shows every way in and out on the map: the roads its cars take to each
        neighbour, and its railway or bus routes and stops.
 
@@ -98,8 +105,10 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      samples from the sick and walks them back for the labs. The dead can catch them.
    - **Terminate (30):** a squad drives there and clears the house. Everyone inside dies, sick or
      not, and trust in the district falls hard.
-7. **Research the cure at a hospital.** Hospitals have markers on the map; clicking one opens
-   the Cure tab at its card. **Open a lab** there. Labs study **samples**: mainly those scientists bring
+7. **Research the cure at a hospital.** When the first samples come in, an alert says so and
+   clicking it zooms right out; every hospital has a large marker. Once you have picked one (or
+   opened a lab), the hospitals without a lab shrink to a small ✚ sign over a highlighted
+   building. Clicking a hospital opens the Cure tab at its card. **Open a lab** there. Labs study **samples**: mainly those scientists bring
    back, plus the cases testing isolates and the dead your squads put down. A lab stops while its
    district is out of control. You can fund it, and board up its doors. Studying enough samples
    also tells you when the sick will turn. At 100% the cure rolls out to the worst-hit districts

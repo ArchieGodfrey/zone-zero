@@ -43,10 +43,12 @@ export const HOME_TINT = {
   sick: 0x3dff4a,
   unwell: 0xffa424,
   testCentre: 0x5fc8ff,
+  /** A hospital that could take a lab, picked out once its marker has shrunk. */
+  hospital: 0xff5c86,
 };
 
 /** States painted over a building's own materials rather than tinting them, so they stand out from any street. */
-export const PAINTED = new Set<number>([HOME_TINT.sick, HOME_TINT.unwell, HOME_TINT.testCentre]);
+export const PAINTED = new Set<number>([HOME_TINT.sick, HOME_TINT.unwell, HOME_TINT.testCentre, HOME_TINT.hospital]);
 /** How much of a painted state's colour covers the building. */
 export const PAINT_SHARE = 0.8;
 

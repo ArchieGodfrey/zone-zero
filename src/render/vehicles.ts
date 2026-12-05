@@ -127,7 +127,6 @@ class Fleet {
  */
 export class Vehicles {
   private readonly fleets: Record<VehicleKind, Fleet>;
-  private readonly markers: Fleet;
   /** Response teams on their way: a car on the roads, or a helicopter in the air. */
   private readonly squadCars: Fleet;
   private readonly helis: Fleet;
@@ -147,7 +146,6 @@ export class Vehicles {
       bus: new Fleet(parent, voxels(MODELS.bus), body),
       train: new Fleet(parent, voxels(MODELS.train), body),
     };
-    this.markers = new Fleet(parent, new BoxGeometry(1.2, 1.2, 1.2), new MeshBasicMaterial());
     this.squadCars = new Fleet(parent, voxels(MODELS.car), body);
     this.helis = new Fleet(parent, voxels(HELI), body);
     this.booths = new Fleet(parent, voxels(BOOTH), body);
@@ -162,13 +160,12 @@ export class Vehicles {
   sync(w: World, counters: Counters | null, zoom: number): void {
     const list = w.transport.vehicles;
     for (const f of Object.values(this.fleets)) f.begin(list.length * CARRIAGES);
-    this.markers.begin(list.length + w.testing.visitors.length);
     for (const v of list) {
       if (v.dead) continue;
       const colour = colourOf(v);
       if (counters) {
         const [l, wd] = BLOCK_PX[v.kind];
-        counters.blocks.pushRect(v.x, v.y, v.heading, l / zoom, wd / zoom, v.confirmed ? SICK : v.sickAboard ? UNWELL : v.breakout ? BREAKOUT_COLOUR : BLOCK_COLOUR[v.kind]);
+        counters.blocks.pushRect(v.x, v.y, v.heading, l / zoom, wd / zoom, stateColour(v) ?? BLOCK_COLOUR[v.kind]);
         continue;
       }
       if (v.kind === 'train') {
@@ -180,10 +177,6 @@ export class Vehicles {
       } else {
         this.place(v.x, v.y, v.heading);
         this.fleets[v.kind].push(this.m, colour);
-      }
-      if (v.sickAboard) {
-        this.place(v.x, v.y, v.heading, v.kind === 'car' ? 3.2 : 5);
-        this.markers.push(this.m, v.confirmed ? SICK : UNWELL);
       }
     }
     this.squadCars.begin(w.squads.list.length);
@@ -216,17 +209,12 @@ export class Vehicles {
         continue;
       }
       this.place(v.x, v.y, v.heading);
-      this.visitorCars.push(this.m, VISITOR_CAR);
-      if (v.carries === 'unwell' || v.carries === 'confirmed') {
-        this.place(v.x, v.y, v.heading, 3.2);
-        this.markers.push(this.m, v.carries === 'confirmed' ? SICK : UNWELL);
-      }
+      this.visitorCars.push(this.m, v.carries === 'confirmed' ? SICK : v.carries === 'unwell' ? UNWELL : VISITOR_CAR);
     }
     const visible = counters === null;
     this.booths.end(visible);
     this.visitorCars.end(visible);
     for (const f of Object.values(this.fleets)) f.end(visible);
-    this.markers.end(visible);
     this.squadCars.end(visible);
     this.helis.end(visible);
   }
@@ -238,8 +226,16 @@ export class Vehicles {
   }
 }
 
+/** The colour of who is aboard, if it says anything: known cases green, the unwell amber, a breakout red. */
+function stateColour(v: Vehicle): Color | null {
+  if (v.confirmed) return SICK;
+  if (v.sickAboard || (v.load && v.load.ill.length > 0)) return UNWELL;
+  return v.breakout ? BREAKOUT_COLOUR : null;
+}
+
 function colourOf(v: Vehicle): Color {
-  if (v.breakout) return BREAKOUT_COLOUR;
+  const state = stateColour(v);
+  if (state) return state;
   if (v.kind === 'bus') return BUS_COLOUR;
   if (v.kind === 'train') return TRAIN_COLOUR;
   return CAR_COLOURS[v.id % CAR_COLOURS.length];

@@ -132,6 +132,11 @@ export class Controls {
       this.selection.selectSquads(add ? [...this.selection.squads, squad] : [squad]);
       return;
     }
+    const bubble = this.renderer.bubbleAt(px, py);
+    if (bubble !== undefined) {
+      this.selection.selectHome(bubble);
+      return;
+    }
     const zombie = this.zombieAt(px, py);
     if (zombie !== undefined) {
       this.onZombie(zombie);

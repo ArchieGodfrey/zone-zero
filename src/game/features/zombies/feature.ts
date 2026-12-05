@@ -1,5 +1,5 @@
 import type { Feature } from '../../core/feature.ts';
-import { distance, walkPath } from '../../core/movement.ts';
+import { clearLine, distance, moveToward, walkPath } from '../../core/movement.ts';
 import { findPath } from '../../core/pathfind.ts';
 import { SpatialHash } from '../../core/spatial.ts';
 import type { World } from '../../core/world.ts';
@@ -14,8 +14,8 @@ import { ZOMBIES } from './config.ts';
 import type { Zombie } from './types.ts';
 
 /**
- * The turned: each goes for one of the occupied buildings nearest it, breaks the door down and
- * bites everyone inside, then picks another. Squads in reach get attacked instead. Quarantined
+ * The turned: they chase anyone out on the street first; otherwise each goes for one of the
+ * occupied buildings nearest it, breaks the door down and bites everyone inside, then picks another. Squads in reach get attacked instead. Quarantined
  * district borders hold them in.
  */
 export const zombies: Feature = {
@@ -29,6 +29,7 @@ export const zombies: Feature = {
     st.hash.clear();
     for (const z of st.list) st.hash.insert(z);
     let targets: Building[] | null = null;
+    const prey = streetPeople(w);
     for (const z of st.list) {
       z.cooldown -= dt;
       const squad = squadNear(w, z, ZOMBIES.reachM);
@@ -39,6 +40,7 @@ export const zombies: Feature = {
         }
         continue;
       }
+      if (chase(w, z, prey, dt)) continue;
       if (z.target && !occupied(z.target)) z.target = null;
       if (!z.target) {
         targets ??= occupiedBuildings(w);
@@ -56,6 +58,53 @@ export const zombies: Feature = {
     }
   },
 };
+
+interface Prey {
+  x: number;
+  y: number;
+  /** Their home, to take the bitten from; -1 if they have none here. */
+  home: number;
+  caught: () => void;
+}
+
+/** Everyone out on foot: people walking about, walking to be tested, and scientists. */
+function streetPeople(w: World): SpatialHash<Prey> {
+  const hash = new SpatialHash<Prey>(ZOMBIES.chaseM);
+  for (const c of w.transport.walkers) if (!c.dead) hash.insert({ x: c.x, y: c.y, home: c.home, caught: () => (c.dead = true) });
+  for (const v of w.testing.visitors) if (!v.dead && !v.route) hash.insert({ x: v.x, y: v.y, home: v.home, caught: () => (v.dead = true) });
+  // A scientist caught is lost by the scientists' own rules; here they are only chased.
+  for (const s of w.scientists.list) if (!s.dead) hash.insert({ x: s.x, y: s.y, home: -1, caught: () => {} });
+  return hash;
+}
+
+/** The dead go for anyone out on the street before any door. Returns whether it was chasing. */
+function chase(w: World, z: Zombie, prey: SpatialHash<Prey>, dt: number): boolean {
+  const here = districtOfCell(w, w.grid.cellAt(z.x, z.y));
+  const across = (q: Prey) => {
+    const there = districtOfCell(w, w.grid.cellAt(q.x, q.y));
+    return there !== here && [here, there].some((d) => d >= 0 && isSealed(w, w.city.districts[d]));
+  };
+  const p = prey.nearest(z.x, z.y, ZOMBIES.chaseM, (q) => !across(q) && clearLine(w.grid, z.x, z.y, q.x, q.y));
+  if (!p) return false;
+  z.heading = Math.atan2(p.y - z.y, p.x - z.x);
+  moveToward(w.grid, z, p.x, p.y, speedOf(w, z) * dt);
+  // Its old path no longer starts where it is.
+  z.path = null;
+  z.target = null;
+  if (distance(z, p) > ZOMBIES.catchM || z.cooldown > 0) return true;
+  z.cooldown = ZOMBIES.attackSeconds;
+  p.caught();
+  if (p.home < 0) return true;
+  const home = w.city.homes[p.home];
+  if (home.residents <= 0) return true;
+  home.residents--;
+  // Some turn where they fall; the rest make it home bitten.
+  if (w.rng.next() < ZOMBIES.turnOnBite * virusMod(w, 'bite')) {
+    spawnZombie(w, p.x, p.y);
+    w.infection.byDistrict[home.district].turned++;
+  } else fallSick(w, home, 1, true);
+  return true;
+}
 
 const speedOf = (w: World, z: Zombie) => z.speed * virusMod(w, 'zombieSpeed') * (1 + ZOMBIES.nightSpeed * virusMod(w, 'nightSpeed') * w.dark);
 

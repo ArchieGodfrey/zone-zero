@@ -47,9 +47,9 @@ export const measures: Feature = {
         st.authority -= spec.perSecond * dt;
         m.trust -= spec.trust * dt;
         const below = m.liftBelow[id];
-        if (below !== null && m.trust < below) {
+        if (below !== null && m.trust <= below) {
           m[id] = false;
-          w.say('measure', 'info', `${spec.name} in ${d.name} lifted itself: trust fell below ${Math.round(below * 100)}%`, d, d.id);
+          w.say('measure', 'info', `${spec.name} in ${d.name} lifted itself: trust fell to ${Math.round(below * 100)}%`, d, d.id);
         }
       }
       const turned = w.infection.byDistrict[d.id].turned;

@@ -79,12 +79,12 @@ export class Buildings {
     parent.add(this.mesh);
   }
 
-  sync(w: World, now: number, selected: { kind: Kind; id: number } | null): void {
+  sync(w: World, now: number, selected: { kind: Kind; id: number } | null, hospitals = false): void {
     if (now - this.refreshedAt < REFRESH_MS) return;
     this.refreshedAt = now;
     let changed = false;
     for (const e of this.entries) {
-      const tint = isTestCentre(w, e.kind, e.id) ? HOME_TINT.testCentre : e.kind === 'home' ? homeTint(w.city.homes[e.id]) : shelterTint(w.city.shelters[e.id]);
+      const tint = isTestCentre(w, e.kind, e.id) ? HOME_TINT.testCentre : e.kind === 'home' ? homeTint(w.city.homes[e.id]) : shelterTint(w, w.city.shelters[e.id], hospitals);
       const boost = selected && selected.kind === e.kind && selected.id === e.id ? 1.3 : 1;
       if (tint === e.tint && boost === e.boost) continue;
       e.tint = tint;
@@ -218,7 +218,8 @@ function homeTint(h: Home): number {
   return HOME_TINT.occupied;
 }
 
-function shelterTint(s: Shelter): number {
+function shelterTint(w: World, s: Shelter, hospitals: boolean): number {
   if (s.overrun) return 0x777777;
+  if (hospitals && s.kind === 'hospital' && !w.cure.labs.includes(s.id)) return HOME_TINT.hospital;
   return s.occupants + s.infected > 0 ? 0xffffff : 0xd0d0d0;
 }

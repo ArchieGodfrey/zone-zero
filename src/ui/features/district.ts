@@ -35,11 +35,17 @@ export class DistrictPanel {
     this.sim = sim;
     this.selection = selection;
     root.addEventListener('click', (e) => {
+      const row = (e.target as HTMLElement).closest<HTMLElement>('[data-autolift-row]');
+      if (row && !(e.target as HTMLElement).closest('button') && selection.district !== null) {
+        sim.apply({ kind: 'auto-lift', district: selection.district, measure: row.dataset.autoliftRow as MeasureId, below: null });
+        this.refreshedAt = 0;
+        return;
+      }
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
       const district = selection.district;
       if (!b || b.disabled || district === null) return;
       const d = b.dataset;
-      if (d.autolift) sim.apply({ kind: 'auto-lift', district, measure: d.autolift as MeasureId, below: d.below ? Number(d.below) : null });
+      if (d.autolift) sim.apply({ kind: 'auto-lift', district, measure: d.autolift as MeasureId, below: Number(d.below) });
       if (d.measure) sim.apply({ kind: 'measure', district, measure: d.measure as MeasureId, on: d.on === '1' });
       if (d.close !== undefined) selection.clear();
       this.refreshedAt = 0;
@@ -90,13 +96,13 @@ export class DistrictPanel {
       const drain = trustDrain(w, d, on ? undefined : id);
       const until = drain > 0 ? ` · ${on ? 'trust' : 'with it on, trust'} runs out around ${clockIn(w, m.trust / drain)}` : '';
       const cost = `<small class="trust-cost">Costs ${rate(spec.trust)} trust${until}</small>`;
-      const status = on ? (id === 'quarantine' && m.sealedAt === null ? `Quarantining… ${outAndAbout(w, d)} still out` : `Running · ${spec.perSecond}/s · lift`) : spec.start > 0 ? String(spec.start) : 'Start';
-      const auto = [null, ...MEASURES.autoLiftAt]
-        .map((v) => `<button class="chip ${m.liftBelow[id] === v ? 'active' : ''}" data-autolift="${id}" data-below="${v ?? ''}">${v === null ? 'Never' : percent(v)}</button>`)
+      const status = on ? (id === 'quarantine' && m.sealedAt === null ? `Quarantining… ${outAndAbout(w, d)} still out` : `On · ${spec.perSecond}/s`) : 'Off';
+      const auto = MEASURES.autoLiftAt
+        .map((v) => `<button class="chip ${m.liftBelow[id] === v ? 'active' : ''}" data-autolift="${id}" data-below="${v}">${percent(v)}</button>`)
         .join('');
       return `<button class="measure wide ${on ? 'on' : ''}" data-measure="${id}" data-on="${on ? 0 : 1}" ${!on && w.measures.authority < spec.start ? 'disabled' : ''}>
         <b>${spec.name}</b><span>${esc(spec.blurb)}${cost}</span><em>${status}</em></button>
-        ${on ? `<div class="auto-lift"><span>Lift itself when trust falls below</span>${auto}</div>` : ''}`;
+        <div class="auto-lift ${m.liftBelow[id] === null ? '' : 'set'}" data-autolift-row="${id}" data-tip="Click a level to lift it automatically; click the rest of the row to stop"><span>Lift when trust falls to</span>${auto}</div>`;
     }).join('');
     return `${this.advice(d)}<div class="measures one">${buttons}</div>
       <p class="hint">These run until lifted, costing authority as they go. Curfews and quarantines wear trust down; measures work only as well as people trust you.</p>`;

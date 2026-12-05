@@ -16,7 +16,7 @@ import type { BreakthroughId } from './types.ts';
 export const cure: Feature = {
   name: 'cure',
   init(w) {
-    w.cure = { picks: CURE.milestones.map(() => null), research: 0, labs: [], samples: 0, foundSeen: 0, killedSeen: 0, cured: w.city.districts.map(() => false), nextRolloutAt: Infinity, funded: 0, studied: 0 };
+    w.cure = { picks: CURE.milestones.map(() => null), research: 0, labs: [], samples: 0, foundSeen: 0, killedSeen: 0, cured: w.city.districts.map(() => false), nextRolloutAt: Infinity, funded: 0, studied: 0, announced: false };
   },
   tick(w, dt) {
     const st = w.cure;
@@ -24,6 +24,10 @@ export const cure: Feature = {
     st.samples += found - st.foundSeen + (w.zombies.killed - st.killedSeen);
     st.foundSeen = found;
     st.killedSeen = w.zombies.killed;
+    if (!st.announced && st.samples > 0) {
+      st.announced = true;
+      w.say('hospitals', 'good', 'The first samples are in. Hospitals can study them: open a lab at one to start on a cure.');
+    }
     if (st.research < 1) {
       const studied = Math.min(st.samples, workingLabs(w).length * CURE.samplesPerSecond * cureMod(w, 'labSpeed') * dt);
       const before = st.research;

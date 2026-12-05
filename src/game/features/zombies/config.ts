@@ -21,4 +21,8 @@ export const ZOMBIES = {
   /** A zombie this close to one that has picked a building goes for it too, this often. */
   herdM: 18,
   herdChance: 0.7,
+  /** People out on the street this close draw the dead off whatever door they were going for. */
+  chaseM: 25,
+  /** Close enough to catch someone on the street. */
+  catchM: 1.6,
 } as const;

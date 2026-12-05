@@ -540,6 +540,9 @@ body:not(.playing) .district-labels {
   align-items: center;
   gap: 4px;
   margin: -2px 0 6px;
+  padding: 3px 4px;
+  border-radius: 6px;
+  cursor: pointer;
   font-size: 11px;
   color: var(--muted);
 }
@@ -740,4 +743,11 @@ body:not(.playing) .district-labels {
 }
 .bar.danger i {
   background: var(--danger);
+}
+
+.auto-lift:hover {
+  background: var(--raised);
+}
+.auto-lift.set span {
+  color: var(--text);
 }

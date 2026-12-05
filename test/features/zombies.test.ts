@@ -57,3 +57,21 @@ describe('hordes', () => {
     assert.ok(w.zombies.list.filter((z) => !z.dead).length > before, 'break-ins added to the horde');
   });
 });
+
+describe('the dead on the street', () => {
+  it('chase people out walking before they go for any door', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const home = w.city.homes.find((h) => h.residents > 2) as (typeof w.city.homes)[number];
+    const door = w.grid.nearestOpen(home.doors[0], 10);
+    const x = w.grid.centreX(door);
+    const y = w.grid.centreY(door);
+    // Standing at their door for a while: a path that never leaves it.
+    w.transport.walkers.push({ id: w.newId(), x, y, dead: false, district: home.district, home: home.id, path: Array(400).fill(door), pathAt: 0, heading: 0, sick: false });
+    const z = spawnZombie(w, x, y + 3);
+    const before = home.residents;
+    for (let t = 0; t < 200 && w.transport.walkers.some((c) => !c.dead && c.home === home.id); t++) sim.step(0.05);
+    assert.ok(home.residents < before, 'the walker was caught: one fewer healthy at home');
+    assert.ok(!z.dead);
+  });
+});

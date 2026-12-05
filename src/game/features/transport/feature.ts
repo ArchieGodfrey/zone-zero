@@ -76,15 +76,15 @@ function setOutOnFoot(w: World, d: District, dt: number): void {
     if (!from) continue;
     const to = homeNear(w, d.id, from, TRANSPORT.walk.rangeM);
     // The confirmed stay isolated at home; those only unwell still go about.
-    if (to) walk(w, d.id, from, to, w.rng.next() < (from.ill.length - confirmedIn(from)) / Math.max(1, headcount(from)));
+    if (to) walk(w, d.id, from, to, w.rng.next() < (from.ill.length - confirmedIn(from)) / Math.max(1, headcount(from)), from.id);
   }
 }
 
-function walk(w: World, district: number, from: Point & { doors: number[] }, to: { doors: number[] }, sick: boolean): void {
+function walk(w: World, district: number, from: Point & { doors: number[]; id?: number }, to: { doors: number[] }, sick: boolean, home = -1): void {
   const a = from.doors[0];
   const path = findPath(w.grid, a, to.doors[0], false);
   if (!path || path.length === 0) return;
-  w.transport.walkers.push({ id: w.newId(), x: w.grid.centreX(a), y: w.grid.centreY(a), dead: false, district, path, pathAt: 0, heading: 0, sick });
+  w.transport.walkers.push({ id: w.newId(), x: w.grid.centreX(a), y: w.grid.centreY(a), dead: false, district, home, path, pathAt: 0, heading: 0, sick });
 }
 
 /** A home with people in it, more likely the more live there. */

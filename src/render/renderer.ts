@@ -9,6 +9,7 @@ import { DistrictNames, type NameSign } from './names.ts';
 import { Agents } from './agents.ts';
 import { SwarmGlow } from './swarm.ts';
 import { LabMarkers } from './labs.ts';
+import { Bubbles } from './bubbles.ts';
 import { Buildings, type Kind } from './buildings.ts';
 import { CameraRig } from './camera.ts';
 import { Ground, type Rgba } from './ground.ts';
@@ -105,6 +106,7 @@ export class Renderer {
   private readonly names: DistrictNames;
   private readonly swarm: SwarmGlow;
   private readonly labs: LabMarkers;
+  private readonly bubbles: Bubbles;
   private readonly overhead = new Sketch({ onTop: true, renderOrder: 1000 });
   private readonly sun = new DirectionalLight(0xffffff, DAY.sun);
   private readonly hemi = new HemisphereLight(DAY.sky, DAY.groundLight, DAY.hemi);
@@ -142,6 +144,7 @@ export class Renderer {
     this.names = new DistrictNames(this.scene, w);
     this.swarm = new SwarmGlow(this.scene, w);
     this.labs = new LabMarkers(this.scene, w);
+    this.bubbles = new Bubbles(this.scene);
     this.scene.add(this.overhead.mesh);
     fogEdges(this.scene, w.map.size, this.haze, EDGE_FOG_M);
     stage.append(this.canvas);
@@ -166,9 +169,10 @@ export class Renderer {
     }
     this.drawBorders(w, view.district);
     this.names.scaleFor(this.zoom);
-    this.labs.sync(w, this.zoom);
+    const labs = this.labs.sync(w, this.zoom, view.hospital);
+    this.bubbles.sync(w, this.zoom);
     const picked = view.hospital !== null ? { kind: 'shelter' as const, id: view.hospital } : view.home !== null ? { kind: 'home' as const, id: view.home } : null;
-    this.buildings.sync(w, now, picked);
+    this.buildings.sync(w, now, picked, labs.small);
     this.agents.sync(w, this.zoom, this.animMs / 1000, view.squads);
     this.swarm.sync(w, now, Math.min(1, Math.max(SWARM_MIN, SWARM_FULL_BELOW / this.zoom)));
     const marks = this.ground.marks.begin();
@@ -197,13 +201,6 @@ export class Renderer {
       }
     }
     this.agents.drawStains(marks, this.animMs / 1000);
-    // Sick homes pulse on the ground, so they show at any zoom and behind taller buildings.
-    const beat = 0.5 + 0.5 * Math.sin(this.animMs / 260);
-    for (const h of w.city.homes) {
-      if (h.breached || h.ill.length === 0) continue;
-      const known = h.ill.some((i) => i.confirmed);
-      marks.ring(h.x, h.y, 9 + 3 * beat, 0.25, Math.max(1.2, 2.5 * px), known ? COLOR.sick : COLOR.unwell, 0.55 + 0.35 * beat);
-    }
     if (view.district !== null) this.drawRoutes(w, view.district, marks, px);
     // A positive test: a green ring spreading from the home, fading as it goes.
     for (const p of w.testing.positivesAt) {
@@ -306,6 +303,11 @@ export class Renderer {
       marks.ring(l.stop.x, l.stop.y, 14, 0.3, width * 1.5, colour, 0.95, 28);
       marks.disc(l.stop.x, l.stop.y, 6, 0.31, colour, 0.9, 20);
     }
+  }
+
+  /** The home whose bubble is under a screen point. */
+  bubbleAt(px: number, py: number): number | undefined {
+    return this.bubbles.pick(this.rig.ray(px, py));
   }
 
   /** The home or shelter under a screen point, by its whole drawn shape. */

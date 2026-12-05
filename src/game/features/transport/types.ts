@@ -4,6 +4,8 @@ import type { Illness } from '../city/types.ts';
 /** Someone out on foot within their own district, going from one home to another. */
 export interface Walker extends Body {
   district: number;
+  /** The home they set out from; -1 for passengers just arrived. */
+  home: number;
   path: number[] | null;
   pathAt: number;
   heading: number;
