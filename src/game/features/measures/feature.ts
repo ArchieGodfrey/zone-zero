@@ -1,7 +1,8 @@
 import type { Feature } from '../../core/feature.ts';
 import type { World } from '../../core/world.ts';
 import { hasRoom, homesIn, peopleIn } from '../city/queries.ts';
-import type { District } from '../city/types.ts';
+import type { District, Home, Shelter } from '../city/types.ts';
+import { spendAuthority } from './api.ts';
 import { isolate } from '../infection/api.ts';
 import { trueInfection } from '../infection/queries.ts';
 import { createSquad } from '../squads/api.ts';
@@ -142,6 +143,38 @@ export function responseTeam(w: World, d: District): boolean {
   }
   w.measures.authority -= spec.cost;
   createSquad(w, d, d.id);
-  w.say('measure', 'info', `A response team is on its way to ${d.name}`, d);
+  return true;
+}
+
+/** Moves one home's people to the nearest shelter with room. Untested, any infected among them go too. */
+export function evacuateHome(w: World, home: Home): boolean {
+  const spec = MEASURES.evacuateHome;
+  if (home.breached || home.residents + home.infected === 0) return false;
+  const shelter = w.city.shelters
+    .filter((s) => hasRoom(s) && (s.district === home.district || !isSealed(w, w.city.districts[s.district])))
+    .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
+  if (!shelter) {
+    w.say('measure', 'warn', 'Every shelter is full');
+    return false;
+  }
+  if (!spendAuthority(w, spec.cost, spec.name)) return false;
+  const room = shelter.capacity - shelter.occupants - shelter.infected;
+  const healthy = Math.min(room, home.residents);
+  const carriers = w.measures.byDistrict[home.district].testing ? 0 : Math.min(room - healthy, home.infected);
+  shelter.occupants += healthy;
+  shelter.infected += carriers;
+  home.residents -= healthy;
+  home.infected -= carriers;
+  w.say('measure', 'info', `${healthy + carriers} people moved to ${shelter.name}`, home);
+  return true;
+}
+
+/** Strengthens a building's doors: it holds out longer against the dead. */
+export function boardUp(w: World, place: Home | Shelter): boolean {
+  const spec = MEASURES.boardUp;
+  if (('breached' in place && place.breached) || ('overrun' in place && place.overrun)) return false;
+  if (!spendAuthority(w, spec.cost, spec.name)) return false;
+  place.maxHp = Math.round(place.maxHp * (1 + spec.hpGain));
+  place.hp = place.maxHp;
   return true;
 }

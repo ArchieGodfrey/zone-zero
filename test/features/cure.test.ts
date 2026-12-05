@@ -1,38 +1,57 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CURE } from '../../src/game/features/cure/config.ts';
-import { fundingCost } from '../../src/game/features/cure/queries.ts';
-import { isCured, labs } from '../../src/game/features/cure/queries.ts';
+import { fundingCost, isCured, workingLabs } from '../../src/game/features/cure/queries.ts';
+import { spawnZombie, damageZombie } from '../../src/game/features/zombies/api.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
 
+const hospitalOf = (w: ReturnType<typeof newSim>['world']) => w.city.shelters.find((s) => s.kind === 'hospital') as (typeof w.city.shelters)[number];
+
 describe('cure', () => {
-  it('is researched by hospitals in districts under control, and stops when theirs is not', () => {
+  it('goes nowhere until you open a lab and feed it samples', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    assert.equal(labs(w).length, 1);
+    run(sim, 30);
+    assert.equal(w.cure.research, 0, 'nobody is working on it');
+    w.measures.authority = 1000;
+    assert.ok(sim.apply({ kind: 'open-lab', shelter: hospitalOf(w).id }));
     run(sim, 10);
-    assert.ok(w.cure.research > 0);
-    const hospital = w.city.shelters.find((s) => s.kind === 'hospital') as (typeof w.city.shelters)[number];
-    for (const h of w.city.homes) if (h.district === hospital.district) h.infected = h.residents;
-    assert.equal(labs(w).length, 0, 'out of control: the lab stops');
+    assert.equal(w.cure.research, 0, 'a lab with no samples does nothing');
+    for (let i = 0; i < 10; i++) damageZombie(w, spawnZombie(w, 0, 0), Infinity);
+    run(sim, 10);
+    assert.ok(w.cure.research > 0, 'the dead put down became samples, and the lab studied them');
   });
 
-  it('can be bought faster, each round dearer than the last', () => {
+  it('stops a lab whose district is out of control', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     w.measures.authority = 1000;
+    const h = hospitalOf(w);
+    sim.apply({ kind: 'open-lab', shelter: h.id });
+    assert.equal(workingLabs(w).length, 1);
+    for (const home of w.city.homes) if (home.district === h.district) home.infected = home.residents;
+    assert.equal(workingLabs(w).length, 0);
+  });
+
+  it('can be funded once there is a lab, each round dearer than the last', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    w.measures.authority = 1000;
+    assert.equal(sim.apply({ kind: 'fund' }), false, 'no lab yet');
+    sim.apply({ kind: 'open-lab', shelter: hospitalOf(w).id });
     const first = fundingCost(w);
     assert.ok(sim.apply({ kind: 'fund' }));
     assert.ok(w.cure.research >= CURE.fund.gain);
     assert.ok(fundingCost(w) > first);
   });
 
-  it('rolls out worst-hit first; there the infected recover and nobody turns', () => {
+  it('rolls out worst-hit first; there the infected recover, and the run is won', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     const home = occupiedHome(w);
     home.infected = 10;
-    w.cure.research = 0.9999;
+    w.cure.research = 1;
+    w.cure.nextRolloutAt = w.t;
     run(sim, 1);
     assert.ok(isCured(w, w.city.districts[home.district]), 'the infected district first');
     run(sim, 5);

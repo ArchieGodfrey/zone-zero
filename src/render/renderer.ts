@@ -4,7 +4,11 @@ import type { World } from '../game/core/world.ts';
 import { isCured } from '../game/features/cure/queries.ts';
 import { reported } from '../game/features/infection/queries.ts';
 import { isSealed, measuresOf } from '../game/features/measures/queries.ts';
+import type { Point } from '../game/core/types.ts';
+import { SIREN, STRIKE } from '../game/features/abilities/config.ts';
+import type { AbilityId } from '../game/features/abilities/types.ts';
 import { Agents } from './agents.ts';
+import { Barricades } from './barricades.ts';
 import { Buildings, type Kind } from './buildings.ts';
 import { CameraRig } from './camera.ts';
 import { Ground, type Rgba } from './ground.ts';
@@ -18,6 +22,10 @@ export interface View {
   squads: ReadonlySet<number>;
   building: { kind: Kind; id: number } | null;
   paused: boolean;
+  /** The armed tool, where the pointer is, and a barricade being dragged out. */
+  tool: AbilityId | null;
+  hover: Point | null;
+  line: { from: Point; to: Point } | null;
 }
 
 const FLIGHT_MS = 450;
@@ -79,6 +87,7 @@ export class Renderer {
   private readonly ground: Ground;
   private readonly buildings: Buildings;
   private readonly agents: Agents;
+  private readonly barricades: Barricades;
   private readonly overhead = new Sketch({ onTop: true, renderOrder: 1000 });
   private readonly sun = new DirectionalLight(0xffffff, DAY.sun);
   private readonly hemi = new HemisphereLight(DAY.sky, DAY.groundLight, DAY.hemi);
@@ -112,6 +121,7 @@ export class Renderer {
     this.buildings = new Buildings(this.scene, w);
     new Trees(this.scene, w.map);
     this.agents = new Agents(this.scene);
+    this.barricades = new Barricades(this.scene);
     this.scene.add(this.overhead.mesh);
     stage.append(this.canvas);
     this.resize();
@@ -136,21 +146,53 @@ export class Renderer {
     this.drawBorders(w, view.district);
     this.buildings.sync(w, now, view.building);
     this.agents.sync(w, this.zoom, this.animMs / 1000, view.squads);
+    this.barricades.sync(w, now);
     const marks = this.ground.marks.begin();
     const overhead = this.overhead.begin();
     const px = 1 / this.zoom;
     marks.ring(w.city.hq.x, w.city.hq.y, 8, 0.3, 3 * px, COLOR.hq, 0.9, 32);
     for (const s of w.squads.list) {
       if (s.dead) continue;
+      // On its way: the road it is taking, and where it is going.
+      if (s.transit && s.path) {
+        const pts: [number, number][] = [[s.x, s.y]];
+        for (let k = s.pathAt; k < s.path.length; k += 2) pts.push([w.grid.centreX(s.path[k]), w.grid.centreY(s.path[k])]);
+        const end = pts[pts.length - 1];
+        overhead.line(pts, 0.4, Math.max(1.5, 3 * px), COLOR.squad, 0.75, false, false);
+        marks.ring(end[0], end[1], 7, 0.3, 3 * px, COLOR.squad, 0.9, 24);
+      }
       if (view.squads.has(s.id)) {
         marks.ring(s.x, s.y, 5, 0.3, 2.5 * px, COLOR.selection, 0.95, 24);
         if (s.hunt === null) marks.segment(s.x, s.y, s.post.x, s.post.y, 0.28, 1.5 * px, COLOR.squad, 0.6);
       }
     }
+    this.drawTools(w, view, now, px);
     for (const shot of w.squads.shots) overhead.segment(shot.x0, shot.y0, shot.x1, shot.y1, 1.4, Math.max(0.6, 1.5 * px), 0xfff2b0, 0.9);
     marks.end();
     overhead.end();
     this.gl.render(this.scene, this.rig.camera);
+  }
+
+  /** Strikes about to land and sirens sounding, and a preview of the armed tool under the pointer. */
+  private drawTools(w: World, view: View, now: number, px: number): void {
+    const marks = this.ground.marks;
+    const pulse = 0.5 + 0.5 * Math.sin(now / 120);
+    for (const s of w.abilities.strikes) {
+      const left = Math.max(0, s.at - w.t) / STRIKE.delay;
+      marks.disc(s.x, s.y, STRIKE.radius, 0.29, COLOR.danger, 0.12 + 0.2 * pulse, 40);
+      marks.ring(s.x, s.y, STRIKE.radius * (0.3 + 0.7 * left), 0.3, 3 * px, COLOR.danger, 0.95, 40);
+    }
+    for (const s of w.abilities.sirens) {
+      const r = SIREN.radius * ((now / 1500) % 1);
+      marks.ring(s.x, s.y, r, 0.3, 2 * px, COLOR.siren, 0.6 * (1 - r / SIREN.radius), 64);
+      marks.ring(s.x, s.y, 4, 0.3, 3 * px, COLOR.siren, 0.95, 20);
+    }
+    const h = view.hover;
+    if (!view.tool || !h) return;
+    if (view.tool === 'siren') marks.ring(h.x, h.y, SIREN.radius, 0.3, 2 * px, COLOR.siren, 0.7, 64);
+    else if (view.tool === 'strike') marks.ring(h.x, h.y, STRIKE.radius, 0.3, 2.5 * px, COLOR.danger, 0.9, 40);
+    else if (view.tool === 'squad') marks.ring(h.x, h.y, 6, 0.3, 2.5 * px, COLOR.squad, 0.9, 24);
+    if (view.line) marks.segment(view.line.from.x, view.line.from.y, view.line.to.x, view.line.to.y, 0.3, 3, COLOR.barricade, 0.8);
   }
 
   /** What a district looks like from what you know: red with its reported infection, green once cured. */

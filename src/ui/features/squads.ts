@@ -13,6 +13,15 @@ export class SquadsPanel {
     this.root = root;
     this.sim = sim;
     this.selection = selection;
+    root.addEventListener('click', (e) => {
+      if (!(e.target as HTMLElement).closest('[data-hunt]')) return;
+      const w = sim.world;
+      const ids = [...selection.squads];
+      const first = w.squads.list.find((s) => ids.includes(s.id));
+      const cell = first ? w.grid.cellAt(first.x, first.y) : -1;
+      const district = cell >= 0 ? w.city.districtOf[cell] : -1;
+      if (district >= 0) sim.apply({ kind: 'hunt', squads: ids, district });
+    });
   }
 
   update(): void {
@@ -24,7 +33,8 @@ export class SquadsPanel {
     render(
       this.root,
       `<b>${squads.length} squad${squads.length === 1 ? '' : 's'}</b> · health ${Math.round(hp * 100)}%${hunting ? ` · ${hunting} hunting a district` : ''}
-      <span class="hint">Right-click the map to send them there.</span>`,
+      <button data-hunt data-tip="They hunt the dead anywhere in the district they are in">Hunt this district</button>
+      <span class="hint">Right-click the map to send them somewhere.</span>`,
     );
   }
 }

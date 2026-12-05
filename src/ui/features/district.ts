@@ -2,7 +2,7 @@ import type { Sim } from '../../game/sim.ts';
 import { peopleIn } from '../../game/features/city/queries.ts';
 import type { District } from '../../game/features/city/types.ts';
 import { CURE } from '../../game/features/cure/config.ts';
-import { isCured } from '../../game/features/cure/queries.ts';
+import { isCured, isLab, labStatus } from '../../game/features/cure/queries.ts';
 import { reported } from '../../game/features/infection/queries.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
 import { measuresOf } from '../../game/features/measures/queries.ts';
@@ -34,6 +34,9 @@ export class DistrictPanel {
       if (b.dataset.measure) sim.apply({ kind: 'measure', district: d, measure: b.dataset.measure as MeasureId, on: b.dataset.on === '1' });
       if (b.dataset.evacuate !== undefined) sim.apply({ kind: 'evacuate', district: d });
       if (b.dataset.response !== undefined) sim.apply({ kind: 'response', district: d });
+      if (b.dataset.evacuateHome !== undefined && selection.building?.kind === 'home') sim.apply({ kind: 'evacuate-home', home: selection.building.id });
+      if (b.dataset.boardUp !== undefined && selection.building) sim.apply({ kind: 'board-up', building: selection.building });
+      if (b.dataset.openLab !== undefined && selection.building?.kind === 'shelter') sim.apply({ kind: 'open-lab', shelter: selection.building.id });
       if (b.dataset.close !== undefined) selection.clear();
       this.refreshedAt = 0;
     });
@@ -47,6 +50,35 @@ export class DistrictPanel {
     if (now - this.refreshedAt < REFRESH_MS) return;
     this.refreshedAt = now;
     render(this.root, this.html(this.sim.world.city.districts[id]));
+  }
+
+  /** The selected home or shelter, with what can be done for it, above its district. */
+  private buildingHtml(): string {
+    const w = this.sim.world;
+    const b = this.selection.building;
+    if (!b) return '';
+    const auth = w.measures.authority;
+    const board = MEASURES.boardUp;
+    if (b.kind === 'home') {
+      const h = w.city.homes[b.id];
+      const people = h.residents + h.infected;
+      const ev = MEASURES.evacuateHome;
+      return `<section class="building"><h3>Home</h3>
+        <p>${h.breached ? '<b class="danger">Broken into</b>' : `${people} inside · door ${Math.ceil(h.hp)}/${h.maxHp}`}</p>
+        ${h.breached || people === 0 ? '' : `<div class="measures two">
+          <button class="measure" data-evacuate-home ${auth < ev.cost ? 'disabled' : ''} data-tip="Move them to the nearest shelter with room. Untested, any infected go too."><b>${ev.name}</b><span>To a shelter</span><em>${ev.cost}</em></button>
+          <button class="measure" data-board-up ${auth < board.cost ? 'disabled' : ''} data-tip="The door holds out twice as long."><b>${board.name}</b><span>Stronger door</span><em>${board.cost}</em></button></div>`}</section>`;
+    }
+    const s = w.city.shelters[b.id];
+    const lab =
+      s.kind !== 'hospital' || s.overrun
+        ? ''
+        : isLab(w, s)
+          ? `<p class="${labStatus(w, s) ? 'danger' : 'good'}">Lab: ${esc(labStatus(w, s) ?? 'working')}</p>`
+          : `<div class="measures one"><button class="measure primary-measure" data-open-lab ${auth < CURE.openLab.cost ? 'disabled' : ''} data-tip="Turns samples into a cure while this district is under control"><b>Open a lab</b><span>Research the cure here</span><em>${CURE.openLab.cost}</em></button></div>`;
+    return `<section class="building"><h3>${esc(s.name)}</h3>${lab}
+      <p>${s.overrun ? '<b class="danger">Overrun</b>' : `${s.occupants + s.infected} / ${s.capacity} sheltering · doors ${Math.ceil(s.hp)}/${s.maxHp}`}</p>
+      ${s.overrun ? '' : `<div class="measures two"><button class="measure" data-board-up ${auth < board.cost ? 'disabled' : ''} data-tip="The doors hold out twice as long."><b>${board.name}</b><span>Stronger doors</span><em>${board.cost}</em></button></div>`}</section>`;
   }
 
   private html(d: District): string {
@@ -70,13 +102,13 @@ export class DistrictPanel {
     const ev = MEASURES.evacuate;
     const rt = MEASURES.response;
     const hospitals = w.city.shelters.filter((s) => s.district === d.id && s.kind === 'hospital');
-    return `<header><h2>${esc(d.name)}</h2><button class="close" data-close aria-label="Close">×</button></header>
+    return `${this.buildingHtml()}<header><h2>${esc(d.name)}</h2><button class="close" data-close aria-label="Close">×</button></header>
       <dl>
         <dt>Reported cases</dt><dd>${r.cases}</dd>
         <dt>Infection</dt><dd>${infection}</dd>
         <dt>People</dt><dd>${(people.healthy + people.infected).toLocaleString()}</dd>
         <dt>Trust</dt><dd><span class="bar ${m.trust < MEASURES.unrestBelow ? 'danger' : ''}"><i style="width:${percent(m.trust)}"></i></span> ${percent(m.trust)}</dd>
-        ${hospitals.length ? `<dt>Hospitals</dt><dd>${hospitals.map((h) => esc(h.name) + (h.overrun ? ' (overrun)' : '')).join(', ')}</dd>` : ''}
+        ${hospitals.length ? `<dt>Hospitals</dt><dd>${hospitals.map((h) => esc(h.name) + (h.overrun ? ' (overrun)' : isLab(w, h) ? ' (lab)' : '')).join(', ')}</dd>` : ''}
       </dl>
       <h3>Measures</h3>
       <div class="measures">${standing}</div>

@@ -18,7 +18,8 @@ import { Controls } from './ui/shell/controls.ts';
 import { Overlays } from './ui/shell/overlays.ts';
 import { Selection } from './ui/shell/selection.ts';
 import { Toasts } from './ui/shell/toasts.ts';
-import { SPEEDS, TopBar } from './ui/shell/topbar.ts';
+import { TopBar } from './ui/shell/topbar.ts';
+import { ToolDock } from './ui/features/tools.ts';
 import { installTooltips } from './ui/tooltip.ts';
 import './style.css';
 import './ui/game.css';
@@ -63,7 +64,8 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   };
   const selection = new Selection();
   const topBar = new TopBar(sim);
-  const controls = new Controls(renderer.canvas, renderer, sim, selection);
+  const tools = new ToolDock(el('tools'), sim);
+  const controls = new Controls(renderer.canvas, renderer, sim, selection, tools);
   const labels = new DistrictLabels(el('stage'), sim);
   const district = new DistrictPanel(el('district-panel'), sim, selection);
   const squads = new SquadsPanel(el('squads-panel'), sim, selection);
@@ -73,6 +75,10 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   overlays.onMenu = () => (location.search = '');
   labels.onPick = (id) => selection.selectDistrict(id);
   toasts.onFocus = (x, y) => renderer.flyTo(x, y);
+  toasts.onSendSquad = (x, y) => {
+    const nearest = w.squads.list.filter((s) => !s.dead).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+    return nearest ? sim.apply({ kind: 'move', squads: [nearest.id], to: { x, y } }) : sim.apply({ kind: 'squad', at: { x, y } });
+  };
 
   let speed = 1;
   let resume = 1;
@@ -82,7 +88,6 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     topBar.speed = s;
   };
   topBar.onSpeed = setSpeed;
-  controls.onSpeedKey = (i) => setSpeed(SPEEDS[i]);
   controls.onPause = () => (w.status === 'briefing' ? overlays.begin() : setSpeed(speed === 0 ? resume : 0));
 
   let last = performance.now();
@@ -97,11 +102,16 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
       pending -= TICK;
     }
     controls.update();
-    renderer.frame(w, { district: selection.district, squads: selection.squads, building: selection.building, paused: speed === 0 || w.status !== 'running' }, dt * 1000);
+    renderer.frame(
+      w,
+      { district: selection.district, squads: selection.squads, building: selection.building, paused: speed === 0 || w.status !== 'running', tool: tools.armed, hover: controls.hover, line: controls.line },
+      dt * 1000,
+    );
     labels.update(renderer, selection.district);
     topBar.update();
     district.update();
     squads.update();
+    tools.update();
     toasts.update(w);
     overlays.update();
   };

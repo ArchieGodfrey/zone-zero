@@ -27,14 +27,26 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    | Evacuate      | Moves the healthy to shelters in another district  | one-off cost          |
    | Response team | A squad that hunts zombies in the district         | none                  |
 
-4. **You fight on the map.** Squads (bought from the response team measure, or directly) can be
-   selected and moved like units, to answer a breakout.
+4. **You fight on the map.** A tool dock (keys 1–4), each tool paid in authority:
+   - **Squad:** sends a squad from the command post to where you click. It drives there fast, its
+     route drawn, then holds and shoots what comes near.
+   - **Siren:** for a while, every zombie in earshot walks towards it, into your squads' fire.
+   - **Strike:** after a short warning, kills everything in a small area, the people in the homes
+     there too, and costs that district's trust.
+   - **Barricade:** dragged across a street. The dead go round it, or batter through where there
+     is no way round.
+
+   Click a home to **evacuate** it to the nearest shelter or **board up** its door. Breach alerts
+   carry a **Send squad** button. Selected squads can be moved (right-click) or set to hunt the
+   district they are in.
 5. **Trust decides how well measures work.** A measure's effect scales with the district's
    trust. Harsh measures wear trust down; deaths wear it down; quiet time builds it back up. A
    district with no trust ignores your measures, and people leave it, carrying the infection.
-6. **Research the cure.** Every hospital in a district under control (low infection) adds to
-   research, and authority can fund it faster. At 100% the cure rolls out district by district.
-   Treated people can no longer turn, and the infected recover.
+6. **Research the cure, and earn it.** Nothing happens on its own. Click a hospital and **open a
+   lab**. Labs study **samples**: the cases your testing isolates and the dead your squads put
+   down. A lab stops while its district is out of control or overrun, and authority can fund it
+   faster. At 100% the cure rolls out to the worst-hit districts first. Treated people can no
+   longer turn, and the infected recover.
 
 **Win:** the cure finishes rolling out. **Lose:** infected, turned and dead pass 60% of the
 city, or average trust falls below 10% and order collapses. **Score:** people saved.
@@ -55,7 +67,7 @@ src/
       world.ts             the state container: map, grid, clock, rng, events, one slot per feature
       feature.ts           the Feature interface: init(w), tick(w, dt)
       clock.ts events.ts rng.ts spatial.ts flowfield.ts pathfind.ts movement.ts places.ts types.ts
-    features/<name>/       city, infection, zombies, squads, measures, cure, campaign
+    features/<name>/       city, infection, zombies, squads, measures, abilities, cure, campaign
       types.ts             the feature's state and entities
       config.ts            every tunable it uses
       queries.ts           read-only questions other features and the UI may ask
@@ -64,7 +76,7 @@ src/
   render/                  three.js: camera, ground and district wash, buildings, figures, trees
   ui/
     shell/                 top bar, controls, selection, toasts, overlays
-    features/              one panel per feature: district, squads, district labels
+    features/              one panel per feature: district (and building), squads, tools, labels
 test/
   features/*.test.ts       one test file per feature, plus the core
 scripts/simulate.ts        a headless run for balancing

@@ -10,8 +10,8 @@ import type { MapData } from '../src/map/types.ts';
 
 /**
  * Plays a run headlessly and prints how it goes minute by minute, for balancing. With --respond a
- * simple scripted player tests and quarantines districts with reported cases, sends response teams
- * and funds the cure; without it nobody acts at all.
+ * simple scripted player opens labs, tests and quarantines districts with reported cases, sends
+ * response teams and funds the cure; without it nobody acts at all.
  */
 const { values } = parseArgs({
   options: {
@@ -44,6 +44,7 @@ for (let minute = 1; minute <= Number(values.minutes) && w.status === 'running';
 if (w.campaign.outcome) console.log(`${w.campaign.outcome} ${w.campaign.saved} saved.`);
 
 function respond(): void {
+  for (const h of w.city.shelters) if (h.kind === 'hospital' && !w.cure.labs.includes(h.id)) sim.apply({ kind: 'open-lab', shelter: h.id });
   for (const d of w.city.districts) {
     const s = w.infection.byDistrict[d.id];
     const m = w.measures.byDistrict[d.id];

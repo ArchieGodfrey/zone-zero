@@ -18,8 +18,10 @@ export function createSquad(w: World, post: Point, hunt: number | null = null): 
     path: null,
     pathAt: 0,
     plannedAt: -Infinity,
+    transit: true,
   };
   w.squads.list.push(s);
+  w.say('squad', 'info', `A squad is on its way ${hunt !== null ? `to ${w.city.districts[hunt].name}` : w.places.describe(post.x, post.y)}`, post);
   return s;
 }
 
@@ -38,8 +40,9 @@ export function squadNear(w: World, p: Point, range: number): Squad | undefined 
 }
 
 export function damageSquad(w: World, s: Squad, damage: number): void {
+  if (s.dead) return;
   s.hp -= damage;
-  if (s.hp > 0 || s.dead) return;
+  if (s.hp > 0) return;
   s.dead = true;
   w.say('squad', 'danger', `A squad was overrun ${w.places.describe(s.x, s.y)}`, s);
 }

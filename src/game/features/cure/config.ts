@@ -1,11 +1,12 @@
 export const CURE = {
-  /** Research a second from the command post's own lab. */
-  base: 0.0001,
-  /** Research a second from each hospital in a district under control. */
-  perHospital: 0.0004,
-  /** A district is under control below this true infection. */
+  /** Setting up a lab in a hospital. */
+  openLab: { cost: 60 },
+  /** Samples a lab studies a second, and research each one is worth. */
+  samplesPerSecond: 0.25,
+  researchPerSample: 0.006,
+  /** A lab works only while its district is under control: below this true infection. */
   controlBelow: 0.1,
-  /** Funding: authority spent for research gained. */
+  /** Funding a lab: authority for research, each round dearer than the last. */
   fund: { cost: 60, costStep: 30, gain: 0.04 },
   /** Seconds for the cure to reach each district once it is ready. */
   rolloutSeconds: 12,

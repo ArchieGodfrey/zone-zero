@@ -1,8 +1,12 @@
 import type { Feature } from '../../core/feature.ts';
 import { distance, walkPath } from '../../core/movement.ts';
 import { findPath } from '../../core/pathfind.ts';
+import { CELL } from '../../../map/grid.ts';
 import { SpatialHash } from '../../core/spatial.ts';
 import type { World } from '../../core/world.ts';
+import { SIREN } from '../abilities/config.ts';
+import { sirenNear } from '../abilities/queries.ts';
+import type { Siren } from '../abilities/types.ts';
 import { hasRoom } from '../city/queries.ts';
 import type { Building } from '../city/types.ts';
 import { isSealed } from '../measures/queries.ts';
@@ -35,6 +39,15 @@ export const zombies: Feature = {
           damageSquad(w, squad, ZOMBIES.bite);
         }
         continue;
+      }
+      const siren = sirenNear(w, z.x, z.y, SIREN.radius);
+      if (siren) {
+        lure(w, z, siren, z.speed * (1 + ZOMBIES.nightSpeed * w.dark) * dt);
+        continue;
+      }
+      if (z.luredTo) {
+        z.luredTo = undefined;
+        z.path = null;
       }
       if (z.target && !occupied(z.target)) z.target = null;
       if (!z.target) {
@@ -85,7 +98,7 @@ function retarget(w: World, z: Zombie, targets: Building[]): void {
   const pick = nearest[Math.floor(w.rng.next() * nearest.length)].b;
   const door = placeOf(pick).doors.find((d) => w.grid.open(d)) ?? placeOf(pick).doors[0];
   z.target = pick;
-  z.path = findPath(w.grid, w.grid.cellAt(z.x, z.y), door) ?? [];
+  z.path = route(w, w.grid.cellAt(z.x, z.y), door);
   z.pathAt = 0;
   z.movedAt = w.t;
 }
@@ -105,6 +118,15 @@ function march(w: World, z: Zombie, step: number): void {
   if (next >= 0 && from >= 0 && to >= 0 && from !== to && (isSealed(w, w.city.districts[from]) || isSealed(w, w.city.districts[to]))) {
     z.target = null;
     z.path = null;
+    return;
+  }
+  // A barricade in the way is battered down a blow at a time.
+  if (next >= 0 && grid.barricade[next] > 0 && Math.hypot(grid.centreX(next) - z.x, grid.centreY(next) - z.y) < CELL * 1.3) {
+    if (z.cooldown <= 0) {
+      z.cooldown = ZOMBIES.attackSeconds;
+      grid.barricade[next]--;
+      if (grid.barricade[next] === 0) w.abilities.barricadeVersion++;
+    }
     return;
   }
   if (walkPath(grid, z, step)) {
@@ -157,4 +179,22 @@ function flee(w: World, from: { x: number; y: number }, n: number): number {
     left -= k;
   }
   return n - left;
+}
+
+/** Round barricades if there is a way; through them if there is not. */
+function route(w: World, from: number, to: number): number[] {
+  return findPath(w.grid, from, to, false) ?? findPath(w.grid, from, to, true) ?? [];
+}
+
+/** Drawn to a siren: walks to it and milles about there until it stops. */
+function lure(w: World, z: Zombie, siren: Siren, step: number): void {
+  if (z.luredTo !== siren) {
+    z.luredTo = siren;
+    z.target = null;
+    const goal = w.grid.nearestOpen(w.grid.cellAt(siren.x, siren.y), 6);
+    z.path = goal >= 0 ? route(w, w.grid.cellAt(z.x, z.y), goal) : null;
+    z.pathAt = 0;
+    z.movedAt = w.t;
+  }
+  if (z.path) march(w, z, step);
 }

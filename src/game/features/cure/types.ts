@@ -1,6 +1,13 @@
 export interface CureState {
   /** 0 to 1. At 1 the cure is ready and rolls out. */
   research: number;
+  /** Hospitals (shelter ids) you have set up as labs. */
+  labs: number[];
+  /** Samples waiting to be studied: cases isolated by testing and zombies put down. */
+  samples: number;
+  /** Cases found and zombies killed already counted as samples. */
+  foundSeen: number;
+  killedSeen: number;
   /** Districts the cure has reached. */
   cured: boolean[];
   /** When the next district gets it. */

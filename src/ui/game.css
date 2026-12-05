@@ -202,7 +202,7 @@
 /* --- Squads --- */
 .squads-panel {
   position: fixed;
-  bottom: 18px;
+  bottom: 86px;
   left: 50%;
   transform: translateX(-50%);
   padding: 10px 16px;
@@ -369,4 +369,90 @@ body:not(.playing) .district-labels {
   bottom: 4px;
   font-size: 10px;
   color: var(--faint);
+}
+
+/* --- Tool dock --- */
+.tools {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  z-index: 15;
+}
+.game-ui .tool {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 6px;
+  min-width: 112px;
+  padding: 7px 10px;
+  overflow: hidden;
+  text-align: left;
+}
+.tool .key {
+  grid-row: span 2;
+  font: 600 10px var(--font);
+  color: var(--faint);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+.tool em {
+  font: 600 12px var(--font);
+  font-style: normal;
+  color: var(--accent);
+}
+.game-ui .tool.armed {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.tool.unavailable {
+  opacity: 0.5;
+}
+.tool .cooldown {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--warn);
+}
+.measures.two {
+  grid-template-columns: repeat(2, 1fr);
+}
+.measures.one {
+  grid-template-columns: 1fr;
+}
+.game-ui .primary-measure {
+  border-color: var(--good);
+}
+.panel .building {
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.panel .building h3 {
+  margin-top: 0;
+}
+.panel .building p {
+  margin: 4px 0;
+  font-size: 13px;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.toast button {
+  flex: none;
+  padding: 3px 8px;
+  font-size: 12px;
 }

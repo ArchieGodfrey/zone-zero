@@ -5,11 +5,19 @@ import { CURE } from './config.ts';
 
 export const isCured = (w: World, d: District) => w.cure.cured[d.id] === true;
 
-/** The hospitals working on the cure: those still standing in a district under control. */
-export function labs(w: World): Shelter[] {
-  return w.city.shelters.filter((s) => s.kind === 'hospital' && !s.overrun && trueInfection(w, w.city.districts[s.district]) < CURE.controlBelow);
+export const isLab = (w: World, s: Shelter) => w.cure.labs.includes(s.id);
+
+/** Labs able to work now: standing, in a district under control. */
+export function workingLabs(w: World): Shelter[] {
+  return w.cure.labs.map((id) => w.city.shelters[id]).filter((s) => !s.overrun && trueInfection(w, w.city.districts[s.district]) < CURE.controlBelow);
 }
 
-export const researchRate = (w: World) => CURE.base + labs(w).length * CURE.perHospital;
+/** Why a lab is not working, or null if it is. */
+export function labStatus(w: World, s: Shelter): string | null {
+  if (s.overrun) return 'Overrun';
+  if (trueInfection(w, w.city.districts[s.district]) >= CURE.controlBelow) return 'Stopped: its district is out of control';
+  if (w.cure.samples < 1) return 'Waiting for samples: test districts and put the dead down';
+  return null;
+}
 
 export const fundingCost = (w: World) => CURE.fund.cost + CURE.fund.costStep * w.cure.funded;

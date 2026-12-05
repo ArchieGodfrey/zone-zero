@@ -1,23 +1,31 @@
 import type { Feature } from '../../core/feature.ts';
 import type { World } from '../../core/world.ts';
+import type { Shelter } from '../city/types.ts';
 import { trueInfection } from '../infection/queries.ts';
+import { spendAuthority } from '../measures/api.ts';
 import { CURE } from './config.ts';
-import { fundingCost, researchRate } from './queries.ts';
+import { fundingCost, isLab, workingLabs } from './queries.ts';
 
 /**
- * The way out: hospitals in districts under control research a cure, which authority can speed
- * up. Once ready it reaches the worst-hit districts first, one at a time; the infected there
- * recover and nobody there turns any more.
+ * The way out, and it has to be earned: set up labs in hospitals, keep their districts under
+ * control, and feed them samples (cases your testing isolates, and the dead your squads put down).
+ * Once ready, the cure reaches the worst-hit districts first, one at a time.
  */
 export const cure: Feature = {
   name: 'cure',
   init(w) {
-    w.cure = { research: 0, cured: w.city.districts.map(() => false), nextRolloutAt: Infinity, funded: 0 };
+    w.cure = { research: 0, labs: [], samples: 0, foundSeen: 0, killedSeen: 0, cured: w.city.districts.map(() => false), nextRolloutAt: Infinity, funded: 0 };
   },
   tick(w, dt) {
     const st = w.cure;
+    const found = w.infection.byDistrict.reduce((n, s) => n + s.found, 0);
+    st.samples += found - st.foundSeen + (w.zombies.killed - st.killedSeen);
+    st.foundSeen = found;
+    st.killedSeen = w.zombies.killed;
     if (st.research < 1) {
-      st.research = Math.min(1, st.research + researchRate(w) * dt);
+      const studied = Math.min(st.samples, workingLabs(w).length * CURE.samplesPerSecond * dt);
+      st.samples -= studied;
+      st.research = Math.min(1, st.research + studied * CURE.researchPerSample);
       if (st.research >= 1) {
         st.nextRolloutAt = w.t;
         w.say('cure', 'good', 'The cure is ready. It is rolling out to the worst-hit districts first.');
@@ -34,16 +42,22 @@ export const cure: Feature = {
   },
 };
 
+export function openLab(w: World, s: Shelter): boolean {
+  if (s.kind !== 'hospital' || s.overrun || isLab(w, s)) return false;
+  if (!spendAuthority(w, CURE.openLab.cost, 'A lab')) return false;
+  w.cure.labs.push(s.id);
+  w.say('cure', 'good', `A lab is open at ${s.name}. Feed it samples: isolated cases and the dead.`, s);
+  return true;
+}
+
 export function fundResearch(w: World): boolean {
-  const cost = fundingCost(w);
-  const { gain } = CURE.fund;
   if (w.cure.research >= 1) return false;
-  if (w.measures.authority < cost) {
-    w.say('cure', 'warn', `Funding research needs ${cost} authority`);
+  if (w.cure.labs.length === 0) {
+    w.say('cure', 'warn', 'Open a lab at a hospital first');
     return false;
   }
-  w.measures.authority -= cost;
+  if (!spendAuthority(w, fundingCost(w), 'Funding research')) return false;
   w.cure.funded++;
-  w.cure.research = Math.min(1, w.cure.research + gain);
+  w.cure.research = Math.min(1, w.cure.research + CURE.fund.gain);
   return true;
 }

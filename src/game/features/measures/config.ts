@@ -25,4 +25,7 @@ export const MEASURES = {
   curfewCut: 0.5,
   evacuate: { name: 'Evacuate', cost: 40, trust: 0.08, blurb: 'Moves the healthy to shelters elsewhere: any hidden infection goes with them' },
   response: { name: 'Response team', cost: 40, blurb: 'A squad that hunts the dead here' },
+  /** One building at a time: move its people to the nearest shelter with room, or board up its door. */
+  evacuateHome: { name: 'Evacuate', cost: 5 },
+  boardUp: { name: 'Board up', cost: 8, hpGain: 1 },
 } as const;

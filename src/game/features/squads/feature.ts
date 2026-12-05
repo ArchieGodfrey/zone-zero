@@ -20,6 +20,10 @@ export const squads: Feature = {
     st.shots = st.shots.filter((s) => w.t - s.t < SQUADS.shotSeconds);
     for (const s of st.list) {
       s.cooldown -= dt;
+      if (s.transit) {
+        drive(w, s, dt);
+        continue;
+      }
       const target = w.zombies.hash.nearest(s.x, s.y, SQUADS.range, (z) => !z.dead && clearLine(w.grid, s.x, s.y, z.x, z.y));
       if (target) {
         s.heading = Math.atan2(target.y - s.y, target.x - s.x);
@@ -33,6 +37,31 @@ export const squads: Feature = {
     }
   },
 };
+
+/** Driving to its post, or into the district it hunts: fast, and it fights only once it is there. */
+function drive(w: World, s: Squad, dt: number): void {
+  const cell = w.grid.cellAt(s.x, s.y);
+  const arrived = s.hunt !== null ? cell >= 0 && w.city.districtOf[cell] === s.hunt && distance(s, w.city.districts[s.hunt]) < 60 : distance(s, s.post) < 3;
+  if (arrived) {
+    s.transit = false;
+    s.path = null;
+    return;
+  }
+  const goal = s.hunt !== null ? w.city.districts[s.hunt] : s.post;
+  if (!s.path) {
+    const to = w.grid.nearestOpen(w.grid.cellAt(goal.x, goal.y), 8);
+    s.path = to >= 0 ? findPath(w.grid, cell, to) : null;
+    s.pathAt = 0;
+    if (!s.path) {
+      s.transit = false;
+      return;
+    }
+  }
+  const x = s.x;
+  const y = s.y;
+  if (walkPath(w.grid, s, SQUADS.transitSpeed * dt)) s.transit = false;
+  if (s.x !== x || s.y !== y) s.heading = Math.atan2(s.y - y, s.x - x);
+}
 
 function fire(w: World, s: Squad, z: Zombie): void {
   s.cooldown = SQUADS.fireSeconds;
@@ -74,7 +103,21 @@ export function moveSquads(w: World, ids: number[], to: Point): number {
     s.post = { ...to };
     s.hunt = null;
     s.path = null;
+    s.transit = true;
     moved++;
   }
   return moved;
+}
+
+/** Turns squads into a district's response team: they hunt the dead anywhere inside it. */
+export function huntWith(w: World, ids: number[], district: number): number {
+  let n = 0;
+  for (const s of w.squads.list) {
+    if (!ids.includes(s.id) || s.dead) continue;
+    s.hunt = district;
+    s.path = null;
+    s.transit = true;
+    n++;
+  }
+  return n;
 }

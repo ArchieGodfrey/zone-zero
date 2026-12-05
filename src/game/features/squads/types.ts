@@ -12,6 +12,8 @@ export interface Squad extends Body {
   pathAt: number;
   /** When it last planned a path, so hunting replans now and then rather than every tick. */
   plannedAt: number;
+  /** Driving to where it was sent: fast, and not stopping to fight until it gets there. */
+  transit: boolean;
 }
 
 export interface Shot {

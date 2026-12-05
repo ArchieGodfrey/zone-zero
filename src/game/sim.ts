@@ -6,18 +6,19 @@ import type { Point } from './core/types.ts';
 import { World } from './core/world.ts';
 import { begin, campaign } from './features/campaign/feature.ts';
 import { city } from './features/city/feature.ts';
-import { cure, fundResearch } from './features/cure/feature.ts';
+import { cure, fundResearch, openLab } from './features/cure/feature.ts';
 import { infection } from './features/infection/feature.ts';
-import { evacuate, measures, responseTeam, setMeasure } from './features/measures/feature.ts';
+import { boardUp, evacuate, evacuateHome, measures, responseTeam, setMeasure } from './features/measures/feature.ts';
+import { abilities, buildBarricade, callStrike, dropSquad, soundSiren } from './features/abilities/feature.ts';
 import type { MeasureId } from './features/measures/types.ts';
-import { moveSquads, squads } from './features/squads/feature.ts';
+import { huntWith, moveSquads, squads } from './features/squads/feature.ts';
 import { zombies } from './features/zombies/feature.ts';
 
 /** Seconds of game time per tick: the sim always steps by this, whatever the frame rate. */
 export const TICK = 0.05;
 
 /** Set up in this order; ticked in this order (the city has no tick of its own). */
-const FEATURES: Feature[] = [city, infection, measures, cure, zombies, squads, campaign];
+const FEATURES: Feature[] = [city, infection, measures, cure, abilities, zombies, squads, campaign];
 
 export type Action =
   | { kind: 'begin' }
@@ -25,7 +26,15 @@ export type Action =
   | { kind: 'evacuate'; district: number }
   | { kind: 'response'; district: number }
   | { kind: 'move'; squads: number[]; to: Point }
-  | { kind: 'fund' };
+  | { kind: 'fund' }
+  | { kind: 'squad'; at: Point }
+  | { kind: 'siren'; at: Point }
+  | { kind: 'strike'; at: Point }
+  | { kind: 'barricade'; from: Point; to: Point }
+  | { kind: 'evacuate-home'; home: number }
+  | { kind: 'board-up'; building: { kind: 'home' | 'shelter'; id: number } }
+  | { kind: 'hunt'; squads: number[]; district: number }
+  | { kind: 'open-lab'; shelter: number };
 
 export interface LoggedAction {
   tick: number;
@@ -84,6 +93,25 @@ export class Sim {
         return moveSquads(w, action.squads, action.to) > 0;
       case 'fund':
         return fundResearch(w);
+      case 'squad':
+        return dropSquad(w, action.at);
+      case 'siren':
+        return soundSiren(w, action.at);
+      case 'strike':
+        return callStrike(w, action.at);
+      case 'barricade':
+        return buildBarricade(w, action.from, action.to);
+      case 'evacuate-home':
+        return !!w.city.homes[action.home] && evacuateHome(w, w.city.homes[action.home]);
+      case 'board-up': {
+        const b = action.building;
+        const place = b.kind === 'home' ? w.city.homes[b.id] : w.city.shelters[b.id];
+        return !!place && boardUp(w, place);
+      }
+      case 'open-lab':
+        return !!w.city.shelters[action.shelter] && openLab(w, w.city.shelters[action.shelter]);
+      case 'hunt':
+        return huntWith(w, action.squads, action.district) > 0;
     }
   }
 }

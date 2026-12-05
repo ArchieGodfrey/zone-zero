@@ -1,5 +1,6 @@
 import type { Grid } from '../../map/grid.ts';
 import type { MapData } from '../../map/types.ts';
+import type { AbilitiesState } from '../features/abilities/types.ts';
 import type { CampaignState } from '../features/campaign/types.ts';
 import type { CityState } from '../features/city/types.ts';
 import type { CureState } from '../features/cure/types.ts';
@@ -38,6 +39,7 @@ export class World {
   measures!: MeasuresState;
   cure!: CureState;
   campaign!: CampaignState;
+  abilities!: AbilitiesState;
 
   constructor(map: MapData, grid: Grid, seed: number) {
     this.map = map;

@@ -3,7 +3,7 @@ import type { Sim } from '../../game/sim.ts';
 import { lostShare } from '../../game/features/campaign/queries.ts';
 import { CAMPAIGN } from '../../game/features/campaign/config.ts';
 import { fundingCost } from '../../game/features/cure/queries.ts';
-import { labs } from '../../game/features/cure/queries.ts';
+import { workingLabs } from '../../game/features/cure/queries.ts';
 import { averageTrust } from '../../game/features/measures/queries.ts';
 import { el, percent, render } from '../dom.ts';
 
@@ -45,12 +45,18 @@ export class TopBar {
       <div class="stat ${trust < 0.3 ? 'danger' : ''}" data-tip="Average trust across the districts. Measures work only as well as people trust you; below ${percent(CAMPAIGN.collapseTrust)}, order collapses.">
         <b>${percent(trust)}</b><span>trust</span></div>
       <div class="stat" data-tip="Spent on measures and research; earned faster when people trust you."><b>${Math.floor(w.measures.authority)}</b><span>authority</span></div>
-      <div class="stat cure" data-tip="${labs(w).length} hospital${labs(w).length === 1 ? '' : 's'} researching: a hospital only works while its district is under control.">
-        <b>${percent(w.cure.research)}</b><span>cure</span></div>`,
+      <div class="stat cure" data-tip="${cureTip(w)}">
+        <b>${percent(w.cure.research)}</b><span>cure · ${Math.floor(w.cure.samples)} samples</span></div>`,
     );
     const fund = el<HTMLButtonElement>('fund');
     fund.hidden = w.cure.research >= 1;
     fund.textContent = `Fund research · ${fundingCost(w)}`;
-    fund.disabled = w.measures.authority < fundingCost(w);
+    fund.disabled = w.measures.authority < fundingCost(w) || w.cure.labs.length === 0;
   }
+}
+
+function cureTip(w: Sim['world']): string {
+  if (w.cure.labs.length === 0) return 'No labs yet: click a hospital and open one. Labs turn samples into a cure.';
+  const working = workingLabs(w).length;
+  return `${working} of ${w.cure.labs.length} lab${w.cure.labs.length === 1 ? '' : 's'} working. Samples come from cases your testing isolates and the dead your squads put down; a lab stops while its district is out of control.`;
 }
