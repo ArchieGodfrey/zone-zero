@@ -119,9 +119,10 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    labs have studied enough samples, how long until the first of them turns. Two actions:
    - While a home is open, anyone on the way to it shows their route: a scientist's walk, a
      squad's drive. An action already taken shows as a button held down.
-   - **Send a scientist (10):** drives from the nearest hospital (or the command post), takes
-     samples at the door and drives them back for the labs. Safe in the van; on foot at the door,
-     the dead can catch them.
+   - **Send a scientist (10):** drives from the nearest hospital (or the command post) in an
+     ambulance — white with a red stripe, a roof cross and a light bar, and the fastest vehicle on
+     the roads — takes samples at the door and drives them back for the labs. Safe in the
+     ambulance; on foot at the door, the dead can catch them.
    - **Add a stop (4):** offered instead when a scientist already out has calls in the same
      district: they call here too. More samples per trip, but back at the hospital later.
    - **Terminate (30):** a squad drives there and clears the house. Everyone inside dies, sick or

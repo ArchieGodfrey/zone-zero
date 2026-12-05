@@ -239,7 +239,7 @@ export class Agents {
       this.figure(this.people, v.id, v.x, v.y, v.heading, ill ? SLUMP : 0, base, animS, v.carries === 'confirmed' ? KNOWN_COLOR : ill ? UNWELL_COLOR : HEALTHY_COLOR);
     }
     for (const s of w.scientists.list) {
-      // In the van they are drawn as the van; a figure only on foot.
+      // In the ambulance they are drawn as the ambulance; a figure only on foot.
       if (!s.dead && (s.phase === 'sampling' || !s.route)) this.figure(this.people, s.id, s.x, s.y, s.heading, 0, base * 1.05, animS, SCIENTIST_COLOR);
     }
     this.people.end(true);

@@ -13,24 +13,36 @@ const CARRIAGES = 3;
 const CARRIAGE_M = 19;
 /** Vehicles are white unless someone aboard is unwell (amber) or a known case (green): colour means health, nothing else. */
 const HEALTHY = new Color(0xe9ecef);
-const SCIENTIST = new Color(COLOR.scientist);
 const SICK = new Color(COLOR.sick);
 const UNWELL = new Color(COLOR.unwell);
 const TESTING = new Color(COLOR.testing);
 const SQUAD = new Color(COLOR.squad);
+/** The red of the scientists' ambulance: stripes, roof cross and light bar. */
+const AMBULANCE_RED = new Color(0xe14b4b);
 /** Metres a helicopter flies above the rooftops. */
 const HELI_ALT_M = 28;
 /** On-screen sizes of the zoomed-out blocks, in pixels: length by width. */
 const BLOCK_PX: Record<VehicleKind, [number, number]> = { car: [5, 5], bus: [13, 5], train: [26, 6] };
 
-type Part = [size: [number, number, number], at: [number, number, number], shade: number];
+type Part = [size: [number, number, number], at: [number, number, number], shade: number | [number, number, number]];
 
-/** Boxes merged into one shape, each part shaded so a single instance colour tints the body and leaves the glass dark. */
+/**
+ * Boxes merged into one shape, each part shaded so a single instance colour tints the body and
+ * leaves the glass dark. A part may carry an explicit RGB instead of a grey shade: the instance
+ * colour multiplies over the top, so a red part stays red on a white body.
+ */
 function voxels(parts: Part[]): BufferGeometry {
   const geos = parts.map(([[l, h, w], [x, y, z], shade]) => {
     const g = new BoxGeometry(l, h, w).translate(x, y, z).toNonIndexed();
     const n = g.getAttribute('position').count;
-    g.setAttribute('color', new BufferAttribute(new Float32Array(n * 3).fill(shade), 3));
+    const [r, gr, b] = Array.isArray(shade) ? shade : [shade, shade, shade];
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      col[i * 3] = r;
+      col[i * 3 + 1] = gr;
+      col[i * 3 + 2] = b;
+    }
+    g.setAttribute('color', new BufferAttribute(col, 3));
     return g;
   });
   return mergeGeometries(geos) ?? geos[0];
@@ -53,6 +65,21 @@ const MODELS: Record<VehicleKind, Part[]> = {
     [[CARRIAGE_M - 1, 0.3, 2.9], [0, 3.5, 0], 0.7],
   ],
 };
+
+/**
+ * The scientists' ambulance: the car's shape made boxier and taller, white with a red stripe
+ * along each side and a red cross on the roof, so it reads as an ambulance from above. The light
+ * bar is drawn separately, unlit, by the vanLights fleet.
+ */
+const AMBULANCE: Part[] = [
+  [[4.8, 1.5, 2], [0, 0.95, 0], 1],
+  [[0.7, 0.5, 1.8], [1.85, 1.45, 0], 0.25],
+  [[4.8, 0.4, 0.08], [0, 1, 1.04], [AMBULANCE_RED.r, AMBULANCE_RED.g, AMBULANCE_RED.b]],
+  [[4.8, 0.4, 0.08], [0, 1, -1.04], [AMBULANCE_RED.r, AMBULANCE_RED.g, AMBULANCE_RED.b]],
+  [[1.1, 0.08, 0.36], [-0.7, 1.74, 0], [AMBULANCE_RED.r, AMBULANCE_RED.g, AMBULANCE_RED.b]],
+  [[0.36, 0.08, 1.1], [-0.7, 1.74, 0], [AMBULANCE_RED.r, AMBULANCE_RED.g, AMBULANCE_RED.b]],
+  [[0.2, 0.3, 1.6], [2.4, 0.75, 0], 1.4],
+];
 
 /** A testing booth: a cabin with a barrier arm across the road. */
 const BOOTH: Part[] = [
@@ -129,7 +156,7 @@ export class Vehicles {
   private readonly booths: Fleet;
   /** People driving to a test centre. */
   private readonly visitorCars: Fleet;
-  /** Scientists' vans, and the light on each roof that tells them apart. */
+  /** Scientists' ambulances, and the red light bar on each roof that tells them apart. */
   private readonly vans: Fleet;
   private readonly vanLights: Fleet;
   private readonly m = new Matrix4();
@@ -149,8 +176,8 @@ export class Vehicles {
     this.helis = new Fleet(parent, voxels(HELI), body);
     this.booths = new Fleet(parent, voxels(BOOTH), body);
     this.visitorCars = new Fleet(parent, voxels(MODELS.car), body);
-    this.vans = new Fleet(parent, voxels(MODELS.car), body);
-    this.vanLights = new Fleet(parent, new BoxGeometry(1.2, 0.35, 1.5).translate(-0.3, 2.0, 0), new MeshBasicMaterial());
+    this.vans = new Fleet(parent, voxels(AMBULANCE), body);
+    this.vanLights = new Fleet(parent, new BoxGeometry(1.2, 0.35, 1.5).translate(1.3, 1.9, 0), new MeshBasicMaterial());
   }
 
   /** Whether a squad is drawn as its vehicle rather than as soldiers on foot. */
@@ -218,7 +245,7 @@ export class Vehicles {
       if (s.dead || !s.route || s.phase === 'sampling' || counters) continue;
       this.place(s.x, s.y, s.heading);
       this.vans.push(this.m, HEALTHY);
-      this.vanLights.push(this.m, SCIENTIST);
+      this.vanLights.push(this.m, AMBULANCE_RED);
     }
     const visible = counters === null;
     this.vans.end(visible);
