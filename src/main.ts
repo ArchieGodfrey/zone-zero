@@ -12,7 +12,6 @@ import { Renderer } from './render/renderer.ts';
 import { el } from './ui/dom.ts';
 import { DistrictPanel } from './ui/features/district.ts';
 import { DistrictLabels } from './ui/features/labels.ts';
-import { HospitalMarkers } from './ui/features/hospitals.ts';
 import { HospitalPanel } from './ui/features/hospital.ts';
 import { SquadsPanel } from './ui/features/squads.ts';
 import { navigate, showMenu } from './ui/menu.ts';
@@ -71,18 +70,13 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const hospital = new HospitalPanel(el('hospital-panel'), sim, selection);
   const squads = new SquadsPanel(el('squads-panel'), sim, selection);
   const toasts = new Toasts(el('toasts'));
-  const hospitals = new HospitalMarkers(el('stage'), sim);
-  const pickHospital = (id: number) => {
-    const s = w.city.shelters[id];
-    selection.selectHospital(id);
-    renderer.flyTo(s.x, s.y);
-  };
-  hospitals.onPick = pickHospital;
+  const hospitalIds = w.city.shelters.filter((s) => s.kind === 'hospital').map((s) => s.id);
   let hospitalTurn = 0;
   topBar.onCure = () => {
-    const ids = hospitals.ids;
-    if (ids.length === 0) return;
-    pickHospital(ids[hospitalTurn++ % ids.length]);
+    if (hospitalIds.length === 0) return;
+    const s = w.city.shelters[hospitalIds[hospitalTurn++ % hospitalIds.length]];
+    selection.selectHospital(s.id);
+    renderer.flyTo(s.x, s.y);
   };
   const overlays = new Overlays(sim, loaded.title, loaded.dailyKey);
   overlays.onRetry = () => (location.search === scenario() ? location.reload() : (location.search = scenario()));
@@ -121,7 +115,6 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
       dt * 1000,
     );
     labels.update(renderer, selection.district);
-    hospitals.update(renderer);
     topBar.update();
     district.update();
     hospital.update();

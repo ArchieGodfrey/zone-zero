@@ -8,6 +8,7 @@ import { MEASURES } from '../game/features/measures/config.ts';
 import { DistrictNames, type NameSign } from './names.ts';
 import { Agents } from './agents.ts';
 import { SwarmGlow } from './swarm.ts';
+import { LabMarkers } from './labs.ts';
 import { Buildings, type Kind } from './buildings.ts';
 import { CameraRig } from './camera.ts';
 import { Ground, type Rgba } from './ground.ts';
@@ -90,6 +91,7 @@ export class Renderer {
   private readonly agents: Agents;
   private readonly names: DistrictNames;
   private readonly swarm: SwarmGlow;
+  private readonly labs: LabMarkers;
   private readonly overhead = new Sketch({ onTop: true, renderOrder: 1000 });
   private readonly sun = new DirectionalLight(0xffffff, DAY.sun);
   private readonly hemi = new HemisphereLight(DAY.sky, DAY.groundLight, DAY.hemi);
@@ -125,6 +127,7 @@ export class Renderer {
     this.agents = new Agents(this.scene);
     this.names = new DistrictNames(this.scene, w);
     this.swarm = new SwarmGlow(this.scene, w);
+    this.labs = new LabMarkers(this.scene, w);
     this.scene.add(this.overhead.mesh);
     stage.append(this.canvas);
     this.resize();
@@ -148,6 +151,7 @@ export class Renderer {
     }
     this.drawBorders(w, view.district);
     this.names.scaleFor(this.zoom);
+    this.labs.sync(w, this.zoom);
     this.buildings.sync(w, now, view.hospital !== null ? { kind: 'shelter', id: view.hospital } : null);
     this.agents.sync(w, this.zoom, this.animMs / 1000, view.squads);
     this.swarm.sync(w, now, Math.min(1, Math.max(SWARM_MIN, SWARM_FULL_BELOW / this.zoom)));
@@ -209,6 +213,11 @@ export class Renderer {
   /** District signs, from what the UI wants each to say. */
   syncNames(signs: NameSign[]): void {
     this.names.sync(signs);
+  }
+
+  /** The hospital whose marker is under a screen point, if any. */
+  labAt(px: number, py: number): number | undefined {
+    return this.labs.pick(this.rig.ray(px, py));
   }
 
   /** The district whose sign is under a screen point, if any. */

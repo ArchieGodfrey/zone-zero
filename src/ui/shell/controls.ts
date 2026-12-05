@@ -128,6 +128,11 @@ export class Controls {
       this.selection.selectSquads(add ? [...this.selection.squads, squad] : [squad]);
       return;
     }
+    const lab = this.renderer.labAt(px, py);
+    if (lab !== undefined) {
+      this.selection.selectHospital(lab);
+      return;
+    }
     const sign = this.renderer.nameAt(px, py);
     if (sign !== undefined) {
       this.selection.selectDistrict(sign);
