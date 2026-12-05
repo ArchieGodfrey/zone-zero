@@ -39,7 +39,7 @@ export class Briefing {
     this.root.innerHTML = `
       <header><span class="kicker">Briefing</span><h2>Day ${w.stage + 1}</h2></header>
       <div class="body">
-        <p>An outbreak has started. When night falls its infected walk the red route to your command post, breaking into every occupied building on the way; each one that gets there costs a life. Move those people out of the way, and thin the dead out before they arrive.</p>
+        <p>The dead are coming. Each night they come out of the fog at the red rings and go for the nearest buildings with people inside; everyone in a building they break into joins them, and each one that reaches the command post costs a life. Survive seven nights.</p>
       </div>
       <button class="primary" data-begin>Begin <kbd>Space</kbd></button>`;
   }

@@ -1,18 +1,17 @@
 import type { Selection } from '../render/renderer.ts';
-import { CAR_AMMO, CLOCK, CURE, DEFENCE, FUEL_TANK, HOME, PARTIES, STRUCTURES, VEHICLES, WARDS } from '../sim/config.ts';
+import { CAR_AMMO, CLOCK, CURE, DEFENCE, FUEL_TANK, PARTIES, STRUCTURES, VEHICLES, WARDS } from '../sim/config.ts';
 import { researchBlocker, samplesNeeded } from '../sim/progress.ts';
 import { clearSeconds } from '../sim/clearing.ts';
 import { UNLOCKS, UNLOCK_IDS } from '../sim/unlocks.ts';
-import { DIRECTIVE_LABEL, directiveAtCell } from '../sim/directives.ts';
+import { directiveAtCell } from '../sim/directives.ts';
 import { homeHeadcount } from '../sim/homes.ts';
 import { headcount, KIND_TRAITS, maxHp, productionPerSecond, upgradeOptions, type UpgradeId } from '../sim/shelters.ts';
 import type { Sim } from '../sim/sim.ts';
 import { VEHICLE_TEXT } from '../sim/vehicles.ts';
 import type { Behaviour, Home, Shelter, Squad, SquadMode, Vehicle, VehicleState } from '../sim/world.ts';
 import { squadMaxHp } from '../sim/squads.ts';
-import type { Directive } from '../sim/types.ts';
+import { nearestAccepting } from '../sim/people.ts';
 import { costHtml, esc, resourceIcon } from './dom.ts';
-import { circle, directiveButtons } from './orders.ts';
 import { recordUndo } from './undo.ts';
 import { peopleHtml, ROUTE_KEEP_STEP, routeHtml, storeSummary, suppliesHtml, tabsHtml, type BuildingTab } from './buildingpanel.ts';
 import { dutyTargets, spareHands } from '../sim/duties.ts';
@@ -31,7 +30,6 @@ import type { Ward } from '../sim/world.ts';
 const REFRESH_MS = 150;
 /** An automatic siren goes off when zombies come this close to the shelter. */
 const ROLE_NAME = { regular: 'Squad', militia: 'Militia', sniper: 'Sniper team', k9: 'K9 team' } as const;
-const NEIGHBOURHOOD_M = 60;
 
 const MODE_TEXT: Record<SquadMode, string> = {
   hold: 'Holding position',
@@ -65,8 +63,6 @@ export class Inspector {
   private current: Selection = null;
   /** Something new was selected: a folded inspector opens for it. */
   onNewSubject: () => void = () => {};
-  /** Home orders also cover the neighbours around it. */
-  private neighbours = false;
   /** A report on an alert or find, or a card on a person, shown in place of a selection. */
   private extra: { kind: 'info'; subject: InfoSubject } | { kind: 'agent'; subject: AgentSubject } | { kind: 'ward'; ward: Ward } | null = null;
   private lastSelection: Selection = null;
@@ -329,40 +325,25 @@ ${s.landmark && !s.landmarkClaimed ? `<p class="hint">Secure it to take what is 
 
   private homeHtml(h: Home): string {
     const w = this.sim.world;
-    const directive = directiveAtCell(w, h.cell);
-    const state = !h.active
-      ? 'Outside the cordon'
-      : h.demolished
-        ? 'Knocked down'
-        : h.breached
-          ? 'Broken into'
-          : h.sealed
-            ? 'Sealed'
-            : homeHeadcount(h) === 0
-              ? 'Empty'
-              : 'Occupied';
-    const flags = [h.suspected ? '<b class="warn">Suspected carrier</b>' : '', h.immune ? '<b class="good">Vaccinated</b>' : ''].filter(Boolean).join(' · ');
-    const extra: string[] = [];
-    if (this.sim.unlocked('sealHome') && h.active && !h.breached && !h.sealed && !h.demolished) {
-      extra.push(`<button data-seal data-tip="Nothing gets in or out. If a carrier inside turns, the home is lost, but the infection stays inside.">Seal this home</button>`);
-    }
-    const orders =
-      h.active && !h.breached
-        ? `<h3>Tell ${this.neighbours ? `everyone within ${NEIGHBOURHOOD_M} m` : 'this household'} to…</h3>
-        ${directiveButtons(directive, 'data-home', false)}
-        <label class="toggle"><input type="checkbox" data-neighbours${this.neighbours ? ' checked' : ''}><span>Include neighbours within ${NEIGHBOURHOOD_M} m</span></label>`
+    const people = homeHeadcount(h);
+    const leaving = directiveAtCell(w, h.cell) === 'shelter';
+    const state = h.breached ? 'Broken into' : people === 0 ? 'Empty' : leaving ? 'Evacuating' : `${people} inside`;
+    const shelter = nearestAccepting(w, h);
+    const evacuate =
+      !h.breached && people > 0 && !leaving
+        ? shelter
+          ? `<button class="primary" data-evacuate>Evacuate to ${esc(shelter.name)}</button>`
+          : '<p class="hint">Every shelter is full.</p>'
         : '';
     return `
       <h2>Home</h2>
-      <div class="sub">${state} · ${h.levels} floor${h.levels > 1 ? 's' : ''} · ${DIRECTIVE_LABEL[directive]}</div>
+      <div class="sub">${state}</div>
       <dl>
-        <dt>Residents</dt><dd>${homeHeadcount(h)}</dd>
-        <dt>Doors</dt><dd>${h.breached ? 'Broken' : `${Math.ceil(h.hp)} / ${h.maxHp} HP`}</dd>
+        <dt>Residents</dt><dd>${people}</dd>
+        <dt>Door</dt><dd>${h.breached ? 'Broken' : `${Math.ceil(h.hp)} / ${h.maxHp}`}</dd>
       </dl>
-      ${flags ? `<p>${flags}</p>` : ''}
-      ${orders}
-      ${extra.length ? `<div class="actions">${extra.join('')}</div>` : ''}
-      <p class="hint">Zombies notice occupied homes within about 150 m. A break-in releases up to ${HOME.maxBreachZombies}.</p>`;
+      <div class="actions">${evacuate}</div>
+      <p class="hint">If the dead break in, everyone inside joins them.</p>`;
   }
 
   private squadHtml(s: Squad): string {
@@ -430,11 +411,6 @@ ${s.landmark && !s.landmarkClaimed ? `<p class="hint">Secure it to take what is 
 
   private onAction(e: PointerEvent): void {
     const el = e.target as HTMLElement;
-    if (el.matches('input[data-neighbours]')) {
-      this.neighbours = !(el as HTMLInputElement).checked;
-      this.refreshedAt = 0;
-      return;
-    }
     const target = el.closest('button');
     if (!target || target.disabled) return;
     const sel = this.current;
@@ -510,13 +486,11 @@ ${s.landmark && !s.landmarkClaimed ? `<p class="hint">Secure it to take what is 
     }
     if (sel?.kind === 'shelter' && target.dataset.upgrade) this.sim.upgradeShelter(sel.shelter, target.dataset.upgrade as UpgradeId);
     if (target.dataset.cure !== undefined) this.sim.releaseCure();
-    if (sel?.kind === 'home' && target.dataset.seal !== undefined) this.sim.sealHome(sel.home);
-    if (sel?.kind === 'home' && target.dataset.home) {
+    if (sel?.kind === 'home' && target.dataset.evacuate !== undefined) {
       const h = sel.home;
-      const area = this.neighbours ? circle(h.x, h.y, NEIGHBOURHOOD_M) : h.pts;
-      const before = this.sim.snapshotArea(area);
-      this.sim.setAreaDirective(area, target.dataset.home as Directive);
-      recordUndo('home order', () => this.sim.restoreArea(before));
+      const before = this.sim.snapshotArea(h.pts);
+      this.sim.setAreaDirective(h.pts, 'shelter');
+      recordUndo('evacuation', () => this.sim.restoreArea(before));
     }
     this.refreshedAt = 0;
   }

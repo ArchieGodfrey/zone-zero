@@ -4,7 +4,7 @@ import { RESOURCES } from '../sim/types.ts';
 import { MUTATIONS } from '../sim/virus.ts';
 import { resourceIcon } from './dom.ts';
 
-const WIN_TITLE = { eradicate: 'The city is yours again', cure: 'The cure worked' } as const;
+const WIN_TITLE = { eradicate: 'The city is yours again', hold: 'The city held', cure: 'The cure worked' } as const;
 
 export interface RunRecord {
   best?: number;

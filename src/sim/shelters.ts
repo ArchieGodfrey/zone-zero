@@ -8,7 +8,7 @@ import { polygonArea, polygonCentroid } from '../map/geom.ts';
 import { CELL, entranceCells } from '../map/grid.ts';
 import type { PoiKind } from '../map/types.ts';
 import { fire } from './combat.ts';
-import { BARRICADE, NIGHT, PANIC, PRODUCTION, SHELTER, SQUAD, UNSTAFFED_OUTPUT, SIREN, SIREN_PREVIEW_M, AUTHORITY, STRUCTURES, VIRUS } from './config.ts';
+import { BARRICADE, NIGHT, PANIC, PRODUCTION, SHELTER, UNSTAFFED_OUTPUT, SIREN, SIREN_PREVIEW_M, AUTHORITY, STRUCTURES, VIRUS } from './config.ts';
 import { openDoor } from './homes.ts';
 import { headline } from './narrative.ts';
 import { addPanic } from './panic.ts';
@@ -171,7 +171,6 @@ export function damageShelter(w: World, s: Shelter, amount: number): void {
 }
 
 export function updateShelters(w: World, dt: number): void {
-  consumeRations(w, dt);
   for (const s of w.shelters) {
     if (!s.active) continue;
     if (s.incubating.length > 0) {
@@ -181,7 +180,6 @@ if (turned > 0) insideOutbreak(w, s, turned);
     }
     if (s.overrun) continue;
 
-    if (s.hungry) starve(w, s, dt);
     if (w.t - s.lastAttackedAt > SHELTER.regenDelay) s.hp = Math.min(maxHp(w, s), s.hp + SHELTER.regenPerSec * dt);
     if (effectiveGuards(s) > 0) guard(w, s, dt);
     if (KIND_TRAITS[s.kind].fireCrew) repairBarricades(w, s, dt);
@@ -297,48 +295,6 @@ export function refreshAccepting(w: World, s: Shelter): void {
   w.sheltersDirty = true;
   w.fieldTimer = 0;
   if (!accepting && isOpen(s)) w.say('shelter-full', 'info', `${s.name} is full`, s);
-}
-
-/**
- * Each shelter feeds its own people from its own store; squads are fed by the command post. A
- * shelter that runs out goes hungry, and its people start to leave.
- */
-function consumeRations(w: World, dt: number): void {
-  let hungry = 0;
-  for (const s of w.shelters) {
-    if (!isOpen(s)) {
-      s.hungry = false;
-      continue;
-    }
-    const store = storeOf(w, s);
-    const need = headcount(s) * SHELTER.rationsPerOccupantPerSec * dt;
-    const wasHungry = s.hungry;
-    s.hungry = need > 0 && store.supplies < need;
-    store.supplies = Math.max(0, store.supplies - need);
-    if (s.hungry) hungry++;
-    if (s.hungry && !wasHungry) {
-      w.say('starving', 'danger', `${s.name} has run out of food: people are leaving`, s);
-      addPanic(w, PANIC.starving / 4, 'hunger');
-    }
-  }
-  w.stock.supplies = Math.max(0, w.stock.supplies - w.squads.length * SQUAD.rationsPerSec * dt);
-  if (hungry > 0 && !w.starving) headline(w, 'starving');
-  if (hungry > 0) addPanic(w, PANIC.starvingPerSec * Math.min(1, hungry / 3) * dt, 'hunger');
-  w.starving = hungry > 0;
-}
-
-function starve(w: World, s: Shelter, dt: number): void {
-  if (s.occupants <= 0) return;
-  s.starvingCarry += SHELTER.starvingLeavePerSec * dt;
-  while (s.starvingCarry >= 1 && s.occupants > 0) {
-    s.starvingCarry -= 1;
-    const door = openDoor(w, s.doors);
-    if (door < 0) return;
-    s.occupants--;
-    const p = w.pointIn(door);
-    w.spawnCivilian(p.x, p.y, 'evacuate');
-  }
-  refreshAccepting(w, s);
 }
 
 function guard(w: World, s: Shelter, dt: number): void {

@@ -102,7 +102,6 @@ export function buildWards(w: World): void {
   w.knownCells = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (wardOf[i] === NONE) w.knownCells[i] = 1;
   revealWard(w, w.wards[0], false);
-  w.storesFor = (at) => poolOf(w, at ? (wardAt(w, at) ?? w.wards[0]) : w.wards[0]);
 }
 
 const dist2 = (gw: number, a: number, b: number) => ((a % gw) - (b % gw)) ** 2 + (Math.floor(a / gw) - Math.floor(b / gw)) ** 2;

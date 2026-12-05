@@ -1,5 +1,5 @@
 import { Previews, type PreviewKind } from '../render/previews.ts';
-import { ABILITY, BARRICADE, COST, GUN_NEST, SQUAD_ROLES, VEHICLES, WATCHTOWER, type VehicleKind } from '../sim/config.ts';
+import { BARRICADE, COST, GUN_NEST, SQUAD_ROLES, VEHICLES, WATCHTOWER, type VehicleKind } from '../sim/config.ts';
 import { UNLOCKS, type UnlockId } from '../sim/unlocks.ts';
 import { howToUnlock } from './unlocktext.ts';
 import type { Sim } from '../sim/sim.ts';
@@ -161,30 +161,20 @@ const UNITS: Item[] = [
   ),
 ];
 
-const DEFENCE_IDS = new Set(['barricade', 'wall', 'watchtower', 'gunNest', 'generator', 'noiseTrap']);
-
-const ITEMS: Record<TrayKind, Item[]> = {
-  defences: BUILD_ITEMS.filter((i) => DEFENCE_IDS.has(i.id)),
-  support: [
-    ...BUILD_ITEMS.filter((i) => !DEFENCE_IDS.has(i.id)),
-    {
-      id: 'vaccinate',
-      glyph: '✚',
-      name: UNLOCKS.vaccinate.name,
-      blurb: 'Immunise an area',
-      tip: `${UNLOCKS.vaccinate.effect}. Click the map.`,
-      cost: () => ABILITY.vaccinate.cost,
-      unlock: 'vaccinate',
-      action: { tool: 'vaccinate' },
-    },
-  ],
-  units: UNITS,
+const SIREN_ITEM: Item = {
+  id: 'siren',
+  preview: 'siren',
+  name: STRUCTURE_TEXT.siren.name,
+  blurb: 'Pulls the dead towards it',
+  tip: `${STRUCTURE_TEXT.siren.effect}. Placed by day, it starts at nightfall.`,
+  cost: (sim) => structureCost(sim.world, 'siren'),
+  action: { tool: 'siren' },
 };
-const TABS: { kind: TrayKind; label: string }[] = [
-  { kind: 'defences', label: 'Defences' },
-  { kind: 'support', label: 'Support' },
-  { kind: 'units', label: 'Units' },
-];
+
+/** Four things to buy while the core loop is worked out: barricades, gun nests, sirens and squads. */
+const CORE = [...BUILD_ITEMS.filter((i) => i.id === 'barricade' || i.id === 'gunNest'), SIREN_ITEM, ...UNITS.filter((i) => i.id === 'squad')].map((i) => ({ ...i, unlock: undefined }));
+const ITEMS: Record<TrayKind, Item[]> = { defences: CORE, support: CORE, units: CORE };
+const TABS: { kind: TrayKind; label: string }[] = [];
 
 /**
  * The Build menu on the right: defences, support buildings and units, as tabs of cards with a

@@ -41,8 +41,10 @@ export interface Zombie extends Body {
   /** A wave's route to follow, cell by cell, until something closer draws it off. */
   march?: number[];
   marchAt?: number;
-  /** Reached the end of its route (or has none): it hunts from here on. */
-  marchDone?: boolean;
+  /** Its route ends at the command post, where it costs a life. */
+  toHq?: boolean;
+  /** The building it is heading for. */
+  target?: { kind: 'home' | 'shelter'; id: number };
   /** When it last got further along its route, to unstick it from a tree or a corner. */
   marchSince?: number;
   /** In view of an observer this tick; only visible zombies are drawn, counted and alerted on. */
@@ -429,7 +431,7 @@ export interface Bash extends Point {
 }
 
 export type Status = 'preparing' | 'running' | 'won' | 'lost';
-export type WinRoute = 'eradicate' | 'cure';
+export type WinRoute = 'eradicate' | 'cure' | 'hold';
 export type SetPieceKind = 'convoy' | 'horde';
 
 /** A scheduled event, announced hours before it arrives at one side of the city. */
@@ -629,8 +631,6 @@ export class World {
   wavesTonight = 0;
   /** What the command post can still take from the dead reaching it; none left loses the run. */
   hqLives: number = CAMPAIGN.hqLives;
-  /** The most people ever living in the districts you hold: losing three quarters of it loses the run. */
-  peakPeople = 0;
   wards: Ward[] = [];
   /** Ward index per cell; -1 for water. Empty until the campaign starts. */
   wardOf: Int16Array | null = null;

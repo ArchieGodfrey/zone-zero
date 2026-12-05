@@ -17,8 +17,8 @@ const TOUCH = matchMedia('(pointer: coarse)').matches;
 /** Kept short on purpose: everything else is taught by a hint the first time it matters. */
 const STEPS: Step[] = [
   {
-    title: 'An outbreak',
-    body: 'Infected are gathering in a building. When night falls they walk the red route to your command post. You hold one district; past its edge is fog.',
+    title: 'The dead are coming',
+    body: 'Each night they come out of the fog at the red rings. Buildings pulsing red are what they will go for first.',
   },
   {
     title: 'Getting around',
@@ -27,22 +27,17 @@ const STEPS: Step[] = [
       : 'Drag to pan and scroll to zoom. Right-drag to rotate and tilt. Click to select; click the map to send what you selected. Right-click lets go.',
   },
   {
-    title: 'The red route',
-    body: 'Buildings pulsing red are on it: the dead break into each one with people inside before moving on, and the people inside join them.',
-  },
-  {
-    target: '[data-tool="area"]',
-    title: 'Clear the way',
-    body: 'Area circles the homes on the route; send them to a shelter. Their walk is drawn, orange if it crosses the red line. Ctrl+Z takes back anything you do by day.',
+    title: 'Get people out',
+    body: 'Click a home and Evacuate it to the nearest shelter. A building they break into turns everyone inside, so an empty street is a safe one.',
   },
   {
     target: '[data-tray="defences"]',
     title: 'Build',
-    body: 'Barricades turn the route; gun nests and squads along it thin the dead out. Everything is paid from the district you build in, shown top left.',
+    body: 'Barricades turn them, gun nests and squads put them down, and a siren pulls them towards it. Everything costs supplies; Ctrl+Z takes back anything by day.',
   },
   {
-    title: 'Day and night',
-    body: 'Time is stopped by day. Press Survive the night and the dead set off at once; the night ends when the last of them is down.',
+    title: 'Night',
+    body: 'Press Survive the night. The night ends when the last of them is down; each one that reaches the command post costs a life (♥).',
   },
   { target: '#briefing [data-begin]', title: 'Begin', body: `${TOUCH ? 'Tap Begin' : 'Press Begin, or Space,'} when you're ready.` },
 ];

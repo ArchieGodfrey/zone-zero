@@ -1,19 +1,16 @@
 import { computeVision } from './vision.ts';
-import { CELL } from '../map/grid.ts';
+import { CELL, ROAD } from '../map/grid.ts';
 import { clockAt, elapsedMinutes } from './clock.ts';
-import { BARRICADE, BIG_WAVE, DEFENCE, SETPIECE_SCHEDULE, SETPIECES, VIRUS } from './config.ts';
-import { MinHeap, UNREACHED } from './flowfield.ts';
+import { BARRICADE, BIG_WAVE, CAMPAIGN, CLOCK, DEFENCE, SETPIECES, VIRUS } from './config.ts';
+import { MinHeap } from './flowfield.ts';
 import { holdsFacility } from './landmarks.ts';
 
+import type { Forecast, World } from './world.ts';
+
 const EARLY_WARNING_MIN = 14 * 60;
-/** A wave bunches up this tightly where its route comes out of the fog. */
-const ENTRY_SPREAD_M = 5;
-const ENTRY_INSET_CELLS = 5;
-import type { Forecast, SetPieceKind, World } from './world.ts';
+const HORDE_SPREAD_M = 6;
 
 const MINUTES_PER_DAY = 24 * 60;
-/** The run starts at 06:00, so a clock time on a day is this many minutes in. */
-const at = (stage: number, hour: number) => stage * MINUTES_PER_DAY + (hour - 6) * 60;
 const SIDES = ['north', 'east', 'south', 'west'] as const;
 type Side = (typeof SIDES)[number];
 /** How far in from the cordon a set piece arrives: far enough that stragglers don't wander back out as breaches. */
@@ -27,7 +24,6 @@ const INSET_CELLS = 30;
  */
 export function updateSetPieces(w: World): void {
   const now = elapsedMinutes(w);
-  if (!w.setPiecesPlanned) plan(w);
   for (const f of w.forecasts) {
     // With the radio station on air, word of tonight's wave comes at dawn.
     const early = f.kind === 'horde' && (holdsFacility(w, 'radio') || w.mods.earlyWarning) ? f.arriveAt - EARLY_WARNING_MIN : f.announceAt;
@@ -35,50 +31,6 @@ export function updateSetPieces(w: World): void {
     if (!f.done && now >= f.arriveAt) arrive(w, f);
   }
   w.forecasts = w.forecasts.filter((f) => !f.done || now - f.arriveAt < 60);
-  // Endless runs get a new horde every dusk, each larger than the last.
-  if (w.endless && !w.forecasts.some((f) => !f.done && f.kind === 'horde')) {
-    const stage = now < at(w.stage, SETPIECES.horde.arriveHour) ? w.stage : w.stage + 1;
-    const last = SETPIECE_SCHEDULE[SETPIECE_SCHEDULE.length - 1];
-    schedule(w, 'horde', stage, last.size + SETPIECES.horde.growth * Math.max(0, stage + 1 - last.day));
-  }
-}
-
-function plan(w: World): void {
-  w.setPiecesPlanned = true;
-  for (const p of SETPIECE_SCHEDULE) schedule(w, p.kind, p.day - 1, p.size);
-}
-
-function schedule(w: World, kind: SetPieceKind, stage: number, size: number): void {
-  const side = w.rng.pick([...SIDES]);
-  const cell = arrivalCell(w, side);
-  if (cell < 0) return;
-  const spec = SETPIECES[kind];
-  w.forecasts.push({
-    id: w.newId(),
-    kind,
-    side,
-    x: w.grid.centreX(cell),
-    y: w.grid.centreY(cell),
-    size,
-    announceAt: at(stage, spec.announceHour),
-    arriveAt: at(stage, spec.arriveHour),
-    announced: false,
-    done: false,
-  });
-}
-
-/** A reachable open cell just inside the cordon, near the middle of one side. */
-function arrivalCell(w: World, side: Side): number {
-  const { grid } = w;
-  const along = side === 'north' || side === 'south' ? grid.w : grid.h;
-  for (let tries = 0; tries < 60; tries++) {
-    const k = Math.floor(along * (0.3 + 0.4 * w.rng.next()));
-    const [gx, gy] =
-      side === 'north' ? [k, INSET_CELLS] : side === 'south' ? [k, grid.h - 1 - INSET_CELLS] : side === 'west' ? [INSET_CELLS, k] : [grid.w - 1 - INSET_CELLS, k];
-    const cell = grid.nearestOpen(gy * grid.w + gx, 6);
-    if (cell >= 0 && w.exitField.dist[cell] !== UNREACHED) return cell;
-  }
-  return -1;
 }
 
 function announce(w: World, f: Forecast): void {
@@ -99,7 +51,8 @@ function announce(w: World, f: Forecast): void {
 function arrive(w: World, f: Forecast): void {
   if (f.kind === 'horde') w.wavesTonight++;
   f.done = true;
-  const spread = SETPIECES[f.kind].spreadM;
+  // A wave bunches up at its entry, inside the fog's edge; survivors spread wider.
+  const spread = f.kind === 'horde' ? HORDE_SPREAD_M : SETPIECES[f.kind].spreadM;
   const point = () => {
     const cell = w.grid.nearestOpen(w.grid.cellAt(f.x + w.rng.range(-spread, spread), f.y + w.rng.range(-spread, spread)), 6);
     return cell >= 0 ? { x: w.grid.centreX(cell), y: w.grid.centreY(cell) } : f;
@@ -112,20 +65,9 @@ function arrive(w: World, f: Forecast): void {
     w.reveals.push({ x: f.x, y: f.y, radius: spread * 2, until: w.t + 60 });
     w.say('setpiece', 'warn', `The survivors have reached the city from the ${f.side}`, f);
   } else {
-    const route = waveRoute(w, f);
     const bosses = bossesIn(w, f);
-    // The dead come in where their route leaves the fog: what happens beyond it is never played.
-    const known = w.knownCells;
-    const edge = Math.max(0, route.findIndex((c) => known.length === 0 || known[c] === 1));
-    // A few cells in, clear of the fog cloud's soft edge.
-    const entry = edge === 0 ? 0 : Math.min(route.length - 1, edge + ENTRY_INSET_CELLS);
-    const start = route.length > 1 ? { x: w.grid.centreX(route[entry]), y: w.grid.centreY(route[entry]) } : f;
-    const atEntry = () => {
-      const cell = w.grid.nearestOpen(w.grid.cellAt(start.x + w.rng.range(-ENTRY_SPREAD_M, ENTRY_SPREAD_M), start.y + w.rng.range(-ENTRY_SPREAD_M, ENTRY_SPREAD_M)), 4);
-      return cell >= 0 ? { x: w.grid.centreX(cell), y: w.grid.centreY(cell) } : start;
-    };
     for (let i = 0; i < f.size; i++) {
-      const p = atEntry();
+      const p = point();
       const z = w.spawnZombie(p.x, p.y);
       if (i < bosses) {
         z.boss = true;
@@ -133,13 +75,9 @@ function arrive(w: World, f: Forecast): void {
         z.hp = DEFENCE.boss.hp;
         z.speed *= DEFENCE.boss.speed;
       }
-      if (route.length > 1) {
-        z.march = route;
-        z.marchAt = entry;
-      }
     }
     computeVision(w);
-    w.say('setpiece', 'danger', f.outbreak ? 'The infected have set off for the command post along the red route' : `The wave has reached the city from the ${f.side}`, f);
+    w.say('setpiece', 'danger', `${f.size} of the dead are coming in from the ${f.side}`, f);
   }
 }
 
@@ -168,11 +106,14 @@ export function waveRoute(w: World, f: Forecast): number[] {
 export const routeFrom = (w: World, from: number) => findRoute(w, from);
 
 function findRoute(w: World, from: number): number[] {
+  const hq = w.grid.nearestOpen(w.grid.cellAt(w.hq.x, w.hq.y), 8);
+  return hq >= 0 ? routeTo(w, from, new Set([hq])) : [];
+}
+
+/** The cheapest walk from a cell to the nearest of some goal cells, round barricades where it can. */
+export function routeTo(w: World, from: number, goals: ReadonlySet<number>): number[] {
   const { grid } = w;
-  if (from < 0) return [];
-  const goals = new Set<number>();
-  const hq = grid.nearestOpen(grid.cellAt(w.hq.x, w.hq.y), 8);
-  if (hq >= 0) goals.add(hq);
+  if (from < 0 || goals.size === 0) return [];
   const n = grid.w * grid.h;
   const dist = new Float64Array(n).fill(Infinity);
   const prev = new Int32Array(n).fill(-1);
@@ -206,6 +147,100 @@ function findRoute(w: World, from: number): number[] {
   return path.reverse();
 }
 
+/** Cells a wave comes in at: this far inside a district you know from the fog, so it starts in view. */
+const ENTRY_DEPTH = [4, 8] as const;
+
+/**
+ * Tonight's wave: so many zombies, split between a few entry points where the roads come out of
+ * the fog, more of both each night. Marked from dawn so the day can be planned around them.
+ */
+export function planNight(w: World): void {
+  const stage = w.stage;
+  const sizes = CAMPAIGN.waves;
+  const total = stage < sizes.length ? sizes[stage] : sizes[sizes.length - 1] + CAMPAIGN.endlessGrowth * (stage + 1 - sizes.length);
+  const entries = entryCells(w, Math.min(CAMPAIGN.maxEntries, 1 + Math.floor(stage / 2)));
+  if (entries.length === 0) return;
+  const dusk = stage * MINUTES_PER_DAY + (CLOCK.nightfallMinute - CLOCK.startMinute);
+  entries.forEach((cell, k) => {
+    const x = w.grid.centreX(cell);
+    const y = w.grid.centreY(cell);
+    const share = Math.floor(total / entries.length) + (k < total % entries.length ? 1 : 0);
+    w.forecasts.push({
+      id: w.newId(),
+      kind: 'horde',
+      side: sideOf(w, x, y),
+      x,
+      y,
+      size: share,
+      announceAt: elapsedMinutes(w),
+      arriveAt: dusk,
+      announced: true,
+      done: false,
+    });
+  });
+}
+
+/** Road cells just inside the fog's edge, spread as far apart as they can be. */
+function entryCells(w: World, count: number): number[] {
+  const { grid } = w;
+  const known = w.knownCells;
+  if (known.length === 0) return [];
+  const n = grid.w * grid.h;
+  // How far each known cell is from the fog, out to the deepest an entry may be.
+  const depth = new Int16Array(n).fill(-1);
+  let frontier: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (known[i]) continue;
+    depth[i] = 0;
+    frontier.push(i);
+  }
+  for (let d = 1; d <= ENTRY_DEPTH[1] && frontier.length > 0; d++) {
+    const next: number[] = [];
+    for (const i of frontier) {
+      const x = i % grid.w;
+      for (const j of [i - 1, i + 1, i - grid.w, i + grid.w]) {
+        if (j < 0 || j >= n || depth[j] >= 0 || (j === i - 1 && x === 0) || (j === i + 1 && x === grid.w - 1)) continue;
+        depth[j] = d;
+        next.push(j);
+      }
+    }
+    frontier = next;
+  }
+  const hq = grid.nearestOpen(grid.cellAt(w.hq.x, w.hq.y), 8);
+  const candidates: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (!known[i] || depth[i] < ENTRY_DEPTH[0] || grid.terrain[i] !== ROAD || !grid.open(i) || grid.isEdge(i)) continue;
+    candidates.push(i);
+  }
+  const reachable = (c: number) => hq >= 0 && routeTo(w, c, new Set([hq])).length > 0;
+  const chosen: number[] = [];
+  const dist = (a: number, b: number) => Math.hypot((a % grid.w) - (b % grid.w), Math.floor(a / grid.w) - Math.floor(b / grid.w));
+  for (let tries = 0; chosen.length < count && tries < 40 && candidates.length > 0; tries++) {
+    // The first at random; each after it the candidate furthest from those already chosen, of a few drawn.
+    let best = -1;
+    let bestD = -1;
+    for (let k = 0; k < (chosen.length === 0 ? 1 : 12); k++) {
+      const c = candidates[Math.floor(w.rng.next() * candidates.length)];
+      const d = chosen.length === 0 ? 0 : Math.min(...chosen.map((o) => dist(o, c)));
+      if (d > bestD) {
+        bestD = d;
+        best = c;
+      }
+    }
+    if (best >= 0 && !chosen.includes(best) && (chosen.length === 0 || bestD > ENTRY_MIN_APART_CELLS) && reachable(best)) chosen.push(best);
+  }
+  return chosen;
+}
+
+/** Entry points closer than this would read as one. */
+const ENTRY_MIN_APART_CELLS = 25;
+
+function sideOf(w: World, x: number, y: number): Side {
+  const dx = x - w.hq.x;
+  const dy = y - w.hq.y;
+  return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'south' : 'north';
+}
+
 /** An outbreak in a building: its infected set off for the command post at `departAt` (minutes into the run). */
 export function scheduleOutbreak(w: World, cell: number, size: number, departAt: number): Forecast {
   const f: Forecast = {
@@ -228,7 +263,7 @@ export function scheduleOutbreak(w: World, cell: number, size: number, departAt:
 /** What a forecast says: how many, and when. */
 export function forecastText(f: Forecast): { what: string; when: string } {
   if (f.kind === 'convoy') return { what: `${f.size} survivors`, when: clockAt(f.arriveAt) };
-  return { what: `${f.outbreak ? 'Outbreak' : 'Horde'} of ~${f.size}`, when: clockAt(f.arriveAt) };
+  return { what: `${f.size} zombies`, when: 'nightfall' };
 }
 
 /** Abominations come from the later nights, one for every so many in the wave. */

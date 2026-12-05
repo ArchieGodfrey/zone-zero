@@ -9,7 +9,7 @@ import type { Structure, World } from './world.ts';
 
 export const STRUCTURE_TEXT: Record<StructureKind, { name: string; effect: string }> = {
   watchtower: { name: 'Watchtower', effect: 'Watches 70 m around it, as well by night as by day' },
-  gunNest: { name: 'Gun nest', effect: 'Shoots zombies within 26 m, using your ammo' },
+  gunNest: { name: 'Gun nest', effect: 'Shoots zombies within 26 m' },
   siren: { name: 'Siren', effect: 'For a minute, draws every zombie within earshot to it' },
   depot: { name: 'Supply depot', effect: 'A forward base: supply runs unload here and crews set out from here' },
   testingTent: { name: 'Testing tent', effect: 'Screens everyone walking past and quarantines the carriers it catches' },
@@ -34,7 +34,8 @@ export function completeStructure(w: World, kind: StructureKind, cell: number): 
     cell,
     hp: STRUCTURES[kind].hp,
     cooldown: 0,
-    until: kind === 'siren' ? w.t + SIREN.seconds : Infinity,
+    // A siren put up by day waits for nightfall to start sounding.
+    until: kind === 'siren' && w.phase === 'night' ? w.t + SIREN.seconds : Infinity,
     lastAttackedAt: -Infinity,
     dead: false,
     building: -1,
@@ -64,11 +65,10 @@ export function updateStructures(w: World, dt: number): void {
     support(w, s, dt);
     if (s.kind !== 'gunNest') continue;
     s.cooldown -= dt;
-    if (s.cooldown > 0 || s.store.ammo < 1) continue;
+    if (s.cooldown > 0) continue;
     // Stalkers are only a target once something has spotted them.
     const target = w.zombieHash.nearest(s.x, s.y, nestRange(s), (z) => !z.dead && (!z.camo || z.visible));
     if (!target) continue;
-    s.store.ammo -= 1;
     const aim = GUN_NEST.accuracy + w.mods.squadAccuracy - NIGHT.squadAccuracy * w.dark + nestAim(s) + signalBonus(w, s);
     fire(w, s.x, s.y, target, aim, nestDamage(s));
     if (nestPierces(s)) {
@@ -93,7 +93,7 @@ export function damageStructure(w: World, s: Structure): void {
 }
 
 /** Lures sounding now: sirens, and noise traps during their rattle. */
-export const activeSirens = (w: World) => w.structures.filter((s) => !s.dead && (s.kind === 'siren' || (s.kind === 'noiseTrap' && rattling(w, s))));
+export const activeSirens = (w: World) => w.structures.filter((s) => !s.dead && ((s.kind === 'siren' && s.until !== Infinity) || (s.kind === 'noiseTrap' && rattling(w, s))));
 
 const rattling = (w: World, s: Structure) => (w.t + s.id) % SUPPORT.noiseTrap.every < SUPPORT.noiseTrap.sounds;
 

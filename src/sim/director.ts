@@ -1,30 +1,28 @@
 import { settlePeople } from './people.ts';
-import { scheduleOutbreak } from './setpieces.ts';
+import { planNight } from './setpieces.ts';
 import { createCouncils } from './councils.ts';
-import { chargeUpkeep } from './defences.ts';
 import { chooseLandmarks } from './landmarks.ts';
-import { buildWards, heldWards, payWards, wardPeople } from './wards.ts';
+import { buildWards, heldWards, wardPeople } from './wards.ts';
 import { updateSetPieces } from './setpieces.ts';
 import { polygonArea } from '../map/geom.ts';
 import { CELL } from '../map/grid.ts';
 import type { PoiKind } from '../map/types.ts';
 import { isHealthy } from './civilians.ts';
 import { dayIndex, elapsedMinutes, updateDarkness } from './clock.ts';
-import { CAMPAIGN, CIVILIAN, CLOCK, CURE, OBJECTIVE_REWARD, SCORE, AUTHORITY, SUPPORT } from './config.ts';
+import { CAMPAIGN, CIVILIAN, CLOCK, CURE, SCORE, SIREN, AUTHORITY } from './config.ts';
 import { placeFinds } from './exploration.ts';
 import { settleRouteFields } from './fields.ts';
 import { UNREACHED } from './flowfield.ts';
 import { homeHeadcount, openHomes, populateHomes } from './homes.ts';
 import { briefingFor, headline } from './narrative.ts';
 import { OBJECTIVES, type ObjectiveId } from './objectives.ts';
-import { grantForRequest, grantPending, grantStarting } from './unlocks.ts';
+import { grantStarting } from './unlocks.ts';
 import { activateShelters, headcount } from './shelters.ts';
 import { computeVision } from './vision.ts';
-import { BRANCH_IDS, mutate } from './virus.ts';
+import { BRANCH_IDS } from './virus.ts';
 import { emptyDayStats, type Home, type World } from './world.ts';
 
 const HQ_SEARCH_M = 450;
-const SITE_ATTEMPTS = 120;
 const MINUTES_PER_DAY = 24 * 60;
 const FIRST_NIGHTFALL_MIN = CLOCK.nightfall - CLOCK.startMinute;
 const EARLY_WIN_BONUS = 1000;
@@ -52,7 +50,6 @@ export function startCampaign(w: World): void {
   const km2 = (grid.w * grid.h * CELL * CELL) / 1e6;
   const residents = populate(w, homes, CIVILIAN.densityPerKm2 * km2);
   w.startPopulation = safeInZone(w);
-  w.peakPeople = heldWards(w).reduce((n, ward) => n + wardPeople(w, ward), 0);
   w.day = emptyDayStats();
   w.day.population = w.startPopulation;
 
@@ -60,16 +57,10 @@ export function startCampaign(w: World): void {
   w.virus = { points: 0, favourite: w.rng.pick(BRANCH_IDS) };
   createCouncils(w);
 
-  const site = firstOutbreakSite(w);
-  const at = { x: grid.centreX(site), y: grid.centreY(site) };
-  // The first outbreak waits in its building through the first day, then sets off for the command
-  // post the moment night falls: its route is marked, so people can be moved out of its way.
-  scheduleOutbreak(w, site, CAMPAIGN.visibleZombies, elapsedMinutes(w));
-  const place = w.places.describe(at.x, at.y);
-  w.say('outbreak', 'danger', `Outbreak reported ${place}. Its infected will head for the command post: the red line is their route.`, at);
+  planNight(w);
 
   w.objective = w.rng.pick(Object.keys(OBJECTIVES) as ObjectiveId[]);
-  w.briefing = briefingFor([place], residents, w.shelters.filter((s) => s.active).length, grid.w * CELL / 1000);
+  w.briefing = briefingFor([], residents, w.shelters.filter((s) => s.active).length, grid.w * CELL / 1000);
   updateDarkness(w);
   computeVision(w);
   w.status = 'preparing';
@@ -81,6 +72,7 @@ export function surviveNight(w: World): boolean {
   const dusk = w.stage * MINUTES_PER_DAY + (CLOCK.nightfallMinute - CLOCK.startMinute);
   w.t = Math.max(w.t, dusk / CLOCK.minutesPerSecond);
   w.phase = 'night';
+  for (const s of w.structures) if (!s.dead && s.kind === 'siren' && s.until === Infinity) s.until = w.t + SIREN.seconds;
   w.say('stage-started', 'info', `Dusk, day ${w.stage + 1}. Survive the night.`);
   return true;
 }
@@ -109,63 +101,44 @@ export function updateCampaign(w: World): void {
   if (dayIndex(w) > w.stage) review(w);
 }
 
-/** The night is over once a wave has come, the rest have set off, and every one of the dead is down. */
+/** The night is over once its waves have come and every one of the dead is down. */
 function nightCleared(w: World): boolean {
   if (w.wavesTonight === 0) return false;
   const dawn = (w.stage + 1) * MINUTES_PER_DAY;
   if (w.forecasts.some((f) => f.kind === 'horde' && !f.done && f.arriveAt < dawn)) return false;
-  // Only the dead still walking a route hold up the dawn; a straggler with nowhere to go does not.
-  return !w.zombies.some((z) => !z.dead && z.march);
+  return !w.zombies.some((z) => !z.dead);
 }
 
 function nightfall(w: World): void {
   const s = w.stats;
   w.nightMark = { kills: s.kills, turned: s.turned, homesBreached: s.homesBreached, sheltersOverrun: s.sheltersOverrun };
-  mutate(w);
   w.say('nightfall', 'warn', 'Night falls.');
   headline(w, 'nightfall');
 }
 
 function review(w: World): void {
   w.stage = dayIndex(w);
-  grantPending(w);
-  const safeShare = safeInZone(w) / Math.max(1, w.startPopulation);
-  const objective = w.objective ? OBJECTIVES[w.objective] : null;
-  const met = objective !== null && !objective.failed(w);
-  const review = reviewAuthority(w);
-  const gained = Math.round(review.safe + review.panic + (met ? AUTHORITY.reviewObjective : 0));
-  w.gainAuthority(Math.round(review.safe + review.panic), 'review');
-  if (met) w.gainAuthority(AUTHORITY.reviewObjective, 'objectives');
-  if (met && objective) {
-    w.objectivesMet++;
-    w.gain(OBJECTIVE_REWARD);
-    grantForRequest(w);
-  }
-  w.gain(CAMPAIGN.dawnBonus);
   w.say('review', 'info', nightReport(w));
-  const upkeep = chargeUpkeep(w);
-  if (upkeep.paid > 0 || upkeep.idle > 0) w.say('review', upkeep.idle ? 'warn' : 'info', `Upkeep: ${upkeep.paid} supplies${upkeep.idle ? `; ${upkeep.idle} defence${upkeep.idle === 1 ? '' : 's'} left unpaid and standing idle` : ''}`);
-  const posts = w.structures.filter((s) => !s.dead && !s.idle && s.kind === 'requisition').length;
-  if (posts > 0) w.gain({ supplies: posts * SUPPORT.requisition.suppliesAtDawn });
-  const paid = payWards(w);
-  w.say('review', 'good', `${heldWards(w).length} ward${heldWards(w).length === 1 ? '' : 's'} paid ${paid.supplies} supplies and ${paid.authority} authority`);
-  w.say(
-    'review',
-    'good',
-    `Dawn review, day ${w.stage + 1}: ${Math.round(safeShare * 100)}% of the city is safe; authority ${gained >= 0 ? '+' : ''}${gained}.${objective ? ` Request "${objective.title}" ${met ? 'achieved' : 'missed'}.` : ''}`,
-  );
-
+  // Dawn pays for the people still alive: keeping them safe is what funds the next night.
+  const people = heldWards(w).reduce((n, ward) => n + wardPeople(w, ward), 0);
+  const income = CAMPAIGN.dawnBase + Math.floor(people / CAMPAIGN.peoplePerSupply);
+  w.gain({ supplies: income });
+  w.say('review', 'good', `Dawn, day ${w.stage + 1}: ${people.toLocaleString()} people alive bring in ${income} supplies.`);
   w.wavesTonight = 0;
   w.day = emptyDayStats();
   w.day.population = safeInZone(w);
   w.dayStartTick = w.ticks;
-  w.startLedgerDay();
-  w.objective = w.rng.pick(Object.keys(OBJECTIVES) as ObjectiveId[]);
-  // Dawn: time stops for the day. The player plans, then sends the city into the next night.
-  if (w.status === 'running') {
-    w.phase = 'day';
-    settlePeople(w);
+  if (w.status !== 'running') return;
+  if (!w.endless && w.stage >= CAMPAIGN.nightsToWin) {
+    w.status = 'won';
+    w.winRoute = 'hold';
+    w.say('run-won', 'good', `${CAMPAIGN.nightsToWin} nights survived. The city held.`);
+    return;
   }
+  // Dawn: time stops for the day. The player plans, then sends the city into the next night.
+  w.phase = 'day';
+  settlePeople(w);
+  planNight(w);
 }
 
 /** What the night cost and what it took: the first line of every dawn. */
@@ -198,14 +171,6 @@ export function checkOutcome(w: World): void {
   if ((hq && hq.overrun) || w.hqLives <= 0 || (w.wards.length > 0 && heldWards(w).length === 0)) {
     w.status = 'lost';
     w.say('run-lost', 'danger', 'The command post has fallen. The city is lost.');
-    return;
-  }
-  // Only the people in districts you hold are yours to lose: the fog's losses are the city's.
-  const yours = heldWards(w).reduce((n, ward) => n + wardPeople(w, ward), 0);
-  w.peakPeople = Math.max(w.peakPeople, yours);
-  if (yours < w.peakPeople * CAMPAIGN.fallenBelowShare) {
-    w.status = 'lost';
-    w.say('run-lost', 'danger', 'Too few of your people are left. The response has failed.');
     return;
   }
   if (!w.endless && cityReclaimed(w)) {
@@ -347,25 +312,5 @@ function populate(w: World, homes: Home[], target: number): number {
   const connected = homes.filter((h) => h.id !== hqHome && h.doors.some((d) => w.exitField.dist[d] !== UNREACHED));
   const placed = populateHomes(w, connected, target);
   return placed;
-}
-
-const usableSite = (w: World, cell: number) => {
-  if (cell < 0 || w.exitField.dist[cell] === UNREACHED) return false;
-  const x = cell % w.grid.w;
-  const y = Math.floor(cell / w.grid.w);
-  return Math.min(x, w.grid.w - 1 - x, y, w.grid.h - 1 - y) * CELL >= CAMPAIGN.minSiteEdgeMetres;
-};
-
-/** Day 1 begins at a hospital within reach of the command post, if there is one. */
-function firstOutbreakSite(w: World): number {
-  const near = (x: number, y: number) => Math.hypot(x - w.hq.x, y - w.hq.y);
-  for (let attempt = 0; attempt < SITE_ATTEMPTS; attempt++) {
-    const h = w.rng.pick(w.homes);
-    const d = near(h.x, h.y);
-    if (d < 150 || d > 450) continue;
-    const cell = w.grid.nearestOpen(h.cell, 15);
-    if (usableSite(w, cell)) return cell;
-  }
-  return w.grid.nearestOpen(w.grid.cellAt(w.hq.x + 200, w.hq.y), 40);
 }
 

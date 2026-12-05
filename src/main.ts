@@ -22,7 +22,6 @@ import { baseList } from './sim/logistics.ts';
 import { Tray } from './ui/tray.ts';
 import { VirusPanel } from './ui/virus.ts';
 import { PoliciesPanel } from './ui/policies.ts';
-import { WardLabels } from './ui/wardlabels.ts';
 import { DistrictBar } from './ui/districtbar.ts';
 import '@fontsource/barlow/400.css';
 import '@fontsource/barlow/500.css';
@@ -154,13 +153,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const compass = el('compass').querySelector('i') as HTMLElement;
   const barMenu = topMenus(el('top-menu'), w, renderer, (x, y) => controls.flyTo(x, y));
   const tray = new Tray(el('tray'), sim, controls);
-  const wardLabels = new WardLabels(el('stage'));
   const districtBar = new DistrictBar(el('district-bar'));
-  wardLabels.onPick = (ward) => {
-    inspector.showWard(ward);
-    folder.open(el('inspector'));
-  };
-  wardLabels.onParty = (ward, size) => sim.sendParty(ward, size);
   controls.onTray = (kind) => tray.toggle(kind ?? tray.current);
   tray.onMore = () => drawer.show('capabilities');
   controls.onAgent = (subject) => inspector.showAgent(subject);
@@ -214,7 +207,6 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     toasts.update(w);
     inspector.update(controls.selection);
     orders.update();
-    wardLabels.update(w, renderer);
     districtBar.update(w, controls.selection, inspector.currentWard);
     briefing.update();
     army.setOpen(drawer.isOpen('army'));

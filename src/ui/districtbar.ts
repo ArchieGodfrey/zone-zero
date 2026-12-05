@@ -27,7 +27,7 @@ export class DistrictBar {
     if (!shown) return;
     const yours = shown.status !== 'unclaimed';
     const pool = yours ? w.poolAt(shown) : null;
-    const html = `<b>${esc(shown.known ? shown.name : 'Unexplored')}</b>${pool ? costHtml({ supplies: Math.floor(pool.supplies), ammo: Math.floor(pool.ammo), medicine: Math.floor(pool.medicine) }) : '<span class="muted">not yours</span>'}`;
+    const html = `<b>${esc(shown.known ? shown.name : 'Unexplored')}</b>${pool ? costHtml({ supplies: Math.floor(pool.supplies) }) : '<span class="muted">not yours</span>'}`;
     if (this.root.innerHTML !== html) this.root.innerHTML = html;
   }
 }

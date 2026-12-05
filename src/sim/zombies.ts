@@ -3,24 +3,24 @@ import { infect, isHealthy } from './civilians.ts';
 import { zombieAttackFactor, zombieSpeedFactor } from './clock.ts';
 import { CAMPAIGN, ZOMBIE } from './config.ts';
 import { UNREACHED } from './flowfield.ts';
-import { damageHome, occupiedHomeAt } from './homes.ts';
+import { damageHome, isHomeOccupied, occupiedHomeAt } from './homes.ts';
 import { clearLine, distance, moveToward, wander } from './movement.ts';
 import { recordBreach } from './panic.ts';
 import { damageShelter, isOccupied } from './shelters.ts';
 import { damageSquad } from './squads.ts';
 import { activeSirens, damageStructure } from './structures.ts';
 import { damageVehicle } from './vehicles.ts';
-import { routeFrom } from './setpieces.ts';
+import { routeTo } from './setpieces.ts';
 import type { World, Zombie } from './world.ts';
 
 export function updateZombies(w: World, dt: number): void {
   const known = w.knownCells;
-  const joining = new Joining(w);
+  const targeting = new Targeting(w);
   for (const z of w.zombies) {
     if (z.dead) continue;
     // Nothing moves in an unexplored district, except the dead marching in from it.
     if (!z.march && known.length > 0 && !known[w.grid.cellAt(z.x, z.y)]) continue;
-    if (!z.march && !z.marchDone) joining.join(z);
+    if (!z.march) targeting.assign(z);
     const ox = z.x;
     const oy = z.y;
     act(w, z, dt);
@@ -32,7 +32,7 @@ export function updateZombies(w: World, dt: number): void {
 function act(w: World, z: Zombie, dt: number): void {
   const { grid } = w;
   z.cooldown -= dt;
-  if (z.march && reachedEnd(w, z)) {
+  if (z.march && z.toHq && reachedEnd(w, z)) {
     leak(w, z);
     return;
   }
@@ -81,15 +81,19 @@ function act(w: World, z: Zombie, dt: number): void {
     return;
   }
 
-  const shelterId = w.doorOf[cell];
-  if (shelterId >= 0 && isOccupied(w.shelters[shelterId])) {
-    if (ready(w, z)) damageShelter(w, w.shelters[shelterId], 1);
-    return;
-  }
-  const home = occupiedHomeAt(w, cell);
-  if (home) {
-    if (ready(w, z)) damageHome(w, home);
-    return;
+  // Any of the dead beside an occupied door joins in breaking it down.
+  const door = occupiedDoorBeside(w, cell);
+  if (door >= 0) {
+    const shelterId = w.doorOf[door];
+    if (shelterId >= 0 && isOccupied(w.shelters[shelterId])) {
+      if (ready(w, z)) damageShelter(w, w.shelters[shelterId], 1);
+      return;
+    }
+    const home = occupiedHomeAt(w, door);
+    if (home) {
+      if (ready(w, z)) damageHome(w, home);
+      return;
+    }
   }
 
   // A siren drowns out everything else within earshot.
@@ -132,63 +136,88 @@ function leak(w: World, z: Zombie): void {
   w.say('shelter-attacked', 'danger', `The dead reached the command post: ${w.hqLives} lives left`, w.hq);
 }
 
-/** How far a new zombie looks for a route already being marched before walking one of its own. */
-const JOIN_M = 30;
+/** A zombie picks at random among this many of the nearest occupied buildings, so a wave splits up. */
+const TARGET_CHOICES = 3;
+
+export interface Target {
+  doors: number[];
+  x: number;
+  y: number;
+  hq: boolean;
+  ref: { kind: 'home' | 'shelter'; id: number } | null;
+}
+
+/** Where the dead can go: every occupied building in a district you know, and the command post. */
+export function targetsOf(w: World): Target[] {
+  const known = (c: number) => w.knownCells.length === 0 || w.knownCells[c] === 1;
+  const out: Target[] = [];
+  const hq = w.grid.nearestOpen(w.grid.cellAt(w.hq.x, w.hq.y), 8);
+  if (hq >= 0) out.push({ doors: [hq], x: w.hq.x, y: w.hq.y, hq: true, ref: null });
+  const hqb = w.hqBuilding;
+  for (const h of w.homes) {
+    if (!isHomeOccupied(h) || !known(h.cell) || (hqb?.kind === 'home' && hqb.id === h.id)) continue;
+    const doors = h.doors.filter((d) => w.grid.open(d));
+    if (doors.length) out.push({ doors, x: h.x, y: h.y, hq: false, ref: { kind: 'home', id: h.id } });
+  }
+  for (const s of w.shelters) {
+    if (!isOccupied(s) || !known(w.grid.cellAt(s.x, s.y)) || (hqb?.kind === 'shelter' && hqb.id === s.id)) continue;
+    const doors = s.doors.filter((d) => w.grid.open(d));
+    if (doors.length) out.push({ doors, x: s.x, y: s.y, hq: false, ref: { kind: 'shelter', id: s.id } });
+  }
+  return out;
+}
+
+/** The few targets nearest a point, of which a zombie there picks one. */
+export function nearestTargets(targets: Target[], x: number, y: number): Target[] {
+  return targets
+    .map((t) => ({ t, d: Math.hypot(t.x - x, t.y - y) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, TARGET_CHOICES)
+    .map((n) => n.t);
+}
 
 /**
- * Every one of the dead in a district you know walks to the command post: ones that turn beside a
- * marching route fall in with it, the rest take the cheapest way there.
+ * Every zombie in a district you know goes for an occupied building near it: one of the few
+ * nearest, at random, so a wave fans out. The command post is always one of the choices.
  */
-class Joining {
+class Targeting {
   private readonly w: World;
-  private routes: { route: number[]; at: number }[] | null = null;
-  private readonly fresh = new Map<number, number[]>();
+  private targets: Target[] | null = null;
+  private readonly cache = new Map<string, number[]>();
 
   constructor(w: World) {
     this.w = w;
   }
 
-  join(z: Zombie): void {
+  assign(z: Zombie): void {
     const w = this.w;
     const cell = w.grid.cellAt(z.x, z.y);
     if (cell < 0) return;
-    let best: { route: number[]; at: number } | null = null;
-    let bestD = JOIN_M;
-    for (const r of this.marching()) {
-      for (let k = r.at; k < r.route.length; k++) {
-        const d = Math.hypot(w.grid.centreX(r.route[k]) - z.x, w.grid.centreY(r.route[k]) - z.y);
-        if (d < bestD) {
-          bestD = d;
-          best = { route: r.route, at: k };
-        }
-      }
+    const near = nearestTargets(this.all(), z.x, z.y);
+    if (near.length === 0) return;
+    const t = near[Math.floor(w.rng.next() * near.length)];
+    const key = `${cell}:${t.doors[0]}`;
+    let route = this.cache.get(key);
+    if (!route) {
+      route = routeTo(w, cell, new Set(t.doors));
+      this.cache.set(key, route);
     }
-    if (best) {
-      z.march = best.route;
-      z.marchAt = best.at;
+    // Walled in with nowhere to go: it would only stand there and hold up the dawn.
+    if (route.length === 0) {
+      z.dead = true;
       return;
     }
-    let own = this.fresh.get(cell);
-    if (!own) {
-      own = routeFrom(w, cell);
-      this.fresh.set(cell, own);
-    }
-    if (own.length > 1) {
-      z.march = own;
-      z.marchAt = 0;
-    } else {
-      z.marchDone = true;
-    }
+    z.march = route;
+    z.marchAt = 0;
+    z.marchSince = w.t;
+    z.toHq = t.hq;
+    z.target = t.ref ?? undefined;
   }
 
-  private marching(): { route: number[]; at: number }[] {
-    if (this.routes) return this.routes;
-    const seen = new Map<number[], number>();
-    for (const z of this.w.zombies) if (!z.dead && z.march) seen.set(z.march, Math.min(seen.get(z.march) ?? Infinity, z.marchAt ?? 0));
-    this.routes = [...seen].map(([route, at]) => ({ route, at }));
-    return this.routes;
-  }
-}
+  private all(): Target[] {
+    this.targets ??= targetsOf(this.w);
+    return this.targets;
+  }}
 
 /** Crews, vehicles and structures in lunging range, nearest first; they get attacked like squads. */
 function nearestTarget(w: World, z: Zombie): { at: { x: number; y: number }; hit: () => void } | null {
@@ -211,6 +240,24 @@ const MARCH_REACHED_M = 2.5;
 const MARCH_LOST_M = 8;
 /** How far off its route a marching group turns aside for an occupied door, in cells. */
 const MARCH_REACH_CELLS = 2;
+
+function occupiedDoorBeside(w: World, cell: number): number {
+  const { grid } = w;
+  const cx = cell % grid.w;
+  const cy = Math.floor(cell / grid.w);
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const x = cx + dx;
+      const y = cy + dy;
+      if (x < 0 || y < 0 || x >= grid.w || y >= grid.h) continue;
+      const c = y * grid.w + x;
+      if (isHqDoor(w, c)) continue;
+      const shelter = w.doorOf[c];
+      if ((shelter >= 0 && isOccupied(w.shelters[shelter])) || occupiedHomeAt(w, c)) return c;
+    }
+  }
+  return -1;
+}
 
 /** The command post is where a route ends, not something to break into on the way. */
 function isHqDoor(w: World, cell: number): boolean {
@@ -295,8 +342,8 @@ function march(w: World, z: Zombie, step: number, cell: number): boolean {
   if (at > (z.marchAt ?? 0) || z.marchSince === undefined) z.marchSince = w.t;
   z.marchAt = at;
   if (at >= route.length) {
-    z.march = undefined;
-    z.marchDone = true;
+    // At its building's door: it bashes it in (above), then picks another.
+    if (!z.toHq) z.march = undefined;
     return false;
   }
   // Anyone sheltering beside the route is broken in on first; empty buildings are passed by. The

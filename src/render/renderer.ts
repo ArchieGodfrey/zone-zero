@@ -19,7 +19,7 @@ import { findPath } from '../sim/pathfind.ts';
 import { nearestAccepting } from '../sim/people.ts';
 import { pointInPolygon } from '../map/geom.ts';
 import { directiveAtCell } from '../sim/directives.ts';
-import { routeTargets } from '../sim/zombies.ts';
+import { nearestTargets, targetsOf } from '../sim/zombies.ts';
 import type { AreaOrder, Find, Home, Shelter, Squad, Structure, SupplyRoute, Vehicle, World } from '../sim/world.ts';
 import { Agents } from './agents.ts';
 import { FogClouds } from './fog.ts';
@@ -106,6 +106,9 @@ const TRAIL_MAX_MS = 2500;
 const LANE_DASH = 6;
 const LANE_STEP_MS = 160;
 const THREAT_REFRESH_MS = 300;
+/** A wave's entry: a ring this wide, with arrows this many cells along its way in. */
+const ENTRY_RING_M = 10;
+const ENTRY_ARROW_CELLS = 14;
 const LANE_COLOUR = 0xff3b47;
 /** Transport routes are drawn in steps this many cells long, each red if the dead are near it. */
 const TRANSPORT_STEP = 4;
@@ -790,8 +793,9 @@ export class Renderer {
     for (const f of w.forecasts) {
       if (!f.announced || f.done) continue;
       if (f.kind === 'horde') {
-        // Once the dead set off, the line goes: they are the route now.
-        this.drawLane(w, waveRoute(w, f), px);
+        // Where the wave will come in: a ring at the fog's edge and arrows pointing the way in.
+        marks.ring(f.x, f.y, ENTRY_RING_M, 0.3, 3 * px, LANE_COLOUR, 0.9, 32);
+        this.drawLane(w, waveRoute(w, f).slice(0, ENTRY_ARROW_CELLS), px, false);
         continue;
       }
       const from = approachFrom(w, f);
@@ -806,7 +810,7 @@ export class Renderer {
   }
 
   /** A wave's route along the streets: a faint road with chevrons flowing towards where it is heading. */
-  private drawLane(w: World, route: number[], px: number): void {
+  private drawLane(w: World, route: number[], px: number, endRing = true): void {
     const { grid } = w;
     // Only the part of a route on explored ground is known: it seems to come in from the fog.
     const known = (c: number) => w.knownCells.length === 0 || w.knownCells[c] === 1;
@@ -835,7 +839,7 @@ export class Renderer {
       this.overhead.segment(tipX, tipY, x - ux * wing * 0.5 + uy * wing * 0.7, y - uy * wing * 0.5 - ux * wing * 0.7, 0.32, Math.max(2, 5 * px), LANE_COLOUR, 0.95);
     }
     const end = route[route.length - 1];
-    if (end !== undefined) this.ground.marks.ring(grid.centreX(end), grid.centreY(end), 9, 0.3, 4 * px, LANE_COLOUR, 0.95, 32);
+    if (endRing && end !== undefined) this.ground.marks.ring(grid.centreX(end), grid.centreY(end), 9, 0.3, 4 * px, LANE_COLOUR, 0.95, 32);
   }
 
   /** The occupied buildings the dead will break into on their way, refreshed a few times a second. */
@@ -844,18 +848,14 @@ export class Renderer {
     this.threatAt = now;
     const homes = new Set<number>();
     const shelters = new Set<number>();
-    const add = (route: readonly number[]) => {
-      const t = routeTargets(w, route);
-      for (const h of t.homes) if (w.knownCells.length === 0 || w.knownCells[w.homes[h].cell]) homes.add(h);
-      for (const s of t.shelters) shelters.add(s);
+    const mark = (ref: { kind: 'home' | 'shelter'; id: number } | null | undefined) => {
+      if (ref?.kind === 'home') homes.add(ref.id);
+      else if (ref?.kind === 'shelter') shelters.add(ref.id);
     };
-    for (const f of w.forecasts) if (f.kind === 'horde' && f.announced && !f.done) add(waveRoute(w, f));
-    const marches = new Map<number[], number>();
-    for (const z of w.zombies) {
-      if (z.dead || !z.march) continue;
-      marches.set(z.march, Math.min(marches.get(z.march) ?? Infinity, z.marchAt ?? 0));
-    }
-    for (const [route, at] of marches) add(route.slice(at));
+    // By day, the buildings each wave is likely to go for first; at night, what the dead are after.
+    const targets = targetsOf(w);
+    for (const f of w.forecasts) if (f.kind === 'horde' && f.announced && !f.done) for (const t of nearestTargets(targets, f.x, f.y)) mark(t.ref);
+    for (const z of w.zombies) if (!z.dead && z.march) mark(z.target);
     this.threat = { homes, shelters };
     return this.threat;
   }

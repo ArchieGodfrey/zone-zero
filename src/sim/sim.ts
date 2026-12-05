@@ -1,18 +1,14 @@
 import { radioBroadcast, sealHome, setCurfew, vaccinate, type AbilityId } from './abilities.ts';
 import { isUnlocked, UNLOCKS, type UnlockId } from './unlocks.ts';
 import { updateOutbreaks } from './outbreaks.ts';
-import { addRoute, topUpUnits, updateSupplies } from './supplies.ts';
-import { updateTraffic } from './traffic.ts';
-import { updateDuties } from './duties.ts';
-import { orderClear, updateClearing } from './clearing.ts';
-import { clearMission, startEscort, startGather, startScout, updateMissions } from './missions.ts';
+import { addRoute } from './supplies.ts';
+import { orderClear } from './clearing.ts';
+import { clearMission, startEscort, startGather, startScout } from './missions.ts';
 import type { Resource } from './types.ts';
-import { updateProgress } from './progress.ts';
 import { pointInPolygon } from '../map/geom.ts';
 import { buildGrid, CELL, type Grid } from '../map/grid.ts';
 import type { MapData, Pt } from '../map/types.ts';
 import { request, type RequestId } from './army.ts';
-import { updateArmy } from './army.ts';
 import { isHealthy, updateCivilians } from './civilians.ts';
 import { updateDarkness } from './clock.ts';
 import { ALERTS, AUTHORITY, BARRICADE, COST, DEMOLISH_RADIUS, SHOT_TTL, SQUAD, SQUAD_ROLES, TICK, VEHICLES, type StructureKind, type VehicleKind } from './config.ts';
@@ -21,19 +17,17 @@ import { STRUCTURE_TEXT, updateStructures, structureCost } from './structures.ts
 import { board, createVehicle, orderCollect, orderVehicle, updateVehicles, VEHICLE_TEXT } from './vehicles.ts';
 import { restoreArea, setAreaDirective, setZoneDirective, snapshotArea, type AreaSnapshot } from './directives.ts';
 import { beginDay, checkOutcome, goEndless, releaseCure, startCampaign, surviveNight, updateCampaign } from './director.ts';
-import { collectFinds } from './exploration.ts';
 import { updateFields } from './fields.ts';
 import { createHomes, updateHomes } from './homes.ts';
-import { updatePanic } from './panic.ts';
-import { annex, develop, inTerritory, sendParty, updateWards, type PartySize } from './wards.ts';
+import { annex, develop, inTerritory, sendParty, type PartySize } from './wards.ts';
 import { holdsFacility } from './landmarks.ts';
-import { callHelp, sendSupplies, updateCouncils, type HelpId } from './councils.ts';
+import { callHelp, sendSupplies, type HelpId } from './councils.ts';
 import { adopt, type TreeId } from './policies.ts';
 import { payUpkeep, refundOf, upgradeDefence, type PathIndex } from './defences.ts';
 
 /** What an order to the public costs: half with the radio station on air. */
 export const orderCost = (w: World) => Math.ceil(AUTHORITY.orderCost * w.mods.orderCost * (holdsFacility(w, 'radio') ? 0.5 : 1));
-import { applyUpgrade, createShelters, KIND_TRAITS, updateShelters, type UpgradeId } from './shelters.ts';
+import { applyUpgrade, createShelters, updateShelters, type UpgradeId } from './shelters.ts';
 import { createSquad, orderDefend, orderSupplyRun, updateSquads } from './squads.ts';
 import { restoreSnapshot, takeSnapshot, type Snapshot } from './snapshot.ts';
 import { settlePeople } from './people.ts';
@@ -154,25 +148,12 @@ export class Sim {
     updateLure(w, dt);
     updateFields(w, dt);
     updateSquads(w, dt);
-    updateVehicles(w, dt);
-    updateSupplies(w, dt);
-    updateMissions(w, dt);
-    updateClearing(w, dt);
-    updateTraffic(w, dt);
-    updateDuties(w, dt);
-    topUpUnits(w);
     updateStructures(w, dt);
     updateShelters(w, dt);
     updateHomes(w, dt);
     updateZombies(w, dt);
     updateCivilians(w, dt);
     updateOutbreaks(w, dt);
-    updateProgress(w, dt);
-    collectFinds(w);
-    updateArmy(w);
-    updateCouncils(w);
-    updatePanic(w, dt, this.calmingBuildings());
-    updateWards(w, dt);
     this.cleanup(dt);
     updateCampaign(w);
     checkOutcome(w);
@@ -806,11 +787,7 @@ export class Sim {
     return ok;
   }
 
-  private calmingBuildings(): number {
-    let n = 0;
-    for (const s of this.world.shelters) if (s.active && !s.overrun && KIND_TRAITS[s.kind].calming) n++;
-    return n;
-  }
+
 
   private placeableBarricadeCells(x0: number, y0: number, x1: number, y1: number): number[] {
     const { grid } = this.world;

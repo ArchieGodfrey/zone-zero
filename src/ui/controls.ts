@@ -1601,9 +1601,6 @@ export class Controls {
         this.dropArea();
         this.onTray('units');
         break;
-      case 'r':
-        this.setTool(this.tool === 'area' ? 'select' : 'area');
-        break;
       case 'o':
         this.debug = DEBUG_OVERLAYS[(DEBUG_OVERLAYS.indexOf(this.debug) + 1) % DEBUG_OVERLAYS.length];
         w.say('info', 'info', `Debug overlay: ${this.debug}`);

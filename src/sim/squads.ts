@@ -120,13 +120,11 @@ export const squadMaxHp = (s: Squad) => (s.elite ? ARMY.guard.hp : SQUAD_ROLES[s
  */
 function recover(w: World, s: Squad, dt: number): void {
   const max = squadMaxHp(s);
-  // Out of ammo is as good as badly hurt: back to base to rearm, whatever the standing order.
-  const dry = !s.elite && s.magazine < 1 && s.pack < 1;
-  if (!s.returnTo && s.mission.kind === 'defend' && ((s.fallBack && s.hp <= max * SQUAD.fallBackAt) || dry)) {
+  if (!s.returnTo && s.mission.kind === 'defend' && s.fallBack && s.hp <= max * SQUAD.fallBackAt) {
     const base = nearestBase(w, s.x, s.y);
     s.returnTo = { x: s.postX, y: s.postY };
     orderDefend(w, s, base.x, base.y);
-    w.say('info', 'warn', `A squad is falling back ${w.places.describe(base.x, base.y)} to ${dry ? 'rearm' : 'recover'}`, s);
+    w.say('info', 'warn', `A squad is falling back ${w.places.describe(base.x, base.y)} to recover`, s);
   }
   const atBase = bases(w).some((b) => Math.hypot(b.x - s.x, b.y - s.y) < SQUAD.baseRadius);
   if (atBase && s.hp < max && w.t - s.lastHitAt > SQUAD.healDelay) {
@@ -175,15 +173,10 @@ function followRoute(w: World, s: Squad): void {
   orderDefend(w, s, next.x, next.y);
 }
 
+/** Ammo never runs out: a squad only pauses to reload its magazine. */
 function reload(s: Squad, dt: number): void {
   if (s.magazine >= SQUAD.magazine) return;
-  if (s.elite) {
-    s.magazine = SQUAD.magazine;
-    return;
-  }
-  const n = Math.min(SQUAD.reloadPerSec * dt, SQUAD.magazine - s.magazine, s.pack);
-  s.magazine += n;
-  s.pack -= n;
+  s.magazine = Math.min(SQUAD.magazine, s.magazine + SQUAD.reloadPerSec * dt);
 }
 
 /** Fires at the nearest zombie in range and line of sight; returns it, or undefined if none. */

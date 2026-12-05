@@ -9,12 +9,12 @@ export const SHOT_TTL = 0.12;
 export const FIELD_BUDGET_PER_TICK = 60_000;
 
 /** The command post's own store at the start; the rest of what a district has is in its buildings. */
-export const STARTING_STOCK: Stock = { supplies: 150, ammo: 120, medicine: 5 };
+export const STARTING_STOCK: Stock = { supplies: 200, ammo: 0, medicine: 0 };
 
 export const COST = {
   barricade: { supplies: 3 },
   checkpoint: { supplies: 60 },
-  squad: { supplies: 80, ammo: 40 },
+  squad: { supplies: 80 },
 } satisfies Record<string, Cost>;
 
 export const BARRICADE = { hp: 30, bashCost: 600, weakBelow: 10 } as const;
@@ -53,9 +53,9 @@ export const CIVILIAN = {
 export const HOME = {
   /** Front doors per home; zombies break in and residents come and go only there. */
   doors: 1,
-  baseHp: 16,
-  hpPerLevel: 7,
-  maxHp: 70,
+  baseHp: 4,
+  hpPerLevel: 2,
+  maxHp: 12,
   releaseInterval: 0.6,
   /** On an ordinary day, each resident sets out on an errand at this rate (per second), less by night. */
   errandPerSec: 0.00015,
@@ -64,7 +64,7 @@ export const HOME = {
   /** Homes this far beyond a running outbreak's edge keep their people in. */
   errandOutbreakClearance: 200,
   breachZombieShare: 0.25,
-  maxBreachZombies: 8,
+  maxBreachZombies: 3,
   maxBreachSurvivors: 20,
 } as const;
 
@@ -107,7 +107,7 @@ export const SHELTER = {
   capacityPerM2Level: 0.08,
   minCapacity: 10,
   maxCapacity: 400,
-  baseHp: 80,
+  baseHp: 30,
   wallsHpBonus: 0.75,
   maxWalls: 3,
   maxGuards: 3,
@@ -220,7 +220,7 @@ export type StructureKind = 'watchtower' | 'gunNest' | 'siren' | 'depot' | 'test
 
 export const STRUCTURES: Record<StructureKind, { cost: Cost; work: number; hp: number }> = {
   watchtower: { cost: { supplies: 50 }, work: 14, hp: 20 },
-  gunNest: { cost: { supplies: 60, ammo: 20 }, work: 12, hp: 16 },
+  gunNest: { cost: { supplies: 60 }, work: 12, hp: 16 },
   siren: { cost: { supplies: 25 }, work: 5, hp: 6 },
   depot: { cost: { supplies: 80 }, work: 20, hp: 30 },
   testingTent: { cost: { supplies: 50, medicine: 5 }, work: 10, hp: 12 },
@@ -350,14 +350,19 @@ export const PANIC = {
 export const CHECKPOINT = { maxEdgeCells: 8, detectIncubating: 0.6, refundShare: 0.5 } as const;
 
 export const CAMPAIGN = {
-  /** The run is lost if the people in your districts fall below this share of their peak. */
-  fallenBelowShare: 0.25,
-  /** The first outbreak: zombies that set out from its building for the command post on night 1. */
-  visibleZombies: 10,
   /** Lives of the command post: each zombie that walks its route to the end takes one (a boss, five). */
   hqLives: 25,
+  /** Survive this many nights to win. */
+  nightsToWin: 7,
+  /** Zombies each night, in all; past the last, each night brings this many more. */
+  waves: [10, 16, 24, 32, 42, 54, 68],
+  endlessGrowth: 15,
+  /** Entry points a night's wave is split between, at most. */
+  maxEntries: 3,
+  /** Supplies at dawn: this much, plus one for every so many people still alive in your district. */
+  dawnBase: 40,
+  peoplePerSupply: 10,
   bossLeak: 5,
-  minSiteEdgeMetres: 60,
   dawnBonus: { supplies: 210, ammo: 80, medicine: 5 } as Cost,
 } as const;
 
