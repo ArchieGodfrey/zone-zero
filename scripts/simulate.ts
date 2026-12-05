@@ -51,7 +51,7 @@ function respond(): void {
     if (s.turned + s.found === 0) continue;
     if (!m.testing) sim.apply({ kind: 'measure', district: d.id, measure: 'testing', on: true });
     if (!m.quarantine) sim.apply({ kind: 'measure', district: d.id, measure: 'quarantine', on: true });
-    if (s.turned > 3 && w.squads.list.filter((q) => q.hunt === d.id).length < 2) sim.apply({ kind: 'response', district: d.id });
+    if (s.turned > 3 && w.squads.list.filter((q) => q.hunt === d.id).length < 2) sim.apply({ kind: 'team', district: d.id, team: 'car' });
   }
   if (w.measures.authority > 200) sim.apply({ kind: 'fund' });
 }

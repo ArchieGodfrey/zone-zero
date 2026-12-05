@@ -42,7 +42,7 @@ describe('core', () => {
   it('can rebuild a run from its action log', () => {
     const live = newSim({ seed: 12 });
     run(live, 10);
-    live.apply({ kind: 'response', district: 1 });
+    live.apply({ kind: 'team', district: 1, team: 'car' });
     run(live, 40);
     const replayed = Sim.replay(gridTown(), 12, live.log, live.world.ticks);
     assert.equal(fingerprint(replayed), fingerprint(live));

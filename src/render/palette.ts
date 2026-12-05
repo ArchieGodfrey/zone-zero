@@ -52,8 +52,8 @@ export const COLOR = {
   curfew: 0xffc94d,
   testing: 0x7fd3ff,
   cured: 0x7bd88f,
-  siren: 0xf2c94c,
-  barricade: 0xd2aa6c,
+  healthy: 0xf4f8ff,
+  sick: 0xd8ff3a,
 };
 
 export const toCss = (color: number) => `#${color.toString(16).padStart(6, '0')}`;

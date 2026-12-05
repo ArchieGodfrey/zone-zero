@@ -1,8 +1,5 @@
 import type { Renderer } from '../../render/renderer.ts';
-import type { Point } from '../../game/core/types.ts';
 import type { Sim } from '../../game/sim.ts';
-import type { AbilityId } from '../../game/features/abilities/types.ts';
-import type { ToolDock } from '../features/tools.ts';
 import type { Selection } from './selection.ts';
 
 const DRAG_PX = 6;
@@ -17,8 +14,8 @@ type Drag = { button: 0 | 2; x: number; y: number; lastX: number; lastY: number;
 /**
  * Mouse, touch and keys: left-drag pans, the wheel or a pinch zooms, right-drag turns and tilts.
  * A click selects a squad, a building or a district; right-click sends the selected squads there;
- * Shift-drag boxes squads. With a tool armed (1–4), a click uses it there, or a drag for a
- * barricade; Shift keeps the tool armed.
+ * Shift-drag boxes squads. A district's sign or any building in it selects the district (a
+ * hospital, its own panel); empty ground lets go of everything.
  */
 export class Controls {
   private readonly renderer: Renderer;
@@ -28,18 +25,12 @@ export class Controls {
   private readonly touches = new Map<number, { x: number; y: number }>();
   private readonly held = new Set<string>();
   private readonly boxEl: HTMLElement;
-  private readonly tools: ToolDock;
   onPause: () => void = () => {};
-  /** Where the pointer is on the ground, for tool previews. */
-  hover: Point | null = null;
-  /** A barricade being dragged out. */
-  line: { from: Point; to: Point } | null = null;
 
-  constructor(canvas: HTMLCanvasElement, renderer: Renderer, sim: Sim, selection: Selection, tools: ToolDock) {
+  constructor(canvas: HTMLCanvasElement, renderer: Renderer, sim: Sim, selection: Selection) {
     this.renderer = renderer;
     this.sim = sim;
     this.selection = selection;
-    this.tools = tools;
     this.boxEl = document.createElement('div');
     this.boxEl.className = 'select-box';
     this.boxEl.hidden = true;
@@ -82,15 +73,10 @@ export class Controls {
       if (this.touches.size === 2) this.pinch(e);
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     }
-    this.hover = this.renderer.screenToGround(e.clientX, e.clientY);
     const d = this.drag;
     if (!d) return;
     if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > DRAG_PX) d.moved = true;
     if (!d.moved) return;
-    if (d.button === 0 && this.tools.armed === 'barricade') {
-      this.line = { from: this.renderer.screenToGround(d.x, d.y), to: this.hover };
-      return;
-    }
     const dx = e.clientX - d.lastX;
     const dy = e.clientY - d.lastY;
     d.lastX = e.clientX;
@@ -108,10 +94,6 @@ export class Controls {
     const d = this.drag;
     this.drag = null;
     if (!d) return;
-    if (d.button === 0 && this.tools.armed) {
-      this.useTool(this.tools.armed, d, e);
-      return;
-    }
     if (d.box && d.moved) {
       this.boxEl.hidden = true;
       this.boxSelect(d.x, d.y, e.clientX, e.clientY);
@@ -122,7 +104,6 @@ export class Controls {
       return;
     }
     if (d.button === 0) this.click(e.clientX, e.clientY, e.shiftKey);
-    else if (this.tools.armed) this.tools.arm(null);
     else this.order(e.clientX, e.clientY);
   }
 
@@ -140,39 +121,30 @@ export class Controls {
     if (before > 0) this.renderer.zoomAt((e.clientX + other.x) / 2, (e.clientY + other.y) / 2, after / before);
   }
 
-  private useTool(id: AbilityId, d: Drag, e: PointerEvent): void {
-    const at = this.renderer.screenToGround(e.clientX, e.clientY);
-    let done = false;
-    if (id === 'barricade') {
-      const from = this.line?.from ?? this.renderer.screenToGround(d.x, d.y);
-      this.line = null;
-      done = this.sim.apply({ kind: 'barricade', from, to: at });
-    } else if (!d.moved) {
-      done = this.sim.apply({ kind: id, at });
-    }
-    if (done && !e.shiftKey) this.tools.arm(null);
-  }
-
-  /** A squad under the pointer, else a building, else the district there. */
+  /** A squad under the pointer; else a district's sign or a building (a hospital opens its own panel); else nothing. */
   private click(px: number, py: number, add: boolean): void {
     const squad = this.squadAt(px, py);
     if (squad !== undefined) {
-      const ids = add ? [...this.selection.squads, squad] : [squad];
-      this.selection.selectSquads(ids);
+      this.selection.selectSquads(add ? [...this.selection.squads, squad] : [squad]);
+      return;
+    }
+    const sign = this.renderer.nameAt(px, py);
+    if (sign !== undefined) {
+      this.selection.selectDistrict(sign);
       return;
     }
     const w = this.sim.world;
     const building = this.renderer.buildingAt(px, py);
-    if (building) {
-      const place = building.kind === 'home' ? w.city.homes[building.id] : w.city.shelters[building.id];
-      this.selection.selectBuilding(building, place.district);
+    if (building?.kind === 'shelter' && w.city.shelters[building.id].kind === 'hospital') {
+      this.selection.selectHospital(building.id);
       return;
     }
-    const g = this.renderer.screenToGround(px, py);
-    const cell = w.grid.cellAt(g.x, g.y);
-    const district = cell >= 0 ? w.city.districtOf[cell] : -1;
-    if (district >= 0) this.selection.selectDistrict(district);
-    else this.selection.clear();
+    if (building) {
+      const place = building.kind === 'home' ? w.city.homes[building.id] : w.city.shelters[building.id];
+      this.selection.selectDistrict(place.district);
+      return;
+    }
+    this.selection.clear();
   }
 
   private order(px: number, py: number): void {
@@ -230,14 +202,10 @@ export class Controls {
     if (key === ' ') {
       e.preventDefault();
       this.onPause();
-    } else if (this.tools.keyFor(key)) this.tools.toggle(this.tools.keyFor(key) as AbilityId);
-    else if (key === 'q') this.renderer.rotate(-1);
+    } else if (key === 'q') this.renderer.rotate(-1);
     else if (key === 'e') this.renderer.rotate(1);
     else if (key === 'f') this.renderer.fit();
     else if (key === 'v') this.renderer.setView(!this.renderer.isometric);
-    else if (key === 'escape') {
-      if (this.tools.armed) this.tools.arm(null);
-      else this.selection.clear();
-    }
+    else if (key === 'escape') this.selection.clear();
   }
 }

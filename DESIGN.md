@@ -9,60 +9,49 @@ Earlier designs (a district-by-district city builder, then tower defence) are in
 
 One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everything else is live.
 
-1. **The infection spreads.** It starts with one reported case: someone has turned violent in one
-   district, and the camera opens there. Behind it are hidden cases. People in each district
-   infect one another at home and in the street. Infected people incubate, then turn: they break
-   out of their homes as zombies.
-   - **Hordes:** the dead go for the nearest occupied buildings, and follow one another to the
-     same one, so hordes form. A break-in bites most of the people inside. Some turn on the spot
-     and join the horde; the rest flee to a shelter or incubate. Left alone, a few become hundreds
-     within minutes.
-   - **The virus mutates:** the more people carry it, the sooner it picks up a trait (airborne,
-     quickening, runners, hardened, drug resistance, nocturnal, frenzy), each making some part of
-     the outbreak worse.
+1. **The infection spreads in three stages.**
+   - **Hidden:** the infected carry it unseen and pass it to the people they live with, and more
+     weakly to the districts next door.
+   - **Sick:** after a while they fall sick, which everyone can see. They are reported and are
+     more contagious.
+   - **Turned:** in time they break out as zombies and bite whoever is with them.
 
-2. **You only see what you've measured.** A district shows *reported* cases: the people who have
-   turned and the cases testing has found. Its true infection is hidden until you test it.
-   Spread you haven't measured is the thing that catches you out.
-3. **You respond, per district and across the city.** Click a district for its panel. Each measure
-   costs authority, and most cost trust:
+   The run opens with a few people sick in one district, reported, and a short grace period
+   before anyone can turn: time to set up.
+   - **Hordes:** the dead go for the nearest occupied buildings and follow one another, so hordes
+     form. A break-in bites most of the people inside, some of whom turn on the spot.
+   - **The virus mutates** as it spreads, picking up traits that make some part of the outbreak
+     worse.
+2. **The city goes about its day.** People walk between neighbouring districts along the
+   streets, the sick among them shown in their own colour, so the spread can be seen. A
+   quarantine stops them at its border; a curfew keeps most of them home.
+3. **You respond, district by district.** Click a district's sign or any building in it. Its
+   panel shows the sick, the turned, the tested infection and trust, with two tabs:
+   - **Standing measures** run until lifted and cost authority while they run:
 
-   | Measure       | Effect                                                         | Trust              |
-   |---------------|----------------------------------------------------------------|--------------------|
-   | Testing       | Reveals the true infection; isolates the cases it finds        | small cost         |
-   | Checkpoints   | Cuts spread to and from neighbouring districts by over half    | small cost         |
-   | Curfew        | Halves contact inside the district                             | falls while it runs |
-   | Quarantine    | Stops spread and the dead crossing its borders                 | falls fast         |
-   | Evacuate      | Moves the healthy to shelters elsewhere, hidden infection too  | one-off cost       |
-   | Response team | A squad that hunts the dead in the district                    | none               |
-   | Fortify       | Boards up every occupied home there (priced per home)          | none               |
-   | Reassure      | Officials on the streets: trust rises                          | gains trust        |
+     | Measure    | Effect                                              | Trust                |
+     |------------|-----------------------------------------------------|----------------------|
+     | Testing    | Finds hidden cases; isolates the cases it finds     | small cost           |
+     | Curfew     | Halves contact inside the district                  | falls while it runs  |
+     | Quarantine | Seals its borders: no spread, no people, no dead    | falls fast           |
 
-   **City measures** (top bar), for before any reports come in:
-   - **Hygiene campaign:** cuts contact everywhere.
-   - **Surveillance:** estimates every district's infection every 20 seconds, without testing.
+   - **Act now** has one-off actions:
+     - **Response team**, sent on foot (20), by car (45) or by helicopter (90): you pay for speed.
+       Its route is drawn. It hunts the dead in the district.
+     - **Evacuate:** the healthy go to shelters elsewhere. The sick stay; untested, hidden
+       infection goes with them.
+     - **Fortify:** boards up every occupied home in the district.
+     - **Strike:** hits the biggest horde in the district after a short warning. People in the
+       blast die too.
 
-4. **You fight on the map.** A tool dock (keys 1–4), each tool paid in authority:
-   - **Squad:** sends a squad from the command post to where you click. It drives there fast, its
-     route drawn, then holds and shoots what comes near.
-   - **Siren:** for a while, every zombie in earshot walks towards it, into your squads' fire.
-   - **Strike:** after a short warning, kills everything in a small area, the people in the homes
-     there too, and costs that district's trust.
-   - **Barricade:** dragged across a street. The dead go round it, or batter through where there
-     is no way round.
-
-   Click a home to **evacuate** it to the nearest shelter or **board up** its door. Break-ins flash
-   red on the map; each district under attack raises one alert (at most once a minute) with a
-   **Send squad** button. Selected squads can be moved (right-click) or set to hunt the
-   district they are in.
-5. **Trust decides how well measures work.** A measure's effect scales with the district's
-   trust. Harsh measures wear trust down; deaths wear it down; quiet time builds it back up. A
-   district with no trust ignores your measures, and people leave it, carrying the infection.
-6. **Research the cure, and earn it.** Nothing happens on its own. Every hospital has a marker
-   on the map, and clicking the cure readout jumps to one. **Open a lab** there. Labs study **samples**: the cases your testing isolates and the dead your squads put
-   down. A lab stops while its district is out of control or overrun, and authority can fund it
-   faster. At 100% the cure rolls out to the worst-hit districts first. Treated people can no
-   longer turn, and the infected recover.
+   Empty ground deselects everything. Selected squads can be moved with right-click. Each
+   district under attack raises one alert a minute, with **Send a team by car**.
+4. **Trust decides how well measures work.** A measure's effect scales with the district's
+   trust. Harsh measures and the turned wear it down; quiet time builds it back.
+5. **Research the cure at a hospital.** Hospitals have markers on the map, and clicking one opens
+   its own panel. **Open a lab** there. Labs study **samples**: the cases testing isolates and
+   the dead your squads put down. A lab stops while its district is out of control. You can fund
+   it, and board up its doors. At 100% the cure rolls out to the worst-hit districts first.
 
 **Win:** the cure finishes rolling out. **Lose:** infected, turned and dead pass 60% of the
 city, or average trust falls below 10% and order collapses. **Score:** people saved.
@@ -83,7 +72,7 @@ src/
       world.ts             the state container: map, grid, clock, rng, events, one slot per feature
       feature.ts           the Feature interface: init(w), tick(w, dt)
       clock.ts events.ts rng.ts spatial.ts flowfield.ts pathfind.ts movement.ts places.ts types.ts
-    features/<name>/       city, infection, virus, zombies, squads, measures, abilities, cure,
+    features/<name>/       city, infection, virus, zombies, squads, commuters, measures, cure,
                            campaign
       types.ts             the feature's state and entities
       config.ts            every tunable it uses
@@ -93,7 +82,7 @@ src/
   render/                  three.js: camera, ground and district wash, buildings, figures, trees
   ui/
     shell/                 top bar, controls, selection, toasts, overlays
-    features/              one panel per feature: district (and building), squads, tools, labels
+    features/              one panel per feature: district, hospital, squads, district signs
 test/
   features/*.test.ts       one test file per feature, plus the core
 scripts/simulate.ts        a headless run for balancing

@@ -32,6 +32,8 @@ const FORMATION_M = 1.3;
 /** Silhouettes drawn through the buildings, so people behind tall blocks still read. */
 const GHOST_OPACITY = 0.28;
 const SQUAD_COLOR = new Color(COLOR.squad);
+const HEALTHY_COLOR = new Color(COLOR.healthy);
+const SICK_COLOR = new Color(COLOR.sick);
 const SELECTED_COLOR = new Color(0xffffff);
 const ZOMBIE_COLOR = new Color(COLOR.zombie);
 /** Some of the dead are further gone than others. */
@@ -157,7 +159,7 @@ export class Agents {
 
   /** `animS` only runs while the game does; `selected` squads are drawn in white. */
   sync(w: World, zoom: number, animS: number, selected: ReadonlySet<number>): void {
-    this.people.begin(w.squads.list.length * 4);
+    this.people.begin(w.squads.list.length * 4 + w.commuters.list.length);
     this.zombies.begin(w.zombies.list.length + this.corpses.size);
     const base = Math.min(MAX_SCALE, Math.max(BASE_SCALE, MIN_FIGURE_PX / (FIGURE_HEIGHT_M * zoom)));
     const place = (crowd: Crowd, id: number, x: number, y: number, heading: number, colour: Color) => {
@@ -182,6 +184,10 @@ export class Agents {
         const spread = FORMATION_M * base;
         place(this.people, s.id * 4 + k, s.x + Math.cos(a) * spread, s.y + Math.sin(a) * spread, s.heading, colour);
       }
+    }
+    for (const c of w.commuters.list) {
+      if (c.dead) continue;
+      place(this.people, c.id, c.x, c.y, c.heading, c.health === 'sick' ? SICK_COLOR : HEALTHY_COLOR);
     }
     this.people.end(true);
     this.zombies.end(true);

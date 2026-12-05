@@ -19,8 +19,8 @@ describe('city', () => {
     const w = newSim().world;
     assert.ok(w.city.startPopulation > 0);
     const all = cityPeople(w);
-    assert.equal(all.healthy + all.infected, w.city.startPopulation);
-    const byDistrict = w.city.districts.reduce((n, d) => n + peopleIn(w, d).healthy + peopleIn(w, d).infected, 0);
+    assert.equal(all.healthy + all.infected + all.sick, w.city.startPopulation);
+    const byDistrict = w.city.districts.reduce((n, d) => n + peopleIn(w, d).healthy + peopleIn(w, d).infected + peopleIn(w, d).sick, 0);
     assert.equal(byDistrict, w.city.startPopulation);
     assert.ok(w.city.shelters.some((s) => s.kind === 'hospital'));
     const police = w.city.shelters.find((s) => s.kind === 'police');

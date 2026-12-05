@@ -1,37 +1,27 @@
-import type { Kind } from '../../render/buildings.ts';
-
-/** What the player has selected: a district, some squads, or a building. Panels and the renderer read it. */
+/** What the player has selected: a district, some squads, or a hospital. Panels and the renderer read it. */
 export class Selection {
   district: number | null = null;
   squads = new Set<number>();
-  building: { kind: Kind; id: number } | null = null;
-  onChange: () => void = () => {};
+  hospital: number | null = null;
 
   selectDistrict(id: number | null): void {
+    this.clear();
     this.district = id;
-    this.squads.clear();
-    this.building = null;
-    this.onChange();
   }
 
   selectSquads(ids: number[]): void {
+    this.clear();
     this.squads = new Set(ids);
-    this.district = null;
-    this.building = null;
-    this.onChange();
   }
 
-  selectBuilding(b: { kind: Kind; id: number }, district: number): void {
-    this.building = b;
-    this.district = district;
-    this.squads.clear();
-    this.onChange();
+  selectHospital(id: number): void {
+    this.clear();
+    this.hospital = id;
   }
 
   clear(): void {
     this.district = null;
-    this.squads.clear();
-    this.building = null;
-    this.onChange();
+    this.squads = new Set();
+    this.hospital = null;
   }
 }

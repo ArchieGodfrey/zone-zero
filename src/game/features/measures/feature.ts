@@ -1,47 +1,37 @@
 import type { Feature } from '../../core/feature.ts';
+import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
-import { hasRoom, homesIn, peopleIn } from '../city/queries.ts';
-import type { District, Home, Shelter } from '../city/types.ts';
-import { spendAuthority } from './api.ts';
+import { hasRoom, headcount, homesIn, peopleIn } from '../city/queries.ts';
+import type { District, Shelter } from '../city/types.ts';
 import { isolate } from '../infection/api.ts';
 import { trueInfection } from '../infection/queries.ts';
-import { createSquad } from '../squads/api.ts';
+import { createSquad, damageSquad } from '../squads/api.ts';
+import { damageZombie } from '../zombies/api.ts';
+import { spendAuthority } from './api.ts';
 import { MEASURES } from './config.ts';
-import { averageTrust, isSealed } from './queries.ts';
-import type { CityMeasureId, MeasureId } from './types.ts';
+import { averageTrust, fortifyCost, isSealed } from './queries.ts';
+import type { MeasureId, Strike, TeamId } from './types.ts';
 
-const STANDING: MeasureId[] = ['testing', 'checkpoints', 'curfew', 'quarantine'];
-const CITY: CityMeasureId[] = ['hygiene', 'surveillance'];
+const STANDING: MeasureId[] = ['testing', 'curfew', 'quarantine'];
 
 /**
  * The response, district by district: standing measures that cost authority while they run and
- * wear trust down, one-off evacuations and response teams, and the trust that decides how well
- * any of it works.
+ * wear trust down, and things done at once (evacuate, fortify, strike, send a team). Trust
+ * decides how well any of it works.
  */
 export const measures: Feature = {
   name: 'measures',
   init(w) {
     w.measures = {
       authority: MEASURES.startAuthority,
-      city: { hygiene: false, surveillance: false },
-      surveyedAt: -Infinity,
-      byDistrict: w.city.districts.map(() => ({ testing: false, checkpoints: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, isolateCarry: 0 })),
+      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, isolateCarry: 0 })),
+      strikes: [],
+      struck: 0,
     };
   },
   tick(w, dt) {
     const st = w.measures;
     st.authority += (MEASURES.income + MEASURES.incomeAtFullTrust * averageTrust(w)) * dt;
-    for (const id of CITY) {
-      if (!st.city[id]) continue;
-      const spec = MEASURES.city[id];
-      if (st.authority < spec.perSecond * dt) {
-        st.city[id] = false;
-        w.say('measure', 'warn', `${spec.name} lapsed: no authority left to keep it going`);
-        continue;
-      }
-      st.authority -= spec.perSecond * dt;
-    }
-    if (st.city.surveillance && w.t - st.surveyedAt >= MEASURES.city.surveillance.every) survey(w);
     for (const d of w.city.districts) {
       const m = st.byDistrict[d.id];
       for (const id of STANDING) {
@@ -50,7 +40,7 @@ export const measures: Feature = {
         // A measure nobody can pay for lapses.
         if (st.authority < spec.perSecond * dt) {
           m[id] = false;
-          w.say('measure', 'warn', `${spec.name} in ${d.name} lapsed: no authority left to keep it going`, d);
+          w.say('measure', 'warn', `${spec.name} in ${d.name} lapsed: no authority left to keep it going`, d, d.id);
           continue;
         }
         st.authority -= spec.perSecond * dt;
@@ -63,49 +53,12 @@ export const measures: Feature = {
       m.trust = Math.max(0, Math.min(1, m.trust));
       if (m.testing) test(w, d, dt);
     }
+    const due = st.strikes.filter((s) => s.at <= w.t);
+    if (due.length === 0) return;
+    st.strikes = st.strikes.filter((s) => s.at > w.t);
+    for (const s of due) land(w, s);
   },
 };
-
-/** Surveillance: an estimate of every district's infection, as if it had just been tested. */
-function survey(w: World): void {
-  w.measures.surveyedAt = w.t;
-  for (const d of w.city.districts) {
-    const s = w.infection.byDistrict[d.id];
-    s.measured = trueInfection(w, d);
-    s.measuredAt = w.t;
-  }
-  w.say('measure', 'info', 'Surveillance report: every district\'s infection estimated');
-}
-
-export function setCityMeasure(w: World, id: CityMeasureId, on: boolean): boolean {
-  if (w.measures.city[id] === on) return false;
-  const spec = MEASURES.city[id];
-  if (on && !spendAuthority(w, spec.start, spec.name)) return false;
-  w.measures.city[id] = on;
-  if (on && id === 'surveillance') survey(w);
-  w.say('measure', 'info', `${spec.name} ${on ? 'started' : 'stopped'} across the city`);
-  return true;
-}
-
-/** Boards up every occupied home in a district, paid per home. */
-export function fortify(w: World, d: District): boolean {
-  const homes = homesIn(w, d).filter((h) => !h.breached && h.residents + h.infected > 0);
-  const cost = Math.ceil(homes.length * MEASURES.fortify.perHome);
-  if (homes.length === 0 || !spendAuthority(w, cost, MEASURES.fortify.name)) return false;
-  for (const h of homes) {
-    h.maxHp = Math.round(h.maxHp * (1 + MEASURES.boardUp.hpGain));
-    h.hp = h.maxHp;
-  }
-  w.say('measure', 'info', `${homes.length} homes boarded up in ${d.name}`, d);
-  return true;
-}
-
-export function reassure(w: World, d: District): boolean {
-  if (!spendAuthority(w, MEASURES.reassure.cost, MEASURES.reassure.name)) return false;
-  const m = w.measures.byDistrict[d.id];
-  m.trust = Math.min(1, m.trust + MEASURES.reassure.trust);
-  return true;
-}
 
 /** Testing measures the true infection and isolates some of the cases it finds. */
 function test(w: World, d: District, dt: number): void {
@@ -113,7 +66,8 @@ function test(w: World, d: District, dt: number): void {
   const s = w.infection.byDistrict[d.id];
   s.measured = trueInfection(w, d);
   s.measuredAt = w.t;
-  m.isolateCarry += peopleIn(w, d).infected * MEASURES.isolateRate * m.trust * dt;
+  const p = peopleIn(w, d);
+  m.isolateCarry += (p.infected + p.sick) * MEASURES.isolateRate * m.trust * dt;
   const n = Math.floor(m.isolateCarry);
   if (n <= 0) return;
   m.isolateCarry -= n;
@@ -124,28 +78,18 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): b
   const m = w.measures.byDistrict[d.id];
   if (m[id] === on) return false;
   const spec = MEASURES.standing[id];
-  if (on) {
-    if (w.measures.authority < spec.start) {
-      w.say('measure', 'warn', `${spec.name} needs ${spec.start} authority`);
-      return false;
-    }
-    w.measures.authority -= spec.start;
-  }
+  if (on && !spendAuthority(w, spec.start, spec.name)) return false;
   m[id] = on;
-  w.say('measure', 'info', `${spec.name} ${on ? 'ordered' : 'lifted'} in ${d.name}`, d);
+  w.say('measure', 'info', `${spec.name} ${on ? 'ordered' : 'lifted'} in ${d.name}`, d, d.id);
   return true;
 }
 
 /**
  * Moves a district's healthy people into shelters with room in other districts, nearest first.
- * Nobody knows who is infected without a test, so a share of the infected leave with them.
+ * The sick stay behind; untested, the hidden infected cannot be told apart and go too.
  */
 export function evacuate(w: World, d: District): boolean {
-  const spec = MEASURES.evacuate;
-  if (w.measures.authority < spec.cost) {
-    w.say('measure', 'warn', `${spec.name} needs ${spec.cost} authority`);
-    return false;
-  }
+  const spec = MEASURES.actions.evacuate;
   if (isSealed(w, d)) {
     w.say('measure', 'warn', `${d.name} is under quarantine: nobody leaves`);
     return false;
@@ -157,19 +101,16 @@ export function evacuate(w: World, d: District): boolean {
     w.say('measure', 'warn', 'Every shelter outside it is full');
     return false;
   }
-  w.measures.authority -= spec.cost;
+  if (!spendAuthority(w, spec.cost, spec.name)) return false;
   const tested = w.measures.byDistrict[d.id].testing;
   let moved = 0;
   for (const h of homesIn(w, d)) {
     if (h.breached) continue;
-    // Untested, the infected cannot be told apart and go too.
-    const carriers = tested ? 0 : h.infected;
-    for (const [pool, n] of [['healthy', h.residents], ['infected', carriers]] as const) {
-      let left = n;
+    for (const pool of ['healthy', 'infected'] as const) {
+      let left = pool === 'healthy' ? h.residents : tested ? 0 : h.infected;
       for (const s of shelters) {
         if (left <= 0) break;
-        const room = s.capacity - s.occupants - s.infected;
-        const k = Math.min(room, left);
+        const k = Math.min(s.capacity - headcount(s), left);
         if (k <= 0) continue;
         if (pool === 'healthy') {
           s.occupants += k;
@@ -185,51 +126,92 @@ export function evacuate(w: World, d: District): boolean {
   }
   const m = w.measures.byDistrict[d.id];
   m.trust = Math.max(0, m.trust - spec.trust);
-  w.say('measure', 'info', `${moved.toLocaleString()} people evacuated from ${d.name}`, d);
+  w.say('measure', 'info', `${moved.toLocaleString()} people evacuated from ${d.name}`, d, d.id);
   return true;
 }
 
-/** A squad from the command post that hunts the dead in a district until told otherwise. */
-export function responseTeam(w: World, d: District): boolean {
-  const spec = MEASURES.response;
-  if (w.measures.authority < spec.cost) {
-    w.say('measure', 'warn', `${spec.name} needs ${spec.cost} authority`);
-    return false;
+/** Boards up every occupied home in a district, paid per home. */
+export function fortify(w: World, d: District): boolean {
+  const { homes, cost } = fortifyCost(w, d);
+  if (homes === 0 || !spendAuthority(w, cost, MEASURES.actions.fortify.name)) return false;
+  for (const h of homesIn(w, d)) {
+    if (h.breached || headcount(h) === 0) continue;
+    h.maxHp = Math.round(h.maxHp * (1 + MEASURES.boardUpGain));
+    h.hp = h.maxHp;
   }
-  w.measures.authority -= spec.cost;
-  createSquad(w, d, d.id);
+  w.say('measure', 'info', `${homes} homes boarded up in ${d.name}`, d, d.id);
   return true;
 }
 
-/** Moves one home's people to the nearest shelter with room. Untested, any infected among them go too. */
-export function evacuateHome(w: World, home: Home): boolean {
-  const spec = MEASURES.evacuateHome;
-  if (home.breached || home.residents + home.infected === 0) return false;
-  const shelter = w.city.shelters
-    .filter((s) => hasRoom(s) && (s.district === home.district || !isSealed(w, w.city.districts[s.district])))
-    .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
-  if (!shelter) {
-    w.say('measure', 'warn', 'Every shelter is full');
+/** A team sent to hunt the dead in a district: the faster it gets there, the more it costs. */
+export function sendTeam(w: World, d: District, team: TeamId): boolean {
+  const spec = MEASURES.teams[team];
+  if (!spendAuthority(w, spec.cost, `A team ${spec.name.toLowerCase()}`)) return false;
+  createSquad(w, d, d.id, team);
+  return true;
+}
+
+/** Calls a strike on the biggest horde in a district: everything in the blast dies after a short warning. */
+export function strike(w: World, d: District): boolean {
+  const spec = MEASURES.actions.strike;
+  const target = biggestHorde(w, d);
+  if (!target) {
+    w.say('measure', 'warn', `No horde in ${d.name} to strike`);
     return false;
   }
   if (!spendAuthority(w, spec.cost, spec.name)) return false;
-  const room = shelter.capacity - shelter.occupants - shelter.infected;
-  const healthy = Math.min(room, home.residents);
-  const carriers = w.measures.byDistrict[home.district].testing ? 0 : Math.min(room - healthy, home.infected);
-  shelter.occupants += healthy;
-  shelter.infected += carriers;
-  home.residents -= healthy;
-  home.infected -= carriers;
-  w.say('measure', 'info', `${healthy + carriers} people moved to ${shelter.name}`, home);
+  w.measures.strikes.push({ ...target, at: w.t + MEASURES.strike.delay, district: d.id });
+  w.say('measure', 'warn', `Strike called ${w.places.describe(target.x, target.y)}: ${MEASURES.strike.delay} seconds`, target, d.id);
   return true;
 }
 
-/** Strengthens a building's doors: it holds out longer against the dead. */
-export function boardUp(w: World, place: Home | Shelter): boolean {
-  const spec = MEASURES.boardUp;
-  if (('breached' in place && place.breached) || ('overrun' in place && place.overrun)) return false;
-  if (!spendAuthority(w, spec.cost, spec.name)) return false;
-  place.maxHp = Math.round(place.maxHp * (1 + spec.hpGain));
-  place.hp = place.maxHp;
+/** The spot in a district with the most of the dead within a strike's reach. */
+function biggestHorde(w: World, d: District): Point | undefined {
+  const here = w.zombies.list.filter((z) => {
+    const cell = w.grid.cellAt(z.x, z.y);
+    return !z.dead && cell >= 0 && w.city.districtOf[cell] === d.id;
+  });
+  let best: Point | undefined;
+  let bestN = 0;
+  for (const z of here) {
+    const n = here.filter((o) => Math.hypot(o.x - z.x, o.y - z.y) <= MEASURES.strike.radius).length;
+    if (n > bestN) {
+      bestN = n;
+      best = { x: z.x, y: z.y };
+    }
+  }
+  return best;
+}
+
+function land(w: World, s: Strike): void {
+  const near = (p: Point) => Math.hypot(p.x - s.x, p.y - s.y) <= MEASURES.strike.radius;
+  let dead = 0;
+  for (const z of w.zombies.list) {
+    if (z.dead || !near(z)) continue;
+    damageZombie(w, z, Infinity);
+    dead++;
+  }
+  for (const q of w.squads.list) if (!q.dead && near(q)) damageSquad(w, q, Infinity);
+  let people = 0;
+  for (const h of w.city.homes) {
+    if (!near(h) || headcount(h) === 0) continue;
+    people += headcount(h);
+    h.residents = 0;
+    h.infected = 0;
+    h.sick = 0;
+  }
+  if (people > 0) {
+    const m = w.measures.byDistrict[s.district];
+    m.trust = Math.max(0, m.trust - MEASURES.actions.strike.trust);
+  }
+  w.measures.struck += people;
+  w.say('measure', people > 0 ? 'danger' : 'good', `Strike ${w.places.describe(s.x, s.y)}: ${dead} of the dead${people > 0 ? `, and ${people} people with them` : ''}`, s, s.district);
+}
+
+/** Strengthens a hospital's doors, from its own panel. */
+export function boardUp(w: World, s: Shelter): boolean {
+  if (s.overrun || !spendAuthority(w, MEASURES.hospitalBoardUp, 'Boarding up')) return false;
+  s.maxHp = Math.round(s.maxHp * (1 + MEASURES.boardUpGain));
+  s.hp = s.maxHp;
   return true;
 }

@@ -18,7 +18,8 @@ export const virus: Feature = {
     const st = w.virus;
     if (st.traits.length === ALL.length) return;
     const zombies = w.zombies.list.length;
-    st.points += (cityPeople(w).infected * VIRUS.perInfected + zombies * VIRUS.perZombie) * dt;
+    const ill = cityPeople(w);
+    st.points += ((ill.infected + ill.sick) * VIRUS.perInfected + zombies * VIRUS.perZombie) * dt;
     if (st.points < st.nextAt) return;
     st.points -= st.nextAt;
     st.nextAt *= VIRUS.growth;

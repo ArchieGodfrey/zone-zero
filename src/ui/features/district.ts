@@ -2,26 +2,29 @@ import type { Sim } from '../../game/sim.ts';
 import { peopleIn } from '../../game/features/city/queries.ts';
 import type { District } from '../../game/features/city/types.ts';
 import { CURE } from '../../game/features/cure/config.ts';
-import { isCured, isLab, labStatus } from '../../game/features/cure/queries.ts';
+import { isCured } from '../../game/features/cure/queries.ts';
 import { reported } from '../../game/features/infection/queries.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
-import { measuresOf } from '../../game/features/measures/queries.ts';
-import type { MeasureId } from '../../game/features/measures/types.ts';
+import { fortifyCost, measuresOf } from '../../game/features/measures/queries.ts';
+import type { MeasureId, TeamId } from '../../game/features/measures/types.ts';
 import { esc, percent, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
 const REFRESH_MS = 200;
-const STANDING: MeasureId[] = ['testing', 'checkpoints', 'curfew', 'quarantine'];
+const STANDING: MeasureId[] = ['testing', 'curfew', 'quarantine'];
+const TEAMS: TeamId[] = ['foot', 'car', 'heli'];
+type Tab = 'standing' | 'now';
 
 /**
- * The district panel: what is known about the selected district, how far its people trust you,
- * and the measures you can take there.
+ * The district panel: what is known about the selected district and how far its people trust
+ * you, then two tabs: standing measures that run until lifted, and things done now.
  */
 export class DistrictPanel {
   private readonly root: HTMLElement;
   private readonly sim: Sim;
   private readonly selection: Selection;
   private refreshedAt = 0;
+  private tab: Tab = 'standing';
 
   constructor(root: HTMLElement, sim: Sim, selection: Selection) {
     this.root = root;
@@ -29,17 +32,14 @@ export class DistrictPanel {
     this.selection = selection;
     root.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
-      const d = selection.district;
-      if (!b || b.disabled || d === null) return;
-      if (b.dataset.measure) sim.apply({ kind: 'measure', district: d, measure: b.dataset.measure as MeasureId, on: b.dataset.on === '1' });
-      if (b.dataset.evacuate !== undefined) sim.apply({ kind: 'evacuate', district: d });
-      if (b.dataset.response !== undefined) sim.apply({ kind: 'response', district: d });
-      if (b.dataset.fortify !== undefined) sim.apply({ kind: 'fortify', district: d });
-      if (b.dataset.reassure !== undefined) sim.apply({ kind: 'reassure', district: d });
-      if (b.dataset.evacuateHome !== undefined && selection.building?.kind === 'home') sim.apply({ kind: 'evacuate-home', home: selection.building.id });
-      if (b.dataset.boardUp !== undefined && selection.building) sim.apply({ kind: 'board-up', building: selection.building });
-      if (b.dataset.openLab !== undefined && selection.building?.kind === 'shelter') sim.apply({ kind: 'open-lab', shelter: selection.building.id });
-      if (b.dataset.close !== undefined) selection.clear();
+      const district = selection.district;
+      if (!b || b.disabled || district === null) return;
+      const d = b.dataset;
+      if (d.tab) this.tab = d.tab as Tab;
+      if (d.measure) sim.apply({ kind: 'measure', district, measure: d.measure as MeasureId, on: d.on === '1' });
+      if (d.team) sim.apply({ kind: 'team', district, team: d.team as TeamId });
+      if (d.act === 'evacuate' || d.act === 'fortify' || d.act === 'strike') sim.apply({ kind: d.act, district });
+      if (d.close !== undefined) selection.clear();
       this.refreshedAt = 0;
     });
   }
@@ -54,77 +54,61 @@ export class DistrictPanel {
     render(this.root, this.html(this.sim.world.city.districts[id]));
   }
 
-  /** The selected home or shelter, with what can be done for it, above its district. */
-  private buildingHtml(): string {
-    const w = this.sim.world;
-    const b = this.selection.building;
-    if (!b) return '';
-    const auth = w.measures.authority;
-    const board = MEASURES.boardUp;
-    if (b.kind === 'home') {
-      const h = w.city.homes[b.id];
-      const people = h.residents + h.infected;
-      const ev = MEASURES.evacuateHome;
-      return `<section class="building"><h3>Home</h3>
-        <p>${h.breached ? '<b class="danger">Broken into</b>' : `${people} inside · door ${Math.ceil(h.hp)}/${h.maxHp}`}</p>
-        ${h.breached || people === 0 ? '' : `<div class="measures two">
-          <button class="measure" data-evacuate-home ${auth < ev.cost ? 'disabled' : ''} data-tip="Move them to the nearest shelter with room. Untested, any infected go too."><b>${ev.name}</b><span>To a shelter</span><em>${ev.cost}</em></button>
-          <button class="measure" data-board-up ${auth < board.cost ? 'disabled' : ''} data-tip="The door holds out twice as long."><b>${board.name}</b><span>Stronger door</span><em>${board.cost}</em></button></div>`}</section>`;
-    }
-    const s = w.city.shelters[b.id];
-    const lab =
-      s.kind !== 'hospital' || s.overrun
-        ? ''
-        : isLab(w, s)
-          ? `<p class="${labStatus(w, s) ? 'danger' : 'good'}">Lab: ${esc(labStatus(w, s) ?? 'working')}</p>`
-          : `<div class="measures one"><button class="measure primary-measure" data-open-lab ${auth < CURE.openLab.cost ? 'disabled' : ''} data-tip="Turns samples into a cure while this district is under control"><b>Open a lab</b><span>Research the cure here</span><em>${CURE.openLab.cost}</em></button></div>`;
-    return `<section class="building"><h3>${esc(s.name)}</h3>${lab}
-      <p>${s.overrun ? '<b class="danger">Overrun</b>' : `${s.occupants + s.infected} / ${s.capacity} sheltering · doors ${Math.ceil(s.hp)}/${s.maxHp}`}</p>
-      ${s.overrun ? '' : `<div class="measures two"><button class="measure" data-board-up ${auth < board.cost ? 'disabled' : ''} data-tip="The doors hold out twice as long."><b>${board.name}</b><span>Stronger doors</span><em>${board.cost}</em></button></div>`}</section>`;
-  }
-
   private html(d: District): string {
     const w = this.sim.world;
     const m = measuresOf(w, d);
     const r = reported(w, d);
-    const people = peopleIn(w, d);
-    const authority = w.measures.authority;
+    const p = peopleIn(w, d);
     const infection = isCured(w, d)
       ? '<b class="good">Cured</b>'
       : r.share === null
-        ? '<span class="muted">Untested: the true infection is unknown</span>'
-        : `<b class="${r.share > CURE.controlBelow ? 'danger' : 'good'}">${percent(r.share)} infected</b> <span class="muted">(${m.testing ? 'tested' : 'surveillance estimate'})</span>`;
-    const standing = STANDING.map((id) => {
+        ? '<span class="muted">Untested: hidden cases unknown</span>'
+        : `<b class="${r.share > CURE.controlBelow ? 'danger' : 'good'}">${percent(r.share)} infected</b> <span class="muted">(tested)</span>`;
+    return `<header><h2>${esc(d.name)}</h2><button class="close" data-close aria-label="Close">×</button></header>
+      <dl>
+        <dt>Sick now</dt><dd class="${r.sick ? 'warn' : ''}">${r.sick}</dd>
+        <dt>Turned so far</dt><dd class="${r.turned ? 'danger' : ''}">${r.turned}</dd>
+        <dt>Infection</dt><dd>${infection}</dd>
+        <dt>People</dt><dd>${(p.healthy + p.infected + p.sick).toLocaleString()}</dd>
+        <dt>Trust</dt><dd><span class="bar ${m.trust < MEASURES.unrestBelow ? 'danger' : ''}"><i style="width:${percent(m.trust)}"></i></span> ${percent(m.trust)}</dd>
+      </dl>
+      <nav class="tabs">
+        <button data-tab="standing" class="${this.tab === 'standing' ? 'active' : ''}">Standing measures</button>
+        <button data-tab="now" class="${this.tab === 'now' ? 'active' : ''}">Act now</button>
+      </nav>
+      ${this.tab === 'standing' ? this.standing(d) : this.now(d)}`;
+  }
+
+  private standing(d: District): string {
+    const w = this.sim.world;
+    const m = measuresOf(w, d);
+    const buttons = STANDING.map((id) => {
       const spec = MEASURES.standing[id];
       const on = m[id];
-      const cost = on ? `${spec.perSecond}/s` : `${spec.start}`;
-      return `<button class="measure ${on ? 'on' : ''}" data-measure="${id}" data-on="${on ? 0 : 1}" ${!on && authority < spec.start ? 'disabled' : ''} data-tip="${esc(spec.blurb)}">
-        <b>${spec.name}</b><span>${on ? 'On · lift' : 'Order'}</span><em>${cost}</em></button>`;
+      return `<button class="measure wide ${on ? 'on' : ''}" data-measure="${id}" data-on="${on ? 0 : 1}" ${!on && w.measures.authority < spec.start ? 'disabled' : ''}>
+        <b>${spec.name}</b><span>${esc(spec.blurb)}</span><em>${on ? `Running · ${spec.perSecond}/s · lift` : spec.start}</em></button>`;
     }).join('');
-    const ev = MEASURES.evacuate;
-    const rt = MEASURES.response;
-    const fo = MEASURES.fortify;
-    const re = MEASURES.reassure;
-    const homes = w.city.homes.filter((h) => h.district === d.id && !h.breached && h.residents + h.infected > 0).length;
-    const fortifyCost = Math.ceil(homes * fo.perHome);
-    const hospitals = w.city.shelters.filter((s) => s.district === d.id && s.kind === 'hospital');
-    return `${this.buildingHtml()}<header><h2>${esc(d.name)}</h2><button class="close" data-close aria-label="Close">×</button></header>
-      <dl>
-        <dt>Reported cases</dt><dd>${r.cases}</dd>
-        <dt>Infection</dt><dd>${infection}</dd>
-        <dt>People</dt><dd>${(people.healthy + people.infected).toLocaleString()}</dd>
-        <dt>Trust</dt><dd><span class="bar ${m.trust < MEASURES.unrestBelow ? 'danger' : ''}"><i style="width:${percent(m.trust)}"></i></span> ${percent(m.trust)}</dd>
-        ${hospitals.length ? `<dt>Hospitals</dt><dd>${hospitals.map((h) => esc(h.name) + (h.overrun ? ' (overrun)' : isLab(w, h) ? ' (lab)' : '')).join(', ')}</dd>` : ''}
-      </dl>
-      <h3>Standing measures</h3>
-      <div class="measures two">${standing}</div>
-      <h3>Act now</h3>
-      <div class="measures two">
-        <button class="measure" data-evacuate ${authority < ev.cost ? 'disabled' : ''} data-tip="${esc(ev.blurb)}"><b>${ev.name}</b><span>Once</span><em>${ev.cost}</em></button>
-        <button class="measure" data-response ${authority < rt.cost ? 'disabled' : ''} data-tip="${esc(rt.blurb)}"><b>${rt.name}</b><span>Once</span><em>${rt.cost}</em></button>
-        <button class="measure" data-fortify ${homes === 0 || authority < fortifyCost ? 'disabled' : ''} data-tip="${esc(fo.blurb)}"><b>${fo.name}</b><span>${homes} homes</span><em>${fortifyCost}</em></button>
-        <button class="measure" data-reassure ${authority < re.cost ? 'disabled' : ''} data-tip="${esc(re.blurb)}"><b>${re.name}</b><span>+trust</span><em>${re.cost}</em></button>
-      </div>
-      <p class="hint">Measures work as well as people here trust you. Curfews and quarantines wear that trust down while they run.</p>`;
+    return `<div class="measures one">${buttons}</div>
+      <p class="hint">These run until lifted, costing authority as they go. Curfews and quarantines wear trust down; measures work only as well as people trust you.</p>`;
+  }
+
+  private now(d: District): string {
+    const w = this.sim.world;
+    const auth = w.measures.authority;
+    const a = MEASURES.actions;
+    const f = fortifyCost(w, d);
+    const teams = TEAMS.map((id) => {
+      const t = MEASURES.teams[id];
+      return `<button class="measure" data-team="${id}" ${auth < t.cost ? 'disabled' : ''} data-tip="${esc(t.blurb)}"><b>${t.name}</b><span>${esc(t.blurb)}</span><em>${t.cost}</em></button>`;
+    }).join('');
+    return `<h3>Send a response team</h3>
+      <p class="hint">It hunts the dead in ${esc(d.name)}. You pay for how fast it gets there.</p>
+      <div class="measures three">${teams}</div>
+      <h3>Act</h3>
+      <div class="measures one">
+        <button class="measure wide" data-act="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}</span><em>${a.evacuate.cost}</em></button>
+        <button class="measure wide" data-act="fortify" ${f.homes === 0 || auth < f.cost ? 'disabled' : ''}><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)} (${f.homes} homes)</span><em>${f.cost}</em></button>
+        <button class="measure wide" data-act="strike" ${auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}</b><span>${esc(a.strike.blurb)}</span><em>${a.strike.cost}</em></button>
+      </div>`;
   }
 }

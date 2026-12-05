@@ -5,6 +5,7 @@ import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
 import { damageZombie } from '../zombies/api.ts';
 import type { Zombie } from '../zombies/types.ts';
+import { MEASURES } from '../measures/config.ts';
 import { SQUADS } from './config.ts';
 import type { Squad } from './types.ts';
 
@@ -21,7 +22,7 @@ export const squads: Feature = {
     for (const s of st.list) {
       s.cooldown -= dt;
       if (s.transit) {
-        drive(w, s, dt);
+        travel(w, s, dt);
         continue;
       }
       const target = w.zombies.hash.nearest(s.x, s.y, SQUADS.range, (z) => !z.dead && clearLine(w.grid, s.x, s.y, z.x, z.y));
@@ -38,28 +39,47 @@ export const squads: Feature = {
   },
 };
 
-/** Driving to its post, or into the district it hunts: fast, and it fights only once it is there. */
-function drive(w: World, s: Squad, dt: number): void {
+/**
+ * On its way to its post, or into the district it hunts, at its team's speed: on foot or by car
+ * along the streets, by helicopter straight over the rooftops. It fights only once it is there.
+ */
+function travel(w: World, s: Squad, dt: number): void {
   const cell = w.grid.cellAt(s.x, s.y);
-  const arrived = s.hunt !== null ? cell >= 0 && w.city.districtOf[cell] === s.hunt && distance(s, w.city.districts[s.hunt]) < 60 : distance(s, s.post) < 3;
+  const goal = s.hunt !== null ? w.city.districts[s.hunt] : s.post;
+  const arrived = s.hunt !== null ? cell >= 0 && w.city.districtOf[cell] === s.hunt && distance(s, goal) < 60 : distance(s, goal) < 3;
   if (arrived) {
     s.transit = false;
     s.path = null;
     return;
   }
-  const goal = s.hunt !== null ? w.city.districts[s.hunt] : s.post;
-  if (!s.path) {
-    const to = w.grid.nearestOpen(w.grid.cellAt(goal.x, goal.y), 8);
-    s.path = to >= 0 ? findPath(w.grid, cell, to) : null;
-    s.pathAt = 0;
-    if (!s.path) {
-      s.transit = false;
-      return;
-    }
-  }
+  const step = MEASURES.teams[s.team].speed * dt;
   const x = s.x;
   const y = s.y;
-  if (walkPath(w.grid, s, SQUADS.transitSpeed * dt)) s.transit = false;
+  if (s.team === 'heli') {
+    const d = distance(s, goal);
+    s.x += ((goal.x - s.x) / d) * Math.min(step, d);
+    s.y += ((goal.y - s.y) / d) * Math.min(step, d);
+    // It sets down on the nearest open street.
+    if (d <= step) {
+      const land = w.grid.nearestOpen(w.grid.cellAt(s.x, s.y), 10);
+      if (land >= 0) {
+        s.x = w.grid.centreX(land);
+        s.y = w.grid.centreY(land);
+      }
+      s.transit = false;
+    }
+  } else {
+    if (!s.path) {
+      const to = w.grid.nearestOpen(w.grid.cellAt(goal.x, goal.y), 8);
+      s.path = to >= 0 ? findPath(w.grid, cell, to) : null;
+      s.pathAt = 0;
+      if (!s.path) {
+        s.transit = false;
+        return;
+      }
+    }
+    if (walkPath(w.grid, s, step)) s.transit = false;
+  }
   if (s.x !== x || s.y !== y) s.heading = Math.atan2(s.y - y, s.x - x);
 }
 

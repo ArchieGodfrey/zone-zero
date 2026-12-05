@@ -1,6 +1,5 @@
 import type { SpatialHash } from '../../core/spatial.ts';
 import type { Body } from '../../core/types.ts';
-import type { Siren } from '../abilities/types.ts';
 import type { Building } from '../city/types.ts';
 
 export interface Zombie extends Body {
@@ -13,8 +12,6 @@ export interface Zombie extends Body {
   pathAt: number;
   /** When it last got further along its path, to unstick it from a corner. */
   movedAt: number;
-  /** The siren it is walking to, if one is sounding nearby. */
-  luredTo?: Siren;
 }
 
 export interface ZombiesState {

@@ -202,7 +202,7 @@
 /* --- Squads --- */
 .squads-panel {
   position: fixed;
-  bottom: 86px;
+  bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
   padding: 10px 16px;
@@ -371,59 +371,6 @@ body:not(.playing) .district-labels {
   color: var(--faint);
 }
 
-/* --- Tool dock --- */
-.tools {
-  position: fixed;
-  bottom: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 6px;
-  padding: 6px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  z-index: 15;
-}
-.game-ui .tool {
-  position: relative;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  column-gap: 6px;
-  min-width: 112px;
-  padding: 7px 10px;
-  overflow: hidden;
-  text-align: left;
-}
-.tool .key {
-  grid-row: span 2;
-  font: 600 10px var(--font);
-  color: var(--faint);
-  border: 1px solid var(--border-strong);
-  border-radius: 3px;
-  padding: 1px 5px;
-}
-.tool em {
-  font: 600 12px var(--font);
-  font-style: normal;
-  color: var(--accent);
-}
-.game-ui .tool.armed {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.tool.unavailable {
-  opacity: 0.5;
-}
-.tool .cooldown {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 3px;
-  background: var(--warn);
-}
 .measures.two {
   grid-template-columns: repeat(2, 1fr);
 }
@@ -466,14 +413,7 @@ body:not(.playing) .district-labels {
   background: var(--danger);
 }
 
-/* --- City panel, hospital markers --- */
-.city-panel {
-  left: 10px;
-  right: auto;
-}
-.city-panel .measure span {
-  white-space: normal;
-}
+/* --- Hospital markers --- */
 .stat.cure {
   cursor: pointer;
 }
@@ -514,4 +454,52 @@ body:not(.playing) .district-labels {
 }
 .hospital-pin[data-status='none'] small {
   color: var(--accent);
+}
+
+/* --- Panel tabs, measure layouts --- */
+.panel .tabs {
+  display: flex;
+  gap: 4px;
+  margin: 14px 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+.game-ui .tabs button {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+}
+.game-ui .tabs button.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.measures.three {
+  grid-template-columns: repeat(3, 1fr);
+}
+.game-ui .measure.wide {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 10px;
+  align-items: center;
+}
+.measure.wide span {
+  grid-column: 1;
+  white-space: normal;
+}
+.measure.wide em {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.measure span {
+  white-space: normal;
+}
+.panel dd.warn {
+  color: var(--warn);
+}
+.panel dd.danger {
+  color: var(--danger);
+}
+.hospital-panel {
+  border-color: #e05570;
 }

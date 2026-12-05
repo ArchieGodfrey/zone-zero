@@ -12,8 +12,8 @@ import { Renderer } from './render/renderer.ts';
 import { el } from './ui/dom.ts';
 import { DistrictPanel } from './ui/features/district.ts';
 import { DistrictLabels } from './ui/features/labels.ts';
-import { CityPanel } from './ui/features/city.ts';
 import { HospitalMarkers } from './ui/features/hospitals.ts';
+import { HospitalPanel } from './ui/features/hospital.ts';
 import { SquadsPanel } from './ui/features/squads.ts';
 import { navigate, showMenu } from './ui/menu.ts';
 import { Controls } from './ui/shell/controls.ts';
@@ -21,7 +21,6 @@ import { Overlays } from './ui/shell/overlays.ts';
 import { Selection } from './ui/shell/selection.ts';
 import { Toasts } from './ui/shell/toasts.ts';
 import { TopBar } from './ui/shell/topbar.ts';
-import { ToolDock } from './ui/features/tools.ts';
 import { installTooltips } from './ui/tooltip.ts';
 import './style.css';
 import './ui/game.css';
@@ -66,17 +65,16 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   };
   const selection = new Selection();
   const topBar = new TopBar(sim);
-  const tools = new ToolDock(el('tools'), sim);
-  const controls = new Controls(renderer.canvas, renderer, sim, selection, tools);
-  const labels = new DistrictLabels(el('stage'), sim);
+  const controls = new Controls(renderer.canvas, renderer, sim, selection);
+  const labels = new DistrictLabels(sim);
   const district = new DistrictPanel(el('district-panel'), sim, selection);
+  const hospital = new HospitalPanel(el('hospital-panel'), sim, selection);
   const squads = new SquadsPanel(el('squads-panel'), sim, selection);
   const toasts = new Toasts(el('toasts'));
-  const city = new CityPanel(el('city-panel'), el('city-toggle'), sim);
   const hospitals = new HospitalMarkers(el('stage'), sim);
   const pickHospital = (id: number) => {
     const s = w.city.shelters[id];
-    selection.selectBuilding({ kind: 'shelter', id }, s.district);
+    selection.selectHospital(id);
     renderer.flyTo(s.x, s.y);
   };
   hospitals.onPick = pickHospital;
@@ -89,13 +87,9 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const overlays = new Overlays(sim, loaded.title, loaded.dailyKey);
   overlays.onRetry = () => (location.search === scenario() ? location.reload() : (location.search = scenario()));
   overlays.onMenu = () => (location.search = '');
-  labels.onPick = (id) => selection.selectDistrict(id);
   overlays.onBegin = () => selection.selectDistrict(w.infection.origin.district);
   toasts.onFocus = (x, y) => renderer.flyTo(x, y);
-  toasts.onSendSquad = (x, y) => {
-    const nearest = w.squads.list.filter((s) => !s.dead).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
-    return nearest ? sim.apply({ kind: 'move', squads: [nearest.id], to: { x, y } }) : sim.apply({ kind: 'squad', at: { x, y } });
-  };
+  toasts.onSendSquad = (district) => sim.apply({ kind: 'team', district, team: 'car' });
 
   if (import.meta.env.DEV) Object.assign(window, { __zoneZero: { sim, renderer, selection } });
 
@@ -123,16 +117,15 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     controls.update();
     renderer.frame(
       w,
-      { district: selection.district, squads: selection.squads, building: selection.building, paused: speed === 0 || w.status !== 'running', tool: tools.armed, hover: controls.hover, line: controls.line },
+      { district: selection.district, squads: selection.squads, hospital: selection.hospital, paused: speed === 0 || w.status !== 'running' },
       dt * 1000,
     );
     labels.update(renderer, selection.district);
     hospitals.update(renderer);
-    city.update();
     topBar.update();
     district.update();
+    hospital.update();
     squads.update();
-    tools.update();
     toasts.update(w);
     overlays.update();
   };

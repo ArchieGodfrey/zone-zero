@@ -8,14 +8,7 @@ export const trustOf = (w: World, d: District) => w.measures.byDistrict[d.id].tr
 /** How much contact there is inside a district, against normal life: a curfew cuts it, as far as people keep to it. */
 export function contactFactor(w: World, d: District): number {
   const m = w.measures.byDistrict[d.id];
-  const hygiene = w.measures.city.hygiene ? 1 - MEASURES.city.hygiene.cut * m.trust : 1;
-  return hygiene * (m.curfew ? 1 - MEASURES.curfewCut * m.trust : 1);
-}
-
-/** How much of the spread across a district's borders gets through: checkpoints cut it. */
-export function borderFactor(w: World, d: District): number {
-  const m = w.measures.byDistrict[d.id];
-  return m.checkpoints ? 1 - MEASURES.checkpointCut * m.trust : 1;
+  return m.curfew ? 1 - MEASURES.curfewCut * m.trust : 1;
 }
 
 /** A quarantine holds while people trust it; below the unrest line, they slip through. */
@@ -27,4 +20,10 @@ export function isSealed(w: World, d: District): boolean {
 export function averageTrust(w: World): number {
   const all = w.measures.byDistrict;
   return all.length ? all.reduce((n, m) => n + m.trust, 0) / all.length : 1;
+}
+
+/** Occupied homes a district could fortify, and what that would cost. */
+export function fortifyCost(w: World, d: District): { homes: number; cost: number } {
+  const homes = w.city.homes.filter((h) => h.district === d.id && !h.breached && h.residents + h.infected + h.sick > 0).length;
+  return { homes, cost: Math.ceil(homes * MEASURES.actions.fortify.perHome) };
 }

@@ -5,6 +5,6 @@ export const CITY = {
   maxDistricts: 16,
   /** People per km² of city, shared between the homes by floor area. */
   peoplePerKm2: 1800,
-  home: { doors: 1, baseHp: 14, hpPerLevel: 4, maxHp: 34 },
+  home: { doors: 1, baseHp: 24, hpPerLevel: 6, maxHp: 50 },
   shelter: { m2PerDoor: 600, maxDoors: 4, capacityPerM2Level: 0.08, minCapacity: 10, maxCapacity: 400, hp: 80 },
 } as const;

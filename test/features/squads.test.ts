@@ -34,7 +34,7 @@ describe('squads', () => {
     const home = w.city.homes.find((h) => h.district === d.id) as (typeof w.city.homes)[number];
     const z = spawnZombie(w, w.grid.centreX(home.doors[0]), w.grid.centreY(home.doors[0]));
     z.speed = 0;
-    assert.ok(sim.apply({ kind: 'response', district: d.id }));
+    assert.ok(sim.apply({ kind: 'team', district: d.id, team: 'car' }));
     run(sim, 300);
     assert.ok(z.dead, 'the team found it');
   });

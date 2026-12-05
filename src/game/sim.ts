@@ -8,37 +8,31 @@ import { begin, campaign } from './features/campaign/feature.ts';
 import { city } from './features/city/feature.ts';
 import { cure, fundResearch, openLab } from './features/cure/feature.ts';
 import { infection } from './features/infection/feature.ts';
-import { boardUp, evacuate, evacuateHome, fortify, measures, reassure, responseTeam, setCityMeasure, setMeasure } from './features/measures/feature.ts';
-import { abilities, buildBarricade, callStrike, dropSquad, soundSiren } from './features/abilities/feature.ts';
-import type { CityMeasureId, MeasureId } from './features/measures/types.ts';
+import { boardUp, evacuate, fortify, measures, sendTeam, setMeasure, strike } from './features/measures/feature.ts';
+import type { MeasureId, TeamId } from './features/measures/types.ts';
 import { huntWith, moveSquads, squads } from './features/squads/feature.ts';
 import { zombies } from './features/zombies/feature.ts';
 import { virus } from './features/virus/feature.ts';
+import { commuters } from './features/commuters/feature.ts';
 
 /** Seconds of game time per tick: the sim always steps by this, whatever the frame rate. */
 export const TICK = 0.05;
 
 /** Set up in this order; ticked in this order (the city has no tick of its own). */
-const FEATURES: Feature[] = [city, zombies, virus, infection, measures, cure, abilities, squads, campaign];
+const FEATURES: Feature[] = [city, zombies, virus, infection, measures, cure, squads, commuters, campaign];
 
 export type Action =
   | { kind: 'begin' }
   | { kind: 'measure'; district: number; measure: MeasureId; on: boolean }
   | { kind: 'evacuate'; district: number }
-  | { kind: 'response'; district: number }
+  | { kind: 'fortify'; district: number }
+  | { kind: 'strike'; district: number }
+  | { kind: 'team'; district: number; team: TeamId }
   | { kind: 'move'; squads: number[]; to: Point }
-  | { kind: 'fund' }
-  | { kind: 'squad'; at: Point }
-  | { kind: 'siren'; at: Point }
-  | { kind: 'strike'; at: Point }
-  | { kind: 'barricade'; from: Point; to: Point }
-  | { kind: 'evacuate-home'; home: number }
-  | { kind: 'board-up'; building: { kind: 'home' | 'shelter'; id: number } }
   | { kind: 'hunt'; squads: number[]; district: number }
   | { kind: 'open-lab'; shelter: number }
-  | { kind: 'city-measure'; measure: CityMeasureId; on: boolean }
-  | { kind: 'fortify'; district: number }
-  | { kind: 'reassure'; district: number };
+  | { kind: 'board-up'; shelter: number }
+  | { kind: 'fund' };
 
 export interface LoggedAction {
   tick: number;
@@ -91,37 +85,22 @@ export class Sim {
         return !!district && setMeasure(w, district, action.measure, action.on);
       case 'evacuate':
         return !!district && evacuate(w, district);
-      case 'response':
-        return !!district && responseTeam(w, district);
-      case 'move':
-        return moveSquads(w, action.squads, action.to) > 0;
-      case 'fund':
-        return fundResearch(w);
-      case 'squad':
-        return dropSquad(w, action.at);
-      case 'siren':
-        return soundSiren(w, action.at);
-      case 'strike':
-        return callStrike(w, action.at);
-      case 'barricade':
-        return buildBarricade(w, action.from, action.to);
-      case 'evacuate-home':
-        return !!w.city.homes[action.home] && evacuateHome(w, w.city.homes[action.home]);
-      case 'board-up': {
-        const b = action.building;
-        const place = b.kind === 'home' ? w.city.homes[b.id] : w.city.shelters[b.id];
-        return !!place && boardUp(w, place);
-      }
-      case 'city-measure':
-        return setCityMeasure(w, action.measure, action.on);
       case 'fortify':
         return !!district && fortify(w, district);
-      case 'reassure':
-        return !!district && reassure(w, district);
-      case 'open-lab':
-        return !!w.city.shelters[action.shelter] && openLab(w, w.city.shelters[action.shelter]);
+      case 'strike':
+        return !!district && strike(w, district);
+      case 'team':
+        return !!district && sendTeam(w, district, action.team);
+      case 'move':
+        return moveSquads(w, action.squads, action.to) > 0;
       case 'hunt':
         return huntWith(w, action.squads, action.district) > 0;
+      case 'open-lab':
+        return !!w.city.shelters[action.shelter] && openLab(w, w.city.shelters[action.shelter]);
+      case 'board-up':
+        return !!w.city.shelters[action.shelter] && boardUp(w, w.city.shelters[action.shelter]);
+      case 'fund':
+        return fundResearch(w);
     }
   }
 }

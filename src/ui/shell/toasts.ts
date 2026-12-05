@@ -14,21 +14,19 @@ export class Toasts {
   private readonly districtAt = new Map<number, number>();
   private world: World | null = null;
   onFocus: (x: number, y: number) => void = () => {};
-  /** Sends the nearest squad to a spot; false if there is none to send. */
-  onSendSquad: (x: number, y: number) => boolean = () => false;
+  /** Sends a response team to a district; false if it could not go. */
+  onSendSquad: (district: number) => boolean = () => false;
 
   constructor(root: HTMLElement) {
     this.root = root;
     root.addEventListener('click', (e) => {
       const card = (e.target as HTMLElement).closest<HTMLElement>('[data-x]');
       if (!card) return;
-      const x = Number(card.dataset.x);
-      const y = Number(card.dataset.y);
       if ((e.target as HTMLElement).closest('[data-send]')) {
-        if (this.onSendSquad(x, y)) card.remove();
+        if (this.onSendSquad(Number(card.dataset.district))) card.remove();
         return;
       }
-      this.onFocus(x, y);
+      this.onFocus(Number(card.dataset.x), Number(card.dataset.y));
     });
   }
 
@@ -37,7 +35,7 @@ export class Toasts {
     const fresh = w.events.entries.filter((e) => e.seq > this.seen);
     if (fresh.length === 0) return;
     this.seen = w.events.latestSeq;
-    for (const e of fresh) if (e.severity === 'danger' || e.severity === 'good' || e.kind === 'measure' || e.kind === 'breach' || e.kind === 'ability') this.show(e);
+    for (const e of fresh) if (e.severity === 'danger' || e.severity === 'good' || e.kind === 'measure' || e.kind === 'breach' || e.kind === 'squad') this.show(e);
   }
 
   private show(e: GameEvent): void {
@@ -55,7 +53,8 @@ export class Toasts {
       card.dataset.x = String(e.x);
       card.dataset.y = String(e.y);
     }
-    card.innerHTML = `<span>${esc(text)}</span>${e.kind === 'breach' && e.x !== undefined ? '<button data-send>Send squad</button>' : ''}`;
+    if (e.district !== undefined) card.dataset.district = String(e.district);
+    card.innerHTML = `<span>${esc(text)}</span>${e.kind === 'breach' && e.district !== undefined ? '<button data-send>Send a team by car</button>' : ''}`;
     this.root.prepend(card);
     while (this.root.children.length > MAX) this.root.lastElementChild?.remove();
     setTimeout(() => card.remove(), SHOW_MS);

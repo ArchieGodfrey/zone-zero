@@ -1,14 +1,20 @@
 export const INFECTION = {
   /** New infections a second, per infected person, among the healthy they live alongside (at full contact). */
-  contactRate: 0.0075,
+  contactRate: 0.005,
+  /** The sick cough and wander: each counts as this many hidden carriers for spread. */
+  sickContagion: 1.2,
   /** Share of a district's contact that reaches each neighbouring district. */
   crossShare: 0.12,
-  /** Mean seconds from infection to turning. */
-  incubationSeconds: 150,
+  /** Mean seconds from infection to falling sick (hidden), then from falling sick to turning (reported). */
+  incubationSeconds: 90,
+  sickSeconds: 120,
+  /** Nobody turns in the first this-many seconds: time to set up once the first sick are reported. */
+  graceSeconds: 90,
   /** When someone turns indoors, this share of the healthy people with them are bitten. */
   housemateBite: 0.25,
-  /** The first cases, in one home. */
-  patientZero: 3,
+  /** The first cases, in one home: some already sick and reported, the rest hidden. */
+  patientZeroSick: 2,
+  patientZeroHidden: 3,
   /** A test result is only trusted for this long. */
   measurementSeconds: 60,
 } as const;

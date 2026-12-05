@@ -1,10 +1,12 @@
 import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
+import { MEASURES } from '../measures/config.ts';
+import type { TeamId } from '../measures/types.ts';
 import { SQUADS } from './config.ts';
 import type { Squad } from './types.ts';
 
 /** A squad at the command post, sent to hold a spot or to hunt a district. */
-export function createSquad(w: World, post: Point, hunt: number | null = null): Squad {
+export function createSquad(w: World, post: Point, hunt: number | null = null, team: TeamId = 'car'): Squad {
   const s: Squad = {
     id: w.newId(),
     x: w.city.hq.x,
@@ -19,9 +21,10 @@ export function createSquad(w: World, post: Point, hunt: number | null = null): 
     pathAt: 0,
     plannedAt: -Infinity,
     transit: true,
+    team,
   };
   w.squads.list.push(s);
-  w.say('squad', 'info', `A squad is on its way ${hunt !== null ? `to ${w.city.districts[hunt].name}` : w.places.describe(post.x, post.y)}`, post);
+  w.say('squad', 'info', `A team is on its way ${MEASURES.teams[team].name.toLowerCase()} ${hunt !== null ? `to ${w.city.districts[hunt].name}` : w.places.describe(post.x, post.y)}`, post, hunt ?? undefined);
   return s;
 }
 

@@ -8,7 +8,10 @@ export function newSim({ seed = 1, quiet = false, outskirts = false } = {}): Sim
   const map = gridTown(600, outskirts);
   const sim = new Sim(map, buildGrid(map), seed);
   sim.apply({ kind: 'begin' });
-  if (quiet) for (const h of sim.world.city.homes) h.infected = 0;
+  if (quiet) for (const h of sim.world.city.homes) {
+    h.infected = 0;
+    h.sick = 0;
+  }
   return sim;
 }
 

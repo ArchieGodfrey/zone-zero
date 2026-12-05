@@ -56,10 +56,9 @@ only downloads a daily live if its map is missing (e.g. when running locally).
 | Left-drag · WASD / arrows | Pan |
 | Wheel · pinch | Zoom |
 | Right-drag | Turn and tilt (Q / E turn 45°, V switches between 3D and the flat map, F fits the city) |
-| Click | Select a squad, a building, or a district (or click a district's label) |
+| Click | A district's sign or any building: that district's panel. A hospital: its own panel. A squad: select it. Empty ground: deselect |
 | Shift+click · Shift+drag | Add a squad to the selection · box-select squads |
 | Right-click | Send the selected squads there |
-| 1 · 2 · 3 · 4 | Arm a tool: squad, siren, strike, barricade. Click to use it (drag for a barricade); Shift keeps it armed; right-click or Esc puts it away |
 | Space | Begin, then pause (the speed buttons are in the top bar) |
 | Esc | Deselect |
 
@@ -72,12 +71,12 @@ See [DESIGN.md](DESIGN.md#architecture). In short:
 
 ```
 src/game/core/       machinery with no game rules: world, clock, events, pathfinding, movement
-src/game/features/   one folder per system (city, infection, zombies, squads, measures,
-                     abilities, cure, campaign), each with its own types, config, queries and feature (init + tick)
+src/game/features/   one folder per system (city, infection, virus, zombies, squads,
+                     commuters, measures, cure, campaign), each with its own types, config, queries and feature (init + tick)
 src/game/sim.ts      the composition root: the features in order, and the actions the UI can take
 src/render/          three.js: camera, ground and district wash, buildings, figures, trees
 src/ui/shell/        top bar, controls, selection, toasts, overlays
-src/ui/features/     one panel per feature (district, squads, tools, labels)
+src/ui/features/     one panel per feature (district, hospital, squads, district signs)
 test/features/       one test file per feature
 ```
 

@@ -6,16 +6,28 @@ import { INFECTION } from '../../src/game/features/infection/config.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
 
 describe('infection', () => {
-  it('starts with a few hidden cases in one home, and one reported case out on the street', () => {
+  it('starts with a few people sick in one home, reported, and more hidden', () => {
     const w = newSim().world;
-    const cases = w.city.homes.filter((h) => h.infected > 0);
-    assert.equal(cases.length, 1);
-    assert.equal(cases[0].infected, INFECTION.patientZero);
-    const d = w.city.districts[w.infection.origin.district];
-    assert.equal(reported(w, d).cases, 1, 'the first to turn is reported');
-    assert.equal(w.zombies.list.length, 1);
-    assert.equal(reported(w, d).share, null, 'nobody has tested yet');
+    const home = w.city.homes.find((h) => h.sick > 0);
+    assert.ok(home);
+    assert.equal(home.sick, INFECTION.patientZeroSick);
+    assert.equal(home.infected, INFECTION.patientZeroHidden);
+    const d = w.city.districts[home.district];
+    assert.equal(reported(w, d).sick, INFECTION.patientZeroSick, 'the sick are reported');
+    assert.equal(w.zombies.list.length, 0, 'nobody has turned yet');
+    assert.ok(INFECTION.graceSeconds > 0, 'and nobody will for a while');
     assert.ok(w.events.entries.some((e) => e.kind === 'outbreak'));
+  });
+
+  it('carries the infected through being sick to turning', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const home = occupiedHome(w);
+    home.infected = 30;
+    run(sim, INFECTION.incubationSeconds / 2);
+    assert.ok(home.sick > 0, 'some fell sick');
+    run(sim, INFECTION.sickSeconds);
+    assert.ok(w.zombies.list.length > 0, 'some turned');
   });
 
   it('spreads among people living alongside the infected', () => {
@@ -29,12 +41,12 @@ describe('infection', () => {
     assert.ok(peopleIn(w, d).healthy < before, 'healthy people were infected');
   });
 
-  it('turns the infected into zombies at their door, biting housemates', () => {
+  it('turns the sick into zombies at their door, biting housemates', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     const home = occupiedHome(w);
-    home.infected = 20;
-    run(sim, INFECTION.incubationSeconds / 2);
+    home.sick = 20;
+    run(sim, INFECTION.graceSeconds + INFECTION.sickSeconds / 2);
     assert.ok(w.zombies.list.length > 0, 'some turned');
     assert.ok(w.infection.byDistrict[home.district].turned > 0);
     assert.ok(reported(w, w.city.districts[home.district]).cases > 0, 'turned cases are reported');

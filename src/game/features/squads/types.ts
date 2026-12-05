@@ -1,4 +1,5 @@
 import type { Body, Point } from '../../core/types.ts';
+import type { TeamId } from '../measures/types.ts';
 
 export interface Squad extends Body {
   hp: number;
@@ -12,8 +13,10 @@ export interface Squad extends Body {
   pathAt: number;
   /** When it last planned a path, so hunting replans now and then rather than every tick. */
   plannedAt: number;
-  /** Driving to where it was sent: fast, and not stopping to fight until it gets there. */
+  /** On its way to where it was sent: not stopping to fight until it gets there. */
   transit: boolean;
+  /** How it travels when sent somewhere: on foot, by car, or by helicopter (straight there). */
+  team: TeamId;
 }
 
 export interface Shot {

@@ -4,28 +4,38 @@ import type { District, Home, Shelter } from '../city/types.ts';
 export type Place = Home | Shelter;
 
 export const healthyOf = (p: Place) => ('residents' in p ? p.residents : p.occupants);
+export const isOpen = (p: Place) => ('breached' in p ? !p.breached : !p.overrun);
 
-/** Moves healthy people in a place to infected. */
-export function infect(p: Place, n: number): void {
+function takeHealthy(p: Place, n: number): number {
   if ('residents' in p) {
     const k = Math.min(n, p.residents);
     p.residents -= k;
-    p.infected += k;
-  } else {
-    const k = Math.min(n, p.occupants);
-    p.occupants -= k;
-    p.infected += k;
+    return k;
   }
+  const k = Math.min(n, p.occupants);
+  p.occupants -= k;
+  return k;
 }
 
-/** Takes up to `n` infected people out of a district, as testing isolates them; returns how many. */
+/** Healthy people in a place catch it: hidden at first. */
+export function infect(p: Place, n: number): void {
+  p.infected += takeHealthy(p, n);
+}
+
+/** Healthy people in a place are bitten: they know, and fall sick at once. */
+export function bite(p: Place, n: number): void {
+  p.sick += takeHealthy(p, n);
+}
+
+/** Takes up to `n` infected or sick people out of a district, as testing isolates them; returns how many. */
 export function isolate(w: World, d: District, n: number): number {
   let done = 0;
   const here = placesByDistrict(w)[d.id];
   while (done < n) {
-    const p = weightedPick(w, here, (x) => x.infected);
+    const p = weightedPick(w, here, (x) => x.infected + x.sick);
     if (!p) break;
-    p.infected--;
+    if (p.sick > 0) p.sick--;
+    else p.infected--;
     done++;
   }
   return done;

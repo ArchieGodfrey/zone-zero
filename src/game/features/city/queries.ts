@@ -10,33 +10,44 @@ export const districtAt = (w: World, x: number, y: number): District | undefined
 export const homesIn = (w: World, d: District): Home[] => w.city.homes.filter((h) => h.district === d.id);
 export const sheltersIn = (w: World, d: District): Shelter[] => w.city.shelters.filter((s) => s.district === d.id);
 
-/** Healthy and infected people in a district's homes and shelters. */
-export function peopleIn(w: World, d: District): { healthy: number; infected: number } {
-  let healthy = 0;
-  let infected = 0;
+export interface People {
+  healthy: number;
+  /** Infected but showing nothing yet. */
+  infected: number;
+  sick: number;
+}
+
+/** The people in a district's standing homes and shelters, by how they are. */
+export function peopleIn(w: World, d: District): People {
+  const out: People = { healthy: 0, infected: 0, sick: 0 };
   for (const h of w.city.homes) {
     if (h.district !== d.id || h.breached) continue;
-    healthy += h.residents;
-    infected += h.infected;
+    out.healthy += h.residents;
+    out.infected += h.infected;
+    out.sick += h.sick;
   }
   for (const s of w.city.shelters) {
     if (s.district !== d.id || s.overrun) continue;
-    healthy += s.occupants;
-    infected += s.infected;
+    out.healthy += s.occupants;
+    out.infected += s.infected;
+    out.sick += s.sick;
   }
-  return { healthy, infected };
+  return out;
 }
 
-export function cityPeople(w: World): { healthy: number; infected: number } {
-  let healthy = 0;
-  let infected = 0;
+export function cityPeople(w: World): People {
+  const out: People = { healthy: 0, infected: 0, sick: 0 };
   for (const d of w.city.districts) {
     const p = peopleIn(w, d);
-    healthy += p.healthy;
-    infected += p.infected;
+    out.healthy += p.healthy;
+    out.infected += p.infected;
+    out.sick += p.sick;
   }
-  return { healthy, infected };
+  return out;
 }
 
+/** Everyone in a place, whatever their state. */
+export const headcount = (p: Home | Shelter) => ('residents' in p ? p.residents : p.occupants) + p.infected + p.sick;
+
 /** A shelter still taking people in. */
-export const hasRoom = (s: Shelter) => !s.overrun && s.occupants + s.infected < s.capacity;
+export const hasRoom = (s: Shelter) => !s.overrun && headcount(s) < s.capacity;
