@@ -7,6 +7,7 @@ import { isSealed, measuresOf } from '../game/features/measures/queries.ts';
 import { MEASURES } from '../game/features/measures/config.ts';
 import { DistrictNames, type NameSign } from './names.ts';
 import { Agents } from './agents.ts';
+import { SwarmGlow } from './swarm.ts';
 import { Buildings, type Kind } from './buildings.ts';
 import { CameraRig } from './camera.ts';
 import { Ground, type Rgba } from './ground.ts';
@@ -49,6 +50,9 @@ const NIGHT = { sun: 1.7, sunColour: new Color(0x9fb4e6), sky: new Color(0x5a6c9
 /** How much of the night's darkness the scene shows: night is a tint, not a blindfold. */
 const NIGHT_SHADE = 0.35;
 const PAINT_MS = 300;
+/** The swarm haze is full strength zoomed out below this zoom, and fades to this up close. */
+const SWARM_FULL_BELOW = 1.5;
+const SWARM_MIN = 0.35;
 /** Break-ins stay marked on the map this long; only the latest events are looked through. */
 const BREACH_SHOW_S = 12;
 const BREACH_SCAN = 120;
@@ -85,6 +89,7 @@ export class Renderer {
   private readonly buildings: Buildings;
   private readonly agents: Agents;
   private readonly names: DistrictNames;
+  private readonly swarm: SwarmGlow;
   private readonly overhead = new Sketch({ onTop: true, renderOrder: 1000 });
   private readonly sun = new DirectionalLight(0xffffff, DAY.sun);
   private readonly hemi = new HemisphereLight(DAY.sky, DAY.groundLight, DAY.hemi);
@@ -119,6 +124,7 @@ export class Renderer {
     new Trees(this.scene, w.map);
     this.agents = new Agents(this.scene);
     this.names = new DistrictNames(this.scene, w);
+    this.swarm = new SwarmGlow(this.scene, w);
     this.scene.add(this.overhead.mesh);
     stage.append(this.canvas);
     this.resize();
@@ -144,6 +150,7 @@ export class Renderer {
     this.names.scaleFor(this.zoom);
     this.buildings.sync(w, now, view.hospital !== null ? { kind: 'shelter', id: view.hospital } : null);
     this.agents.sync(w, this.zoom, this.animMs / 1000, view.squads);
+    this.swarm.sync(w, now, Math.min(1, Math.max(SWARM_MIN, SWARM_FULL_BELOW / this.zoom)));
     const marks = this.ground.marks.begin();
     const overhead = this.overhead.begin();
     const px = 1 / this.zoom;

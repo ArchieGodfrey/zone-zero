@@ -53,6 +53,11 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    the dead your squads put down. A lab stops while its district is out of control. You can fund
    it, and board up its doors. At 100% the cure rolls out to the worst-hit districts first.
 
+**How it looks.** Zoomed out, everyone is a counter on the map: white dots for people, larger
+pulsing yellow-green dots for the sick, red dots for the dead, blue darts for squads. A red haze
+spreads over the ground wherever the dead gather. Up close they become figures: the dead hunched
+and lurching, the sick slumped, squads in a wedge behind a flag.
+
 **Win:** the cure finishes rolling out. **Lose:** infected, turned and dead pass 60% of the
 city, or average trust falls below 10% and order collapses. **Score:** people saved.
 
