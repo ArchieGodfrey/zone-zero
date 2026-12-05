@@ -158,6 +158,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     inspector.showWard(ward);
     folder.open(el('inspector'));
   };
+  wardLabels.onParty = (ward, size) => sim.sendParty(ward, size);
   controls.onTray = (kind) => tray.toggle(kind ?? tray.current);
   tray.onMore = () => drawer.show('capabilities');
   controls.onAgent = (subject) => inspector.showAgent(subject);

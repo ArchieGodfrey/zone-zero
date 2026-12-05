@@ -4657,6 +4657,15 @@ html.compact .directive-grid .d-normal {
   position: absolute;
   left: 0;
   top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.ward-label[hidden] {
+  display: none;
+}
+.ward-head {
   pointer-events: auto;
   display: flex;
   flex-direction: column;
@@ -4673,26 +4682,71 @@ html.compact .directive-grid .d-normal {
   cursor: pointer;
   white-space: nowrap;
 }
-.ward-label small {
+.ward-head small {
   font: 500 10px var(--font);
   letter-spacing: 0;
   text-transform: none;
   color: var(--faint);
 }
-.ward-label[data-status='claimed'],
-.ward-label[data-status='developed'] {
+.ward-label[data-status='claimed'] .ward-head,
+.ward-label[data-status='developed'] .ward-head {
   color: var(--accent);
   border-color: rgba(var(--accent-rgb), 0.6);
 }
-.ward-label[data-status='open'] {
+.ward-label[data-status='open'] .ward-head {
   color: var(--text);
   border-color: var(--good);
 }
 .ward-label[data-status='open'] small {
   color: var(--good);
 }
-.ward-label:hover {
+.ward-head:hover {
   background: rgba(var(--ink-rgb), 0.92);
+}
+.party-cards {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 190px;
+}
+.party-cards > small {
+  text-align: center;
+  color: var(--faint);
+  font: 500 10px var(--font);
+}
+.party-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 6px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: rgba(var(--ink-rgb), 0.92);
+  color: var(--text);
+  font: 600 12px var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+.party-card em {
+  grid-row: span 2;
+  grid-column: 2;
+  grid-row-start: 1;
+  font: 700 15px var(--font-display);
+  font-style: normal;
+  color: var(--accent);
+}
+.party-card span {
+  font: 500 11px var(--font);
+  color: var(--muted);
+}
+.party-card:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.party-card:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* --- Defence upgrade paths --- */
@@ -4946,4 +5000,38 @@ html.compact #tray .cards {
 }
 #topbar .cluster.district .muted {
   color: var(--faint);
+}
+
+/* --- Area order: four plain cards --- */
+.area-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 170px;
+}
+.area-cards button {
+  padding: 9px 12px;
+  border: 1px solid var(--border-strong);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: rgba(var(--ink-rgb), 0.94);
+  color: var(--text);
+  font: 600 13px var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+.area-cards button:hover {
+  border-color: var(--accent);
+}
+.area-cards button.current {
+  background: rgba(var(--accent-rgb), 0.16);
+}
+.area-cards .d-stay {
+  border-left-color: #8fb8ff;
+}
+.area-cards .d-shelter {
+  border-left-color: #4fd1c5;
+}
+.area-cards .d-send-to {
+  border-left-color: #ffc94d;
 }

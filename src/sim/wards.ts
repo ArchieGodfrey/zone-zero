@@ -1,6 +1,6 @@
 import { CELL, WATER } from '../map/grid.ts';
 import { PARTIES, WARDS } from './config.ts';
-import { deployStationedSquad, headcount } from './shelters.ts';
+import { headcount } from './shelters.ts';
 import { isHqShelter } from './supplies.ts';
 import { announceLandmark } from './landmarks.ts';
 import type { Point, Ward, World } from './world.ts';
@@ -153,7 +153,6 @@ export function revealWard(w: World, ward: Ward, report = true): void {
     if (!s.active || s.discovered || wardAt(w, s) !== ward) continue;
     s.discovered = true;
     if (report) announceLandmark(w, s);
-    deployStationedSquad(w, s);
   }
   for (const h of w.homes) if (wardAt(w, h) === ward) w.explored[h.cell] = 1;
   if (report) w.say('find', 'good', wardReport(w, ward), ward);

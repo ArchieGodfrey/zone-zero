@@ -135,15 +135,6 @@ const UNITS: Item[] = [
     cost: (sim) => sim.vehicleCost('van'),
     action: { tool: 'van' },
   },
-  {
-    id: 'lorry',
-    preview: 'lorry',
-    name: VEHICLE_TEXT.lorry.name,
-    blurb: `Moves supplies, ${VEHICLES.lorry.capacity} a trip`,
-    tip: VEHICLE_TEXT.lorry.effect,
-    cost: () => VEHICLES.lorry.cost,
-    action: { unit: 'lorry' },
-  },
   ...(['militia', 'sniper', 'k9'] as const).map(
     (role): Item => ({
       id: role,

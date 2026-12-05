@@ -35,6 +35,7 @@ import { payUpkeep, refundOf, upgradeDefence, type PathIndex } from './defences.
 export const orderCost = (w: World) => Math.ceil(AUTHORITY.orderCost * w.mods.orderCost * (holdsFacility(w, 'radio') ? 0.5 : 1));
 import { applyUpgrade, createShelters, KIND_TRAITS, updateShelters, type UpgradeId } from './shelters.ts';
 import { createSquad, orderDefend, orderSupplyRun, updateSquads } from './squads.ts';
+import { scoutOutbreaks } from './setpieces.ts';
 import { scaleCost, type Cost, type Directive } from './types.ts';
 import { updateVision } from './vision.ts';
 import { updateLure } from './virus.ts';
@@ -98,6 +99,13 @@ export interface LoggedAction {
   tick: number;
   action: Action;
 }
+
+/** Long enough for a van to cross the map; a unit still short of its post by then carries on at night. */
+const SETTLE_TICKS = 3600;
+
+const travelling = (w: World) =>
+  w.squads.some((s) => !s.dead && !s.inside && s.mode === 'move' && s.path !== null) ||
+  w.vehicles.some((v) => !v.dead && v.kind !== 'lorry' && (v.state === 'driving' || v.state === 'evacuating') && v.path !== null);
 
 /** The game's public surface: the UI reads `world` and changes it only through actions. */
 export class Sim {
@@ -169,7 +177,36 @@ export class Sim {
   /** Records and performs an action. Failed actions are recorded too, so replays match exactly. */
   apply(action: Action): unknown {
     this.log.push({ tick: this.world.ticks, action });
-    return this.perform(action);
+    const result = this.perform(action);
+    this.settleUnits();
+    return result;
+  }
+
+  /**
+   * The day is paused, so units ordered by day go straight to their posts: their moves are run
+   * here, units only, and the way each went is kept for the renderer to play back.
+   */
+  private settleUnits(): void {
+    const w = this.world;
+    if (w.phase !== 'day' || w.status !== 'running') return;
+    const trails = new Map<Squad | Vehicle, number[]>();
+    const note = (u: Squad | Vehicle) => {
+      const t = trails.get(u) ?? [];
+      const n = t.length;
+      if (n === 0 || t[n - 2] !== u.x || t[n - 1] !== u.y) t.push(u.x, u.y);
+      trails.set(u, t);
+    };
+    for (let k = 0; k < SETTLE_TICKS && travelling(w); k++) {
+      for (const s of w.squads) if (!s.dead && !s.inside) note(s);
+      for (const v of w.vehicles) if (!v.dead) note(v);
+      updateSquads(w, TICK);
+      updateVehicles(w, TICK);
+    }
+    for (const [u, t] of trails) {
+      note(u);
+      if (t.length > 2) u.trail = t;
+    }
+    scoutOutbreaks(w);
   }
 
   begin(): void {
@@ -565,9 +602,14 @@ export class Sim {
         w.supplyTimer = 0;
         return true;
       }
-      case 'unroute':
+      case 'unroute': {
+        // Its lorry goes with it.
+        const route = w.routes.find((r) => r.id === a.id);
+        const lorry = route ? w.vehicles.find((v) => v.id === route.lorry) : undefined;
+        if (lorry) lorry.dead = true;
         w.routes = w.routes.filter((r) => r.id !== a.id);
         return true;
+      }
       case 'escort':
         return startEscort(w, [...squads(a.squads), ...vehicles(a.vehicles)], a.civilian);
       case 'gather':

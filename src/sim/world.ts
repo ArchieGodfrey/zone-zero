@@ -86,6 +86,8 @@ export interface Squad extends Point {
   cooldown: number;
   path: number[] | null;
   pathIndex: number;
+  /** The way it went to its post by day, x/y pairs: the renderer replays it, the sim ignores it. */
+  trail?: number[];
   /** True while carrying out a player move order, which takes priority over hunting. */
   ordered: boolean;
   mode: SquadMode;
@@ -300,6 +302,8 @@ export interface Vehicle extends Point {
   state: VehicleState;
   path: number[] | null;
   pathIndex: number;
+  /** The way it went to its post by day, x/y pairs: the renderer replays it, the sim ignores it. */
+  trail?: number[];
   /** Where a bus collects people; it keeps shuttling until nobody is left there. */
   /** Patrol cars: stop to fight on the way, or press on and fight only on arrival. */
   engage: boolean;
@@ -435,7 +439,13 @@ export interface Forecast extends Point {
   done: boolean;
   /** What the wave brings, named in its forecast: runners, stalkers, brutes, abominations. */
   traits?: string[];
+  /** An outbreak in a building rather than a wave from the edge: its size and time are unknown until scouted. */
+  outbreak?: boolean;
+  scouted?: boolean;
 }
+
+/** Incidents that only reach you if someone of yours could have seen them. */
+const FOG_SILENT: ReadonlySet<EventKind> = new Set<EventKind>(['outbreak', 'home-breached', 'shelter-attacked', 'shelter-overrun', 'shelter-outbreak', 'barricade-broken', 'squad-overrun', 'breach', 'starving']);
 
 export const AUTHORITY_SOURCES = ['sightings', 'kills', 'quarantines', 'survivors', 'review', 'objectives', 'breaches', 'strikes', 'requests'] as const;
 export type AuthoritySource = (typeof AUTHORITY_SOURCES)[number];
@@ -461,7 +471,6 @@ export interface Mods {
   wardCalm: number;
   earlyWarning: boolean;
   virusIntel: boolean;
-  eradicateEarlier: number;
   samplesSaved: number;
 }
 
@@ -484,7 +493,6 @@ const DEFAULT_MODS: Mods = {
   wardCalm: 1,
   earlyWarning: false,
   virusIntel: false,
-  eradicateEarlier: 0,
   samplesSaved: 0,
 };
 
@@ -719,6 +727,8 @@ export class World {
   }
 
   say(kind: EventKind, severity: Severity, text: string, at?: Point): void {
+    // What happens in an unexplored district happens unseen: no alert, no report.
+    if (at && FOG_SILENT.has(kind) && this.knownCells.length > 0 && !this.knownCells[this.grid.cellAt(at.x, at.y)]) return;
     this.events.emit(this.t, kind, severity, text, at);
   }
 

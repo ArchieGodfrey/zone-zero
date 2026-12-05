@@ -32,6 +32,12 @@ export function phaseAt(minute: number): Phase {
   return 'night';
 }
 
+/** The time of day at some minutes into the run, as HH:MM. */
+export function clockAt(minutes: number): string {
+  const m = (CLOCK.startMinute + Math.floor(minutes)) % MINUTES_PER_DAY;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
 export function clockText(w: World): string {
   const m = minuteOfDay(w);
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;

@@ -21,14 +21,14 @@ const unlock = (id: UnlockId) => (w: World) => grant(w, id, 'a policy');
 export const POLICY_TREES: Record<TreeId, { name: string; leans: string; policies: [Policy, Policy, Policy, Policy]; finisher: Policy }> = {
   martial: {
     name: 'Martial law',
-    leans: 'Eradication',
+    leans: 'Reclaiming the city',
     policies: [
       { name: 'Curfew powers', effect: 'Unlocks the night curfew', apply: unlock('curfew') },
       { name: 'K9 units', effect: 'Unlocks K9 teams, which sniff out carriers', apply: unlock('k9') },
       { name: 'Conscription', effect: 'Squads cost 30% less', apply: (w) => (w.mods.squadCost *= 0.7) },
       { name: 'Live-fire drills', effect: 'Squads and guards hit 10% more often', apply: (w) => (w.mods.squadAccuracy = Math.min(0.3, w.mods.squadAccuracy + 0.1)) },
     ],
-    finisher: { name: 'Iron fist', effect: 'Eradication counts from day 3', apply: (w) => (w.mods.eradicateEarlier += 1) },
+    finisher: { name: 'Iron fist', effect: 'Squads cost a further 20% less', apply: (w) => (w.mods.squadCost *= 0.8) },
   },
   health: {
     name: 'Public health',

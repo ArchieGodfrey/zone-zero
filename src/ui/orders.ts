@@ -1,7 +1,7 @@
 import { wardAt, wardRadius } from '../sim/wards.ts';
 import { pointInPolygon } from '../map/geom.ts';
 import type { Pt } from '../map/types.ts';
-import { ABILITY, SQUAD } from '../sim/config.ts';
+import { SQUAD } from '../sim/config.ts';
 import { directiveAtCell } from '../sim/directives.ts';
 import { homeHeadcount } from '../sim/homes.ts';
 import type { Sim } from '../sim/sim.ts';
@@ -131,11 +131,10 @@ export class OrderBar {
         votes.set(d, (votes.get(d) ?? 0) + 1);
       }
       const current = homes > 0 ? DIRECTIVES.reduce((a, b) => ((votes.get(a) ?? 0) >= (votes.get(b) ?? 0) ? a : b)) : null;
-      sections.push(`<header class="summary"><b>This area</b> ${homes} homes · ${residents} residents · ${people} on the street
-        <button class="link close" data-order="close" aria-label="Close">✕</button></header>
-        ${directiveButtons(current, 'data-directive', true)}
-        <button class="link clear" data-directive="clear" data-tip="Lift this area's order: residents go back to staying at home.">Clear the area order</button>
-        ${this.planning()}`);
+      sections.push(`<div class="area-cards" data-tip="${homes} homes · ${residents} residents · ${people} on the street">${DIRECTIVE_CHOICES.map((c) => {
+        const data = c.id === 'send-to' ? 'data-order="send-to"' : `data-directive="${c.id}"`;
+        return `<button ${data} class="d-${c.id}${c.id === current ? ' current' : ''}">${c.label}</button>`;
+      }).join('')}</div>`);
     }
     const vehicles = sel.vehicles.filter((v) => !v.dead);
     if (squads.length + vehicles.length) sections.push(this.unitOrders(squads, vehicles));
@@ -176,14 +175,6 @@ export class OrderBar {
       <button class="link close" data-order="close" data-tip="Done: back to the build and units dock (Esc or right-click)">✕</button></div>`;
   }
 
-  /** The area's planning options, for whatever has been unlocked. */
-  private planning(): string {
-    const sim = this.sim;
-    const buttons: string[] = [];
-    if (sim.unlocked('vaccinate')) buttons.push(`<button data-order="vaccinate" data-tip="Everyone within ${ABILITY.vaccinate.radius} m of the middle becomes immune.">Vaccinate ${costHtml(ABILITY.vaccinate.cost)}</button>`);
-    return buttons.length ? `<div class="planning"><span class="label">Plans</span>${buttons.join('')}</div>` : '';
-  }
-
   private onAction(e: PointerEvent): void {
     const button = (e.target as HTMLElement).closest('button');
     const sel = this.controls.selection;
@@ -213,8 +204,8 @@ export class OrderBar {
       const before = this.sim.snapshotArea(area);
       this.sim.setAreaDirective(area, directive === 'clear' ? null : (directive as Directive));
       recordUndo('area order', () => this.sim.restoreArea(before));
-      // The order is given; with nobody else selected there is nothing left to do here.
-      this.controls.select(units ? { ...sel, area: null } : null);
+      // A shelter order stays selected so the walks to the shelter show; anything else is done.
+      if (directive !== 'shelter') this.controls.select(units ? { ...sel, area: null } : null);
     }
     this.update(true);
   }

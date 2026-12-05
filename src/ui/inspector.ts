@@ -1,5 +1,5 @@
 import type { Selection } from '../render/renderer.ts';
-import { CAR_AMMO, CURE, DEFENCE, FUEL_TANK, HOME, PARTIES, STRUCTURES, VEHICLES, WARDS } from '../sim/config.ts';
+import { CAR_AMMO, CLOCK, CURE, DEFENCE, FUEL_TANK, HOME, PARTIES, STRUCTURES, VEHICLES, WARDS } from '../sim/config.ts';
 import { researchBlocker, samplesNeeded } from '../sim/progress.ts';
 import { clearSeconds } from '../sim/clearing.ts';
 import { UNLOCKS, UNLOCK_IDS } from '../sim/unlocks.ts';
@@ -321,6 +321,7 @@ ${s.landmark && !s.landmarkClaimed ? `<p class="hint">Secure it to take what is 
       research = `<h3>Cure research</h3>
         <div>${Math.floor(w.vaccineResearch * 100)}% <span class="progress cure"><i style="width:${Math.round(w.vaccineResearch * 100)}%"></i></span> · samples ${w.samples}/${samplesNeeded(w)}</div>
         ${blocker ? `<p class="hint">${esc(blocker)}</p>` : ''}
+        ${w.vaccineResearch < 1 ? `<p class="hint danger">Lab accidents: while research runs, about a ${accidentOdds()}% chance a night that ${CURE.accidentZombies} infected break loose here.</p>` : ''}
         ${w.vaccineResearch >= 1 ? `<button class="primary" data-cure>Release the cure ${costHtml(CURE.releaseCost)}</button>` : ''}`;
     }
     return `<div class="securing">${status}${teaches.length ? `<div class="teaches">Teaches: ${names}</div>` : ''}</div>${research}`;
@@ -519,4 +520,10 @@ ${s.landmark && !s.landmarkClaimed ? `<p class="hint">Secure it to take what is 
     }
     this.refreshedAt = 0;
   }
+}
+
+/** The chance of at least one lab accident over a night of research, from the per-second rate. */
+function accidentOdds(): number {
+  const nightS = (24 * 60 - (CLOCK.nightfallMinute - CLOCK.dayStart)) / CLOCK.minutesPerSecond;
+  return Math.round((1 - (1 - CURE.accidentPerSec) ** nightS) * 100);
 }

@@ -102,6 +102,8 @@ const DRAG_THRESHOLD_PX = 5;
 const ELLIPSE_POINTS = 40;
 /** The largest area one order can cover. */
 const MAX_AREA_RADIUS_M = 150;
+/** The Area tool's cursor: a small circle, which is also the area a plain click picks. */
+const AREA_CURSOR_M = 14;
 const SQUAD_MODE: Record<Squad['mode'], string> = {
   hold: 'Holding',
   hunt: 'Hunting',
@@ -346,8 +348,15 @@ export class Controls {
     this.bindDock();
   }
 
+  /** Choosing another tool from the dock lets go of an area picked with the Area tool. */
+  private dropArea(): void {
+    if (this.selection?.kind === 'group' && this.selection.area) this.select(null);
+    this.lassoArea = null;
+  }
+
   setTool(tool: Tool): void {
     if (tool !== this.tool) this.route = [];
+    if (tool !== 'area' && this.tool === 'area' && !this.pointer) this.lassoArea = null;
     this.tool = tool;
     this.pending = null;
     this.routePreview = null;
@@ -435,7 +444,10 @@ export class Controls {
 
   private bindDock(): void {
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
-      button.addEventListener('click', () => this.setTool(button.dataset.tool as Tool));
+      button.addEventListener('click', () => {
+        this.dropArea();
+        this.setTool(button.dataset.tool as Tool);
+      });
     }
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-speed]')) {
       button.addEventListener('click', () => this.setSpeed(Number(button.dataset.speed)));
@@ -451,7 +463,10 @@ export class Controls {
     });
     // Picking a chip makes it what Tab cycles; picking the active chip again jumps to the next one.
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tray]')) {
-      button.addEventListener('click', () => this.onTray(button.dataset.tray as TrayKind));
+      button.addEventListener('click', () => {
+        this.dropArea();
+        this.onTray(button.dataset.tray as TrayKind);
+      });
     }
     document.getElementById('view-toggle')?.addEventListener('click', () => this.toggleView());
     document.getElementById('rotate-left')?.addEventListener('click', () => this.renderer.rotate(-1));
@@ -550,7 +565,7 @@ export class Controls {
             detail: `${SQUAD_MODE[squad.mode]} · ${Math.floor(squad.hp)}/${squadMaxHp(squad)} HP`,
             icon: 'squad',
           })),
-          ...w.vehicles.map((v): Target => ({
+          ...w.vehicles.filter((v) => v.kind !== 'lorry').map((v): Target => ({
             x: v.x,
             y: v.y,
             selection: { kind: 'group', squads: [], vehicles: [v], area: null },
@@ -752,6 +767,7 @@ export class Controls {
     }
     const g = this.renderer.screenToGround(e.offsetX, e.offsetY);
     const p = this.pointer;
+    if (!p && this.tool === 'area') this.lassoArea = this.circleOnGround({ x0: e.offsetX, y0: e.offsetY, x1: e.offsetX, y1: e.offsetY });
     if (p?.mode === 'press' && Math.hypot(e.clientX - p.px, e.clientY - p.py) > DRAG_THRESHOLD_PX) {
       if (p.lasso) {
         const x0 = e.offsetX - (e.clientX - p.px);
@@ -808,7 +824,7 @@ export class Controls {
       return;
     }
     this.hoverCost =
-      this.tool === 'select' || this.tool === 'barricade' || this.tool === 'wall' || COMMAND_TOOLS.has(this.tool)
+      this.tool === 'select' || this.tool === 'area' || this.tool === 'barricade' || this.tool === 'wall' || COMMAND_TOOLS.has(this.tool)
         ? null
         : VEHICLE_TOOLS.has(this.tool)
           ? this.sim.vehicleCost(this.tool as VehicleKind)
@@ -832,13 +848,16 @@ export class Controls {
     const p = this.pointer;
     this.pointer = null;
     if (p?.mode === 'pan') this.endPan();
-    if (p?.mode === 'press') {
+    if (p?.mode === 'press' && this.tool === 'area') {
+      this.finishLasso(this.circleOnGround({ x0: e.offsetX, y0: e.offsetY, x1: e.offsetX, y1: e.offsetY }));
+      this.setTool('select');
+    } else if (p?.mode === 'press') {
       if (this.isDoubleTap(e.offsetX, e.offsetY, p.touch)) this.zoomBy(e.offsetX, e.offsetY, DOUBLE_TAP_ZOOM);
       this.click(e.offsetX, e.offsetY, p.shift);
     }
     if (p?.mode === 'ellipse') {
       this.lassoArea = null;
-      if (Math.hypot(p.x1 - p.x0, p.y1 - p.y0) < MIN_ELLIPSE_PX) {
+      if (Math.hypot(p.x1 - p.x0, p.y1 - p.y0) < MIN_ELLIPSE_PX && this.tool !== 'area') {
         this.lasso = null;
         this.lassoArea = null;
         this.click(p.x0, p.y0, e.shiftKey);
@@ -1279,8 +1298,8 @@ export class Controls {
       this.sim.world.say('info', 'warn', 'Click a shelter for that order');
       return this.onChange();
     }
-    // The order is given: the selection's order bar has done its job.
-    this.select(null);
+    // The order is given. An area sent to a shelter stays selected so the walks there show.
+    this.select(order === 'send-to' ? sel : null);
   }
 
   /** The selection circle as a ground polygon: centred where the drag began, out to the pointer. */
@@ -1288,7 +1307,7 @@ export class Controls {
     const c = this.renderer.screenToGround(drag.x0, drag.y0);
     const edge = this.renderer.screenToGround(drag.x1, drag.y1);
     // Orders are local: a circle can't cover the city.
-    const r = Math.min(MAX_AREA_RADIUS_M, Math.hypot(edge.x - c.x, edge.y - c.y));
+    const r = Math.min(MAX_AREA_RADIUS_M, Math.max(this.tool === 'area' ? AREA_CURSOR_M : 0, Math.hypot(edge.x - c.x, edge.y - c.y)));
     const out: Pt[] = [];
     for (let i = 0; i < ELLIPSE_POINTS; i++) {
       const a = (i / ELLIPSE_POINTS) * Math.PI * 2;
@@ -1307,7 +1326,7 @@ export class Controls {
     this.lassoArea = null;
     if (area.length < 3) return;
     const squads = this.sim.world.squads.filter((s) => !s.dead && pointInPolygon(s.x, s.y, area));
-    const vehicles = this.sim.world.vehicles.filter((v) => !v.dead && pointInPolygon(v.x, v.y, area));
+    const vehicles = this.sim.world.vehicles.filter((v) => !v.dead && v.kind !== 'lorry' && pointInPolygon(v.x, v.y, area));
     this.select({ kind: 'group', squads, vehicles, area });
   }
 
@@ -1475,7 +1494,7 @@ export class Controls {
   }
 
   private vehicleAtScreen(px: number, py: number): Vehicle | undefined {
-    return this.nearestOnScreen(this.sim.world.vehicles, px, py);
+    return this.nearestOnScreen(this.sim.world.vehicles.filter((v) => v.kind !== 'lorry'), px, py);
   }
 
   private nearestOnScreen<T extends { x: number; y: number; dead: boolean }>(units: T[], px: number, py: number): T | undefined {
@@ -1575,9 +1594,11 @@ export class Controls {
         break;
       }
       case 'b':
+        this.dropArea();
         this.onTray('defences');
         break;
       case 'u':
+        this.dropArea();
         this.onTray('units');
         break;
       case 'r':

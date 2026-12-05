@@ -19,11 +19,18 @@ interface Hint {
 /** Taught the first time each comes up, instead of all at once in the tour. */
 const HINTS: Hint[] = [
   {
-    id: 'plan',
-    target: '#plan',
-    title: 'Planned, not yet paid',
-    body: 'What you place waits here. Confirm to pay for it all and send the crews out; remove anything you changed your mind about.',
-    when: () => document.getElementById('plan')?.hidden === false,
+    id: 'scout',
+    target: '[data-tray="defences"]',
+    title: 'Scout the outbreak',
+    body: 'Nobody knows yet how many infected there are or when they will set off. Open Build, buy a patrol car from the Units tab, then click the outbreak marker: when the car gets there it radios back a report.',
+    when: (sim) => sim.world.forecasts.some((f) => f.outbreak && !f.scouted && !f.done) && !sim.world.vehicles.some((v) => !v.dead && v.kind === 'car'),
+  },
+  {
+    id: 'report',
+    target: '#mission',
+    title: 'The scout report',
+    body: 'Now you know how many are coming and when they set off. Until then, move the people in the red-pulsing buildings along the route: circle them with Area and send them to a shelter.',
+    when: (sim) => sim.world.forecasts.some((f) => f.outbreak && f.scouted && !f.done),
   },
   {
     id: 'secure',
@@ -49,7 +56,7 @@ const HINTS: Hint[] = [
     id: 'wave',
     target: '[data-story="virus"]',
     title: "Tonight's wave",
-    body: 'Its route is drawn on the map: barricades turn it into a lane your gun nests cover. Click a gun nest or watchtower to upgrade it along one of three paths. The Virus tab shows what the waves are becoming.',
+    body: 'Its route is drawn on the map, flowing towards your command post; buildings that pulse red are on it. Barricades turn it into a lane your gun nests cover. The Virus tab shows what the waves are becoming.',
     when: (sim) => sim.world.forecasts.some((f) => f.kind === 'horde' && f.announced && !f.done),
   },
   {
@@ -62,7 +69,7 @@ const HINTS: Hint[] = [
   {
     id: 'night',
     title: 'Night',
-    body: 'Zombies are faster and roam towards lit, occupied homes. New nests break out in the fog, and the virus changes. Lights and watchtowers keep your view.',
+    body: 'Zombies are faster and roam towards lit, occupied homes, and the virus changes. Street lamps and lit windows show your streets; units and watchtowers show what moves on them.',
     when: (sim) => sim.world.nightfallsSeen > 0,
   },
   {
@@ -76,7 +83,7 @@ const HINTS: Hint[] = [
     id: 'army',
     target: '[data-story="army"]',
     title: 'Politics',
-    body: 'The neighbouring councils each want something. Meet their requests for favour, which buys convoys and loaned squads, and brings the relief column sooner. Authority also buys Army powers.',
+    body: 'The neighbouring councils each want something. Meet their requests for favour, which buys convoys and loaned squads. Authority also buys Army powers.',
     when: (sim) => sim.world.wards.filter((k) => k.known).length > 1,
   },
 ];

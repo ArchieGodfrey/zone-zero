@@ -16,6 +16,10 @@ import { approachFrom, waveRoute } from '../sim/setpieces.ts';
 import { nestRange, towerVision } from '../sim/defences.ts';
 import { GUN_NEST, NIGHT as NIGHT_RULES, SETPIECES, SIREN_PREVIEW_M, SUPPORT, SQUAD, VEHICLES, VISION, WATCHTOWER, type StructureKind } from '../sim/config.ts';
 import type { Hotspot } from '../sim/hotspots.ts';
+import { findPath } from '../sim/pathfind.ts';
+import { pointInPolygon } from '../map/geom.ts';
+import { directiveAtCell } from '../sim/directives.ts';
+import { routeTargets } from '../sim/zombies.ts';
 import type { Find, Home, Shelter, Squad, Structure, SupplyRoute, Vehicle, World } from '../sim/world.ts';
 import { Agents } from './agents.ts';
 import { FogClouds } from './fog.ts';
@@ -94,10 +98,15 @@ const SUNSET_MIN = 21 * 60;
 const GRADE_STRENGTH = 0.55;
 const ROUTE_ARC_SEGMENTS = 28;
 const ROUTE_DASH_MS = 700;
+/** Day moves play back at this many metres a second, within these bounds. */
+const TRAIL_SPEED = 90;
+const TRAIL_MIN_MS = 500;
+const TRAIL_MAX_MS = 2500;
 /** The UI accent (quarantine yellow), for things that are the player's to choose. */
 /** Dash length along a wave's lane, in cells, and how fast the dashes march. */
 const LANE_DASH = 6;
-const LANE_STEP_MS = 120;
+const LANE_STEP_MS = 160;
+const THREAT_REFRESH_MS = 300;
 const LANE_COLOUR = 0xff3b47;
 /** Transport routes are drawn in steps this many cells long, each red if the dead are near it. */
 const TRANSPORT_STEP = 4;
@@ -106,6 +115,9 @@ const TRANSPORT_THREAT_M = 25;
 const WARD_LINES_BELOW_ZOOM = 1.1;
 const ACCENT = 0xe8de34;
 const SEND_TO_COLOUR = 0x4fd1c5;
+const PATH_DANGER = 0xff9a2e;
+/** Enough homes' walks to show the way an area's people will go, without a tangle. */
+const SHELTER_PATH_SAMPLES = 8;
 const FLING_MIN_PX_PER_MS = 0.25;
 const FLING_STOP_PX_PER_MS = 0.02;
 const FLING_DECAY_MS = 260;
@@ -119,7 +131,6 @@ const VISION_COLOUR = 0x8fd3ff;
 const PICK_ROUTE_PX = 10;
 /** One colour per resource, shared with the HTML icons. */
 export const RESOURCE_COLOUR: Record<Resource, number> = { supplies: 0xc8a46e + 0x7fd47f + 0xff9f43, ammo: 0xf2c94c, medicine: 0xff5c7a };
-const HORDE_COLOUR = 0xff3b3b;
 const CONVOY_COLOUR = 0x8fd3ff;
 const SUSPECT_COLOUR = 0xff5c7a;
 const SEALED_COLOUR = 0x9aa0a6;
@@ -136,7 +147,7 @@ const DRAFT_REACH: Record<StructureKind, number> = {
   requisition: 6,
 };
 const DAY = { sun: 3.4, sunColour: new Color(0xfff1dc), sky: new Color(0xdfe8ff), groundLight: new Color(0x4a4232), hemi: 1.0 };
-const NIGHT = { sun: 1.3, sunColour: new Color(0x9fb4e6), sky: new Color(0x5a6c9c), groundLight: new Color(0x1a1f2c), hemi: 1.1 };
+const NIGHT = { sun: 1.7, sunColour: new Color(0x9fb4e6), sky: new Color(0x5a6c9c), groundLight: new Color(0x1a1f2c), hemi: 1.35 };
 const NO_SQUADS: ReadonlySet<Squad> = new Set();
 const NO_VEHICLES: ReadonlySet<Vehicle> = new Set();
 
@@ -182,6 +193,10 @@ export class Renderer {
   private readonly hemi = new HemisphereLight(DAY.sky, DAY.groundLight, DAY.hemi);
   private readonly hqAnchor: { x: number; y: number; z: number };
   private shadowReach = 0;
+  private readonly trails = new WeakMap<Squad | Vehicle, { trail: number[]; start: number; length: number; ms: number }>();
+  private threat = { homes: new Set<number>(), shelters: new Set<number>() };
+  private threatAt = 0;
+  private shelterPaths: { key: string; paths: { cells: number[]; danger: boolean }[] } | null = null;
   private flight: Flight | null = null;
   /**
    * Real time that only runs while the game does: map animations move at the same pace at any
@@ -330,6 +345,52 @@ export class Renderer {
   }
 
   frame(w: World, view: View, dtMs: number): void {
+    const restore = this.playTrails(w, performance.now());
+    this.draw(w, view, dtMs);
+    restore();
+  }
+
+  /**
+   * Units sent somewhere by day arrive at once in the sim; here they are shown driving or walking
+   * the way they went, by standing in for their position while the frame is drawn.
+   */
+  private playTrails(w: World, now: number): () => void {
+    const moved: { u: Squad | Vehicle; x: number; y: number }[] = [];
+    for (const u of [...w.squads, ...w.vehicles]) {
+      if (u.dead || !u.trail) continue;
+      let play = this.trails.get(u);
+      if (!play || play.trail !== u.trail) {
+        let length = 0;
+        for (let k = 2; k < u.trail.length; k += 2) length += Math.hypot(u.trail[k] - u.trail[k - 2], u.trail[k + 1] - u.trail[k - 1]);
+        play = { trail: u.trail, start: now, length, ms: Math.min(TRAIL_MAX_MS, Math.max(TRAIL_MIN_MS, (length / TRAIL_SPEED) * 1000)) };
+        this.trails.set(u, play);
+      }
+      const f = (now - play.start) / play.ms;
+      if (f >= 1) continue;
+      let left = (1 - (1 - f) * (1 - f)) * play.length;
+      const t = play.trail;
+      let k = 2;
+      for (; k < t.length; k += 2) {
+        const d = Math.hypot(t[k] - t[k - 2], t[k + 1] - t[k - 1]);
+        if (left <= d) break;
+        left -= d;
+      }
+      if (k >= t.length) continue;
+      const d = Math.hypot(t[k] - t[k - 2], t[k + 1] - t[k - 1]) || 1;
+      moved.push({ u, x: u.x, y: u.y });
+      u.x = t[k - 2] + ((t[k] - t[k - 2]) * left) / d;
+      u.y = t[k - 1] + ((t[k + 1] - t[k - 1]) * left) / d;
+      if ('heading' in u) u.heading = Math.atan2(t[k + 1] - t[k - 1], t[k] - t[k - 2]);
+    }
+    return () => {
+      for (const m of moved) {
+        m.u.x = m.x;
+        m.u.y = m.y;
+      }
+    };
+  }
+
+  private draw(w: World, view: View, dtMs: number): void {
     if (!view.paused) this.animMs += dtMs;
     this.advanceTurn(dtMs);
     this.advanceFlight(dtMs);
@@ -344,7 +405,7 @@ export class Renderer {
     this.light(w);
     this.ground.sync(w, view.debug, now);
     const building = sel?.kind === 'shelter' ? { kind: 'shelter' as const, id: sel.shelter.id } : sel?.kind === 'home' ? { kind: 'home' as const, id: sel.home.id } : null;
-    this.buildings.sync(w, now, building);
+    this.buildings.sync(w, now, building, this.threatened(w, now));
     this.trees.sync(w, now);
     this.doors.sync(w, now);
     this.agents.sync(w, zoom, this.animMs / 1000, this.rig.iso && settings.ghosts, sel?.kind === 'group' ? new Set(sel.squads) : NO_SQUADS);
@@ -356,12 +417,12 @@ export class Renderer {
     this.units.sync(w, marks, zoom, this.animMs, sel?.kind === 'group' ? new Set(sel.vehicles) : NO_VEHICLES);
     this.fog.sync(w);
     this.drawShots(w);
-    if (settings.routeArcs) this.drawRoutes(w);
     this.drawRoutePreview(view, now);
     // Vision cones matter only at night; by day nothing moves, so they would only clutter the plan.
     if (w.phase === 'night') this.drawSight(w);
     this.drawDrafts(w, view.drafts);
     this.drawSendTo(w);
+    if (sel?.kind === 'group' && sel.area) this.drawShelterPaths(w, sel.area);
     this.drawWards(w, view.layer === 'wards');
     if (view.layer !== 'supplies') this.drawTransport(w);
     if (sel?.kind === 'structure' && !sel.structure.dead) {
@@ -648,22 +709,6 @@ export class Renderer {
     for (const [x, y] of ring) overhead.quad(x - ox, y - oy, 0, x + ox, y + oy, 0, x + ox, y + oy, height, x - ox, y - oy, height, 0xffffff, 0.6);
   }
 
-  /** Animated arcs from each squad and vehicle on the move to where it is going. */
-  /** Dashes run on sim time, so they hold still while the game is paused. */
-  private drawRoutes(w: World): void {
-    const px = 1 / this.zoom;
-    const phase = (this.animMs % ROUTE_DASH_MS) / ROUTE_DASH_MS;
-    const arc = (x0: number, y0: number, x1: number, y1: number, colour: number, alpha: number) =>
-      this.overhead.arc(x0, y0, x1, y1, Math.min(40, Math.hypot(x1 - x0, y1 - y0) * 0.22), 2.5 * px, 9 * px, colour, alpha, ROUTE_ARC_SEGMENTS, phase);
-    const toEnd = (u: { x: number; y: number; path: number[] | null; pathIndex: number }, colour: number) => {
-      if (!u.path || u.pathIndex >= u.path.length) return;
-      const end = u.path[u.path.length - 1];
-      arc(u.x, u.y, w.grid.centreX(end), w.grid.centreY(end), colour, 0.85);
-    };
-    for (const s of w.squads) if (!s.dead) toEnd(s, COLOR.squad);
-    for (const v of w.vehicles) if (!v.dead && v.state !== 'patrolling') toEnd(v, COLOR[v.kind]);
-  }
-
   /** The order being aimed: an arc from the unit to the pointer, always moving to draw the eye. */
   private drawRoutePreview(view: View, now: number): void {
     const p = view.routePreview;
@@ -691,6 +736,31 @@ export class Renderer {
   }
 
   /** Areas sent to one particular shelter: a slow arc from the area to it. */
+  /**
+   * For a selected area sent to shelter: the way its people will walk, a sample of homes each,
+   * orange where a walk crosses the route the dead will take.
+   */
+  private drawShelterPaths(w: World, area: Pt[]): void {
+    const key = `${area[0][0]},${area[0][1]}:${w.directiveVersion}:${w.barricadeVersion}:${this.threatAt}`;
+    if (this.shelterPaths?.key !== key) this.shelterPaths = { key, paths: shelterPaths(w, area, this.dangerCells(w)) };
+    const px = 1 / this.zoom;
+    for (const p of this.shelterPaths.paths) {
+      const pts = p.cells.map((c): Pt => [w.grid.centreX(c), w.grid.centreY(c)]);
+      this.overhead.line(pts, 0.3, Math.max(2, 5 * px), p.danger ? PATH_DANGER : SEND_TO_COLOUR, 0.9, false, false);
+    }
+  }
+
+  /** Cells within a step of any route the dead are on or will take. */
+  private dangerCells(w: World): Set<number> {
+    const out = new Set<number>();
+    const add = (route: readonly number[]) => {
+      for (const c of route) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) out.add(c + dy * w.grid.w + dx);
+    };
+    for (const f of w.forecasts) if (f.kind === 'horde' && f.announced && !f.done) add(waveRoute(w, f));
+    for (const z of w.zombies) if (!z.dead && z.march) add(z.march.slice(z.marchAt ?? 0));
+    return out;
+  }
+
   private drawSendTo(w: World): void {
     const px = 1 / this.zoom;
     const phase = (this.animMs % (ROUTE_DASH_MS * 2)) / (ROUTE_DASH_MS * 2);
@@ -703,11 +773,6 @@ export class Renderer {
     }
   }
 
-  /**
-   * Authority plans on the ground: sector outlines, evacuation corridors, the rings that trip
-   * contingency plans (with the line a fallback plan would build), and homes marked by the player
-   * or the K9 teams.
-   */
   private wardEdges: { x0: number; y0: number; x1: number; y1: number; a: number; b: number }[] | null = null;
 
   /**
@@ -742,19 +807,15 @@ export class Renderer {
     const phase = (this.animMs % (ROUTE_DASH_MS * 2)) / (ROUTE_DASH_MS * 2);
     for (const f of w.forecasts) {
       if (!f.announced || f.done) continue;
-      const colour = f.kind === 'horde' ? HORDE_COLOUR : CONVOY_COLOUR;
+      if (f.kind === 'horde') {
+        // Once the dead set off, the line goes: they are the route now.
+        this.drawLane(w, waveRoute(w, f), px);
+        continue;
+      }
       const from = approachFrom(w, f);
-      this.overhead.arc(from.x, from.y, f.x, f.y, 25, 3 * px, 12 * px, colour, 0.8, ROUTE_ARC_SEGMENTS, phase);
-      marks.ring(f.x, f.y, SETPIECES[f.kind].spreadM * 2, 0.3, 3 * px, colour, 0.85, 48);
-      if (f.kind === 'horde') this.drawLane(w, waveRoute(w, f), px);
+      this.overhead.arc(from.x, from.y, f.x, f.y, 25, 3 * px, 12 * px, CONVOY_COLOUR, 0.8, ROUTE_ARC_SEGMENTS, phase);
+      marks.ring(f.x, f.y, SETPIECES[f.kind].spreadM * 2, 0.3, 3 * px, CONVOY_COLOUR, 0.85, 48);
     }
-    // Groups already on the march: the rest of their route, from the rearmost of them.
-    const marches = new Map<number[], number>();
-    for (const z of w.zombies) {
-      if (z.dead || !z.march) continue;
-      marches.set(z.march, Math.min(marches.get(z.march) ?? Infinity, z.marchAt ?? 0));
-    }
-    for (const [route, at] of marches) this.drawLane(w, route.slice(at), px);
     for (const h of w.homes) {
       if (!h.active || h.breached) continue;
       if (h.suspected && w.explored[h.cell]) marks.ring(h.x, h.y, 5, 0.3, 2.5 * px, SUSPECT_COLOUR, 0.9, 24);
@@ -762,20 +823,59 @@ export class Renderer {
     }
   }
 
-  /** A wave's likely route along the streets: dashes marching towards where it is heading. */
+  /** A wave's route along the streets: a faint road with chevrons flowing towards where it is heading. */
   private drawLane(w: World, route: number[], px: number): void {
     const { grid } = w;
-    const offset = Math.floor((this.animMs / LANE_STEP_MS) % LANE_DASH);
     // Only the part of a route on explored ground is known: it seems to come in from the fog.
     const known = (c: number) => w.knownCells.length === 0 || w.knownCells[c] === 1;
-    for (let k = offset; k + LANE_DASH / 2 < route.length; k += LANE_DASH) {
-      const a = route[k];
-      const b = route[k + LANE_DASH / 2];
-      if (!known(a) || !known(b)) continue;
-      this.overhead.segment(grid.centreX(a), grid.centreY(a), grid.centreX(b), grid.centreY(b), 0.32, Math.max(2.5, 7 * px), LANE_COLOUR, 0.9);
+    const at = (f: number): Pt => {
+      const k = Math.min(route.length - 1, Math.floor(f));
+      const n = Math.min(route.length - 1, k + 1);
+      const t = f - k;
+      return [grid.centreX(route[k]) + (grid.centreX(route[n]) - grid.centreX(route[k])) * t, grid.centreY(route[k]) + (grid.centreY(route[n]) - grid.centreY(route[k])) * t];
+    };
+    for (let k = 0; k + 1 < route.length; k++) {
+      if (!known(route[k]) || !known(route[k + 1])) continue;
+      this.overhead.segment(grid.centreX(route[k]), grid.centreY(route[k]), grid.centreX(route[k + 1]), grid.centreY(route[k + 1]), 0.31, Math.max(1.5, 4 * px), LANE_COLOUR, 0.35);
+    }
+    const offset = ((performance.now() / LANE_STEP_MS) % LANE_DASH + LANE_DASH) % LANE_DASH;
+    const wing = Math.max(3, 9 * px);
+    for (let f = offset; f + 1 < route.length; f += LANE_DASH) {
+      if (!known(route[Math.floor(f)])) continue;
+      const [x, y] = at(f);
+      const [nx, ny] = at(f + 1);
+      const len = Math.hypot(nx - x, ny - y) || 1;
+      const ux = (nx - x) / len;
+      const uy = (ny - y) / len;
+      const tipX = x + ux * wing * 0.6;
+      const tipY = y + uy * wing * 0.6;
+      this.overhead.segment(tipX, tipY, x - ux * wing * 0.5 - uy * wing * 0.7, y - uy * wing * 0.5 + ux * wing * 0.7, 0.32, Math.max(2, 5 * px), LANE_COLOUR, 0.95);
+      this.overhead.segment(tipX, tipY, x - ux * wing * 0.5 + uy * wing * 0.7, y - uy * wing * 0.5 - ux * wing * 0.7, 0.32, Math.max(2, 5 * px), LANE_COLOUR, 0.95);
     }
     const end = route[route.length - 1];
     if (end !== undefined) this.ground.marks.ring(grid.centreX(end), grid.centreY(end), 9, 0.3, 4 * px, LANE_COLOUR, 0.95, 32);
+  }
+
+  /** The occupied buildings the dead will break into on their way, refreshed a few times a second. */
+  private threatened(w: World, now: number): { homes: Set<number>; shelters: Set<number> } {
+    if (now - this.threatAt < THREAT_REFRESH_MS) return this.threat;
+    this.threatAt = now;
+    const homes = new Set<number>();
+    const shelters = new Set<number>();
+    const add = (route: readonly number[]) => {
+      const t = routeTargets(w, route);
+      for (const h of t.homes) if (w.knownCells.length === 0 || w.knownCells[w.homes[h].cell]) homes.add(h);
+      for (const s of t.shelters) shelters.add(s);
+    };
+    for (const f of w.forecasts) if (f.kind === 'horde' && f.announced && !f.done) add(waveRoute(w, f));
+    const marches = new Map<number[], number>();
+    for (const z of w.zombies) {
+      if (z.dead || !z.march) continue;
+      marches.set(z.march, Math.min(marches.get(z.march) ?? Infinity, z.marchAt ?? 0));
+    }
+    for (const [route, at] of marches) add(route.slice(at));
+    this.threat = { homes, shelters };
+    return this.threat;
   }
 
   /**
@@ -1045,4 +1145,36 @@ function wardEdges(w: World): { x0: number; y0: number; x1: number; y1: number; 
     }
   }
   return out;
+}
+
+/** The walks from a sample of an area's homes under a shelter order to the shelter each will use. */
+function shelterPaths(w: World, area: Pt[], danger: Set<number>): { cells: number[]; danger: boolean }[] {
+  const homes = w.homes.filter((h) => h.active && !h.breached && h.doors.length > 0 && pointInPolygon(h.x, h.y, area) && directiveAtCell(w, h.cell) === 'shelter');
+  if (homes.length === 0) return [];
+  const step = Math.max(1, Math.floor(homes.length / SHELTER_PATH_SAMPLES));
+  const out: { cells: number[]; danger: boolean }[] = [];
+  for (let k = 0; k < homes.length && out.length < SHELTER_PATH_SAMPLES; k += step) {
+    const h = homes[k];
+    const target = h.targetShelter >= 0 ? w.shelters[h.targetShelter] : nearestAccepting(w, h);
+    if (!target || target.doors.length === 0) continue;
+    const path = findPath(w.grid, h.doors[0], target.doors[0]);
+    if (!path || path.length < 2) continue;
+    const cells = [h.doors[0], ...path];
+    out.push({ cells, danger: cells.some((c) => danger.has(c)) });
+  }
+  return out;
+}
+
+function nearestAccepting(w: World, at: { x: number; y: number }): Shelter | undefined {
+  let best: Shelter | undefined;
+  let bestD = Infinity;
+  for (const s of w.shelters) {
+    if (!s.active || s.overrun || !s.accepting) continue;
+    const d = Math.hypot(s.x - at.x, s.y - at.y);
+    if (d < bestD) {
+      bestD = d;
+      best = s;
+    }
+  }
+  return best;
 }

@@ -1,18 +1,15 @@
-import { routeFrom } from './setpieces.ts';
+import { scheduleOutbreak } from './setpieces.ts';
 import { createCouncils } from './councils.ts';
 import { chargeUpkeep } from './defences.ts';
 import { chooseLandmarks } from './landmarks.ts';
 import { buildWards, heldWards, payWards, wardPeople } from './wards.ts';
-import { reportOutbreak } from './outbreaks.ts';
 import { updateSetPieces } from './setpieces.ts';
 import { polygonArea } from '../map/geom.ts';
 import { CELL } from '../map/grid.ts';
 import type { PoiKind } from '../map/types.ts';
 import { isHealthy } from './civilians.ts';
 import { dayIndex, elapsedMinutes, updateDarkness } from './clock.ts';
-import { CAMPAIGN, CIVILIAN, CLOCK, CURE, OBJECTIVE_REWARD, SCORE, AUTHORITY, STARTING_LORRIES, STARTING_UNITS, TRAFFIC, SUPPORT } from './config.ts';
-import { board, createVehicle, orderVehicle } from './vehicles.ts';
-import { createSquad } from './squads.ts';
+import { CAMPAIGN, CIVILIAN, CLOCK, CURE, OBJECTIVE_REWARD, SCORE, AUTHORITY, TRAFFIC, SUPPORT } from './config.ts';
 import { spawnTraffic } from './traffic.ts';
 import { placeFinds } from './exploration.ts';
 import { settleRouteFields } from './fields.ts';
@@ -60,52 +57,24 @@ export function startCampaign(w: World): void {
   w.day.population = w.startPopulation;
 
   placeFinds(w);
-  // The crews start inside the command post, coming out through its door when there is work.
-  for (let i = 0; i < STARTING_LORRIES; i++) createVehicle(w, 'lorry', { x: w.hq.x + 4 + i * 3, y: w.hq.y + 4 });
   spawnTraffic(w, Math.min(TRAFFIC.max, Math.round(TRAFFIC.perKm2 * km2)));
   w.virus = { points: 0, favourite: w.rng.pick(BRANCH_IDS) };
   createCouncils(w);
 
   const site = firstOutbreakSite(w);
   const at = { x: grid.centreX(site), y: grid.centreY(site) };
-  // The first outbreak doesn't stay put: it heads for the command post, breaking in along the way.
-  const route = routeFrom(w, site);
-  for (let i = 0; i < CAMPAIGN.visibleZombies; i++) {
-    const p = w.pointIn(site);
-    const z = w.spawnZombie(p.x, p.y);
-    if (route.length > 1) {
-      z.march = route;
-      z.marchAt = 0;
-    }
-  }
-  seedCarriers(w, at, CAMPAIGN.hiddenCarriers);
-  seedDormant(w);
+  // The first outbreak gathers in its building, then sets off for the command post at a time a
+  // scout can find out: until then its route is marked, and people can be moved out of its way.
+  const departs = Math.round(w.rng.range(...CAMPAIGN.firstOutbreakDeparts));
+  scheduleOutbreak(w, site, CAMPAIGN.visibleZombies, elapsedMinutes(w) + departs);
   const place = w.places.describe(at.x, at.y);
-  reportOutbreak(w, at, true);
-  deployStartingUnits(w);
-  w.reveals.push({ ...at, radius: 50, until: Infinity });
-  w.say('outbreak', 'danger', `Outbreak reported ${place}`, at);
+  w.say('outbreak', 'danger', `Outbreak reported ${place}. Its infected will head for the command post: the red line is their route.`, at);
 
   w.objective = w.rng.pick(Object.keys(OBJECTIVES) as ObjectiveId[]);
   w.briefing = briefingFor([place], residents, w.shelters.filter((s) => s.active).length, grid.w * CELL / 1000);
   updateDarkness(w);
   computeVision(w);
   w.status = 'preparing';
-}
-
-/**
- * The police and civil defence already on duty: patrol cars, one heading for the reported attack
- * and one circling the command post, and a van with a squad aboard parked at the command post.
- */
-function deployStartingUnits(w: World): void {
-  for (let i = 0; i < STARTING_UNITS.patrolCars; i++) {
-    const car = createVehicle(w, 'car', w.hq);
-    orderVehicle(w, car, w.hq.x, w.hq.y);
-  }
-  for (let i = 0; i < STARTING_UNITS.squadVans; i++) {
-    const van = createVehicle(w, 'van', { x: w.hq.x - 4, y: w.hq.y + 4 });
-    board(w, van, createSquad(w, van.x, van.y));
-  }
 }
 
 /** The day is over when the player says so: the clock jumps to dusk and the night begins. */
@@ -144,20 +113,7 @@ function nightfall(w: World): void {
   const s = w.stats;
   w.nightMark = { kills: s.kills, turned: s.turned, homesBreached: s.homesBreached, sheltersOverrun: s.sheltersOverrun };
   mutate(w);
-  const nests = CAMPAIGN.nestsPerNight + Math.floor(w.stage / CAMPAIGN.nestEveryNights) + (w.mutations.includes('nests') ? 1 : 0);
-  const places: string[] = [];
-  for (let i = 0; i < nests; i++) {
-    const cell = nestSite(w);
-    if (cell < 0) continue;
-    for (let k = 0; k < CAMPAIGN.nestZombies + CAMPAIGN.nestGrowth * w.stage; k++) {
-      const p = w.pointIn(cell);
-      w.spawnZombie(p.x, p.y);
-    }
-    seedCarriers(w, { x: w.grid.centreX(cell), y: w.grid.centreY(cell) }, CAMPAIGN.nestCarriers + w.stage);
-    reportOutbreak(w, { x: w.grid.centreX(cell), y: w.grid.centreY(cell) }, false);
-    places.push(compass(w, w.grid.centreX(cell), w.grid.centreY(cell)));
-  }
-  w.say('nightfall', 'warn', `Night falls. Unconfirmed reports of attacks ${[...new Set(places)].join(' and ')}.`);
+  w.say('nightfall', 'warn', 'Night falls.');
   headline(w, 'nightfall');
 }
 
@@ -248,9 +204,9 @@ export function checkOutcome(w: World): void {
   }
 }
 
-/** The expansion win: every district held, and no outbreak still running anywhere. */
+/** The expansion win: every district held, and none of the infected left anywhere. */
 export function cityReclaimed(w: World): boolean {
-  return w.wards.length > 0 && heldWards(w).length === w.wards.length && w.outbreaks.every((o) => o.contained);
+  return w.wards.length > 0 && heldWards(w).length === w.wards.length && w.zombies.every((z) => z.dead) && w.forecasts.every((f) => f.done || !f.outbreak);
 }
 
 /** Ends the run in victory by releasing a finished cure across the city. */
@@ -292,15 +248,6 @@ export function goEndless(w: World): boolean {
   return true;
 }
 
-/** Everyone carrying the infection without showing it, wherever they are. The player sees only an estimate. */
-export function hiddenCarriers(w: World): number {
-  let n = 0;
-  for (const c of w.civilians) if (!c.dead && c.incubation >= 0) n++;
-  for (const h of w.homes) n += h.incubating.length;
-  for (const s of w.shelters) n += s.incubating.length;
-  for (const v of w.vehicles) n += v.carriers.length;
-  return n;
-}
 
 export function isEradicated(w: World): boolean {
   return (
@@ -401,36 +348,12 @@ function populate(w: World, homes: Home[], target: number): number {
   return placed;
 }
 
-/** Infects residents of homes near a site; nobody knows who they are until they turn. */
-function seedCarriers(w: World, at: { x: number; y: number }, n: number): void {
-  const nearby = w.homes.filter((h) => h.active && h.residents > 0 && Math.hypot(h.x - at.x, h.y - at.y) <= CAMPAIGN.carrierRadius);
-  for (let i = 0; i < n && nearby.length > 0; i++) {
-    const h = w.rng.pick(nearby);
-    if (h.residents <= 0 || h.immune) continue;
-    h.residents--;
-    h.incubating.push(w.rng.range(...CAMPAIGN.carrierIncubation));
-  }
-}
-
 const usableSite = (w: World, cell: number) => {
   if (cell < 0 || w.exitField.dist[cell] === UNREACHED) return false;
   const x = cell % w.grid.w;
   const y = Math.floor(cell / w.grid.w);
   return Math.min(x, w.grid.w - 1 - x, y, w.grid.h - 1 - y) * CELL >= CAMPAIGN.minSiteEdgeMetres;
 };
-
-/** Carriers scattered across the whole city, unaware, who will turn at any time through the week. */
-function seedDormant(w: World): void {
-  // Not right by the cordon: a carrier turning there would be a breach before anyone could act.
-  const homes = w.homes.filter((h) => h.active && h.residents > 1 && usableSite(w, h.cell));
-  const n = Math.round(w.startPopulation * CAMPAIGN.dormantShare);
-  for (let i = 0; i < n && homes.length > 0; i++) {
-    const h = w.rng.pick(homes);
-    if (h.residents <= 1) continue;
-    h.residents--;
-    h.incubating.push(w.rng.range(...CAMPAIGN.dormantIncubation));
-  }
-}
 
 /** Day 1 begins at a hospital within reach of the command post, if there is one. */
 function firstOutbreakSite(w: World): number {
@@ -445,22 +368,3 @@ function firstOutbreakSite(w: World): number {
   return w.grid.nearestOpen(w.grid.cellAt(w.hq.x + 200, w.hq.y), 40);
 }
 
-/** Somewhere nobody is watching, well away from the command post. */
-function nestSite(w: World): number {
-  for (let attempt = 0; attempt < SITE_ATTEMPTS; attempt++) {
-    const h = w.rng.pick(w.homes);
-    if (Math.hypot(h.x - w.hq.x, h.y - w.hq.y) < CAMPAIGN.minNestDistanceFromHq) continue;
-    const cell = w.grid.nearestOpen(h.cell, 15);
-    if (usableSite(w, cell) && w.visible[cell] === 0) return cell;
-  }
-  return -1;
-}
-
-function compass(w: World, x: number, y: number): string {
-  const dx = x - w.map.size / 2;
-  const dy = y - w.map.size / 2;
-  if (Math.hypot(dx, dy) < w.map.size * 0.15) return 'near the centre';
-  const names = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
-  const sector = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
-  return `in the ${names[(sector + 8) % 8]}`;
-}

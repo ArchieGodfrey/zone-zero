@@ -19,7 +19,7 @@ already marching on your command post. The plan behind this shape is in `docs/DI
 
 | Phase | What happens |
 |---|---|
-| Night | Real time, with the speed controls, from dusk to dawn. The night's wave arrives at 21:00; the virus may mutate and new nests break out |
+| Night | Real time, with the speed controls, from dusk to dawn. The night's wave arrives at 21:00 and the virus may mutate |
 | Dawn | A short report on the night; districts pay; upkeep is charged; today's brief is set; tonight's wave is forecast |
 | Day | **Paused.** Plan, build, upgrade, repair, recruit, send exploration parties and annex districts: unlimited actions, limited only by resources. **Survive the night** (top centre, or Space) jumps the clock to dusk |
 
@@ -102,8 +102,8 @@ orders at half authority) and the **fuel depot** (250 supplies, a lorry and a ca
 
 ## 1a. Determinism and replays
 
-Every run is a **scenario**: map + seed. The seed fixes the outbreak sites, hidden carriers, the
-order of mutations, the nests each night, where supplies are hidden, the rival districts and every
+Every run is a **scenario**: map + seed. The seed fixes the first outbreak's building and departure, the
+order of mutations, the waves each night, where supplies are hidden, the rival districts and every
 random roll. The simulation runs in fixed 1/20 s ticks and never reads the wall clock, so **the same
 scenario plus the same actions at the same ticks always plays out identically**.
 
@@ -264,8 +264,8 @@ civilians inside the area, now and later, and keeps an outline and label on the 
 
 ## 3a. Outbreak sites
 
-Every outbreak is marked until it is contained: the first one, nightfall nests, carriers turning in
-homes, shelters or buses, and people turning in the street. Ones the player saw are pinned exactly
+Every outbreak is marked until it is contained: the first one, lab accidents at the hospital,
+carriers turning in homes or shelters, and people turning in the street. Ones the player saw are pinned exactly
 (60 m); ones that happened in the fog show as an *unconfirmed reports* search area (140 m, drawn up
 to 70 m off the real spot). A site is contained once no zombie at all, seen or not, has been within
 it for 20 s; the player is told. The sighted count gains a "+" (and "more out there") while any
@@ -349,7 +349,7 @@ shelter. Each has a **capability from the start**, so the map itself shapes your
 | Building | Capability | Produces |
 |---|---|---|
 | Hospital | **Treatment ward**: infected arrivals are cured (1 medicine each). Capacity ×1.2. Often where the outbreak starts | Medicine 0.08/s |
-| Police station | **Stationed squad** deployed when the zone opens. Armed guards Lv 1 | Ammo 0.5/s |
+| Police station | Armed guards Lv 1 | Ammo 0.5/s |
 | Fire station | **Fire service**: repairs barricades within 90 m (0.5 HP/s per cell, up to 20 cells) | Supplies 0.2/s |
 | Supermarket | Food store | Supplies 0.9/s |
 | Hardware store | Building supplies | Supplies 1.0/s |
@@ -588,18 +588,21 @@ What there is to earn:
 
 The run is shaped so the first hour is learnable and the last day is the climax, not a wind-down.
 
-- **The run is a week.** Day 1 is small: one reported outbreak, one nest at the first nightfall,
-  police patrols already out, private traffic on the roads that thins as fear spreads. The Army
+- **The run is a week.** Day 1 is small: one outbreak in a building, which waits three to five
+  hours after dusk and then sets off along a red route for the command post. No units are placed
+  for you. A unit sent to the outbreak scouts it: until then its size and departure show as `?`.
+  Private traffic on the roads thins as fear spreads. The Army
   can't be asked for anything until day 2: word of the outbreak takes time to reach them.
-  The tutorial is seven steps; everything else is taught by one-off **hints** (`ui/hints.ts`) the
-  first time it matters (the plan bar, securing, panic, the first unlock, tonight's wave, policies,
-  night, forecasts, politics).
+  The tutorial is eight steps and teaches scouting the outbreak with a patrol car; everything else
+  is taught by one-off **hints** (`ui/hints.ts`) the first time it matters (scouting, the scout
+  report, securing, panic, the first unlock, tonight's wave, policies, night, forecasts, politics).
 - **Each dawn** brings the night's report, ward pay, upkeep and a new brief.
 - **Set pieces** (`sim/setpieces.ts`) are announced at dawn and marked on the map and in *Coming
   up*, on a schedule through the week (`SETPIECE_SCHEDULE`): survivors arrive at dusk on days 2, 4
-  and 6, a few of them carriers (screen them); a wave every night from night 2 (see 1.1), with big
-  nights on days 3, 5 and 7. In endless a larger wave comes every night.
-- Nests grow through the week: one more every two nights, a little bigger each night.
+  and 6; a wave every night from night 2 (see 1.1), with big nights on days 3, 5 and 7. In endless
+  a larger wave comes every night.
+- There are no random carriers or nests: new outbreaks come only from the waves and from lab
+  accidents while the cure is researched, a risk the hospital panel shows.
 
 ## 14a. Orders for units and buildings
 

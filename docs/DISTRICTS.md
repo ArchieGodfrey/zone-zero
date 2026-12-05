@@ -171,6 +171,38 @@ Each stage leaves the game playable with the tests green.
 - **Work crews are removed.** Repair is a button on the building, paid from its district.
 - **Everything on the cut list is removed.** Content stays simple until the core loops are right.
 
+## Playtest round 1
+
+Changes from the first playtest of this design:
+
+- **Labels.** Known districts are named only when zoomed well out. Unexplored labels sit on the
+  fog cloud at each district's middle, so they stay put while the camera pans. Clicking one opens
+  three party cards (small, medium, large); the large party always comes back.
+- **No pre-placed units.** The game starts with no squads, cars or lorries. Lorries exist only as
+  part of a transport route: setting up a route buys its lorry, and only the route is drawn.
+- **No random carriers.** Outbreaks come from the scheduled first outbreak, the nightly waves and
+  lab accidents. Researching the cure risks an accident at the hospital (about half the nights
+  research runs), which lets a few infected loose there. The hospital panel shows the odds.
+- **Unexplored districts are frozen.** Nothing simulates under the fog. Zombies on the march still
+  cross it and still break into occupied homes beside their route.
+- **No alerts from the fog.** Nothing that happens in an unknown district is announced.
+- **The first outbreak is scouted.** It waits in its building for three to five hours after dusk,
+  then sets off for the command post. Until a unit reaches it, its size and departure time show as
+  `?`. A patrol car sent to it radios back a scout report with both.
+- **Routes flow.** A route is a faint red road with chevrons flowing towards the command post.
+  Occupied buildings the dead will break into pulse faintly red. Once the dead set off, the line
+  disappears: they are the route now.
+- **Night lights.** Street lamps and lit windows light small warm pools in the districts you know.
+  The unwatched streets darken only at night.
+- **The Area tool.** The cursor is a small circle; a click picks that small area, and a drag grows
+  it. The card is four plain choices: Carry on, Stay home, Go to shelter, Send to. With a shelter
+  order, the way a sample of its homes will walk is drawn, orange where it crosses a red route.
+  Choosing Select or Build lets go of the area.
+- **Units move on their own.** Units placed by day go straight to their posts; the map plays the
+  trip back instead of drawing an arc. The arc stays on the cursor while aiming.
+- **Tutorial.** It teaches scouting the outbreak with a patrol car, then clearing the homes on the
+  route with the Area tool.
+
 ## Status
 
 All seven stages are built. The game starts at dusk with one district under real fog, the day is a

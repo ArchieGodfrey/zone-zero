@@ -7,7 +7,6 @@ type Toggle = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }
 const TOGGLES: { key: Toggle; label: string; tip: string }[] = [
   { key: 'confirmPlacements', label: 'Confirm placements', tip: 'Builds and squads are drafted first, with their cost shown under your supplies. Enter confirms, Backspace undoes the last one.' },
   { key: 'followOrders', label: 'Follow new orders', tip: 'The camera pans to where a crew, squad or vehicle sets out from when you give an order.' },
-  { key: 'routeArcs', label: 'Show routes', tip: 'Arcs from each crew, squad and vehicle to where it is headed.' },
   { key: 'shadows', label: 'Shadows', tip: 'Sun and moon shadows. Turn off if the game runs slowly.' },
   { key: 'ghosts', label: 'See people through buildings', tip: 'Faint silhouettes of anyone hidden behind a building.' },
   { key: 'alertArrows', label: 'Off-screen alert arrows', tip: 'Arrows at the screen edge pointing to urgent alerts you can’t see.' },

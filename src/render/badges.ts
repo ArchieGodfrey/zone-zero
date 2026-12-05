@@ -1,5 +1,4 @@
 import type { Landmark } from '../sim/world.ts';
-import { SETPIECES } from '../sim/config.ts';
 import type { PoiKind } from '../map/types.ts';
 import { PRODUCTION, SHELTER } from '../sim/config.ts';
 import { headcount, maxHp } from '../sim/shelters.ts';
@@ -10,6 +9,7 @@ import { RESOURCES, type Directive } from '../sim/types.ts';
 import type { Find, Shelter, World } from '../sim/world.ts';
 import { ALERT_STYLE, incidentIcon, STYLE_VAR, type IncidentStyle } from '../ui/incidents.ts';
 import { esc } from '../ui/dom.ts';
+import { forecastText } from '../sim/setpieces.ts';
 import { POI_COLOR, RESOURCE_COLOR, toCss } from './palette.ts';
 
 /** Facilities keep a mark on the map, so the prizes worth expanding towards are easy to spot. */
@@ -267,7 +267,8 @@ export class Badges {
     for (const f of w.forecasts) {
       if (!f.announced || f.done) continue;
       const tag = (this.orderTags[n++] ??= this.makePin('order-tag'));
-      const text = `${f.kind === 'horde' ? `Horde of ~${f.size}` : `${f.size} survivors`} · ${SETPIECES[f.kind].arriveHour}:00`;
+      const said = forecastText(f);
+      const text = `${said.what} · ${said.when}`;
       const key = `forecast:${text}`;
       if (tag.dataset.key !== key) {
         tag.dataset.key = key;

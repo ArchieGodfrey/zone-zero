@@ -4,7 +4,7 @@ import { DEFENCE, NIGHT, AUTHORITY, SUPPORT, VEHICLES, VISION } from './config.t
 import { discoverFinds } from './exploration.ts';
 import { announceLandmark } from './landmarks.ts';
 import { nestDetects, nestLight, nestRange, towerDetects, towerSpotsCarriers, towerVision } from './defences.ts';
-import { deployStationedSquad, headcount, isOpen } from './shelters.ts';
+import { headcount, isOpen } from './shelters.ts';
 import type { World } from './world.ts';
 
 /**
@@ -89,7 +89,6 @@ export function computeVision(w: World): void {
     if (s.discovered || !w.visible[grid.cellAt(s.x, s.y)]) continue;
     s.discovered = true;
     announceLandmark(w, s);
-    deployStationedSquad(w, s);
   }
   discoverFinds(w);
 }

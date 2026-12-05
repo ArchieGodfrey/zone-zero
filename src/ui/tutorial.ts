@@ -28,12 +28,21 @@ const STEPS: Step[] = [
   },
   {
     title: 'The red line',
-    body: 'That is the route the infected will take into your district. They break into every occupied building beside it before moving on: move people out of its way, or put barricades and gun nests across it.',
+    body: 'That is the route the infected will take to your command post, once they set off. Buildings pulsing red are on it: the dead break into each one with people inside before moving on.',
   },
   {
     target: '[data-tray="defences"]',
+    title: 'Scout it first',
+    body: 'Open Build, buy a patrol car from the Units tab and click the outbreak marker. When the car gets there it radios back how many infected there are and when they set off.',
+  },
+  {
+    target: '[data-tool="area"]',
+    title: 'Clear the way',
+    body: 'Area circles the homes on the route; send them to a shelter. Their walk is drawn, orange if it crosses the red line.',
+  },
+  {
     title: 'Build',
-    body: 'Defences, support buildings and units, in one menu. Placing is instant and is paid from the stores of the district you build in, shown top left.',
+    body: 'Defences, support buildings and units are in one menu. Placing is instant and is paid from the stores of the district you build in, shown top left.',
   },
   {
     title: 'Night and day',

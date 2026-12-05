@@ -1,5 +1,5 @@
 import { ALERT_COLOR, toCss } from '../render/palette.ts';
-import { ARMY, CAMPAIGN, HOME, SQUAD } from '../sim/config.ts';
+import { ARMY, HOME, SQUAD } from '../sim/config.ts';
 import { EQUIPMENT_TEXT } from '../sim/exploration.ts';
 import { headcount, maxHp } from '../sim/shelters.ts';
 import type { Sim } from '../sim/sim.ts';
@@ -142,9 +142,9 @@ export class SituationPanel {
         };
       case 'edge':
         return {
-          title: 'Horde near the cordon',
+          title: 'Horde near the city edge',
           colour,
-          body: `About <b>${a.count ?? 0}</b> zombies are close to the edge of the cordon. Every one that crosses counts as a breach: <b>${w.day.breaches} / ${CAMPAIGN.breachesAllowed}</b> today, and ${CAMPAIGN.breachesAllowed} loses the run.`,
+          body: `About <b>${a.count ?? 0}</b> zombies are close to the edge of the city. Every one that crosses spreads the infection beyond it: <b>${w.day.breaches}</b> today.`,
           advice: [
             '<b>Barricade</b> the streets between them and the edge (Build menu, then drag a line).',
             'Send squads to intercept.',

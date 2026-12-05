@@ -41,6 +41,7 @@ export function updateCivilians(w: World, dt: number): void {
   for (let k = 0; k < w.civilians.length; k++) {
     const c = w.civilians[k];
     if (c.dead) continue;
+    if (w.knownCells.length > 0 && !w.knownCells[grid.cellAt(c.x, c.y)]) continue;
     const ox = c.x;
     const oy = c.y;
     if (c.incubation >= 0) {

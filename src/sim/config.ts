@@ -297,8 +297,6 @@ export type VehicleKind = 'car' | 'van' | 'apc' | 'lorry';
 export const FUEL_TANK = 40;
 /** Patrol cars carry their own ammo, topped up the same way. */
 export const CAR_AMMO = 40;
-/** Lorries start the run at the command post. */
-export const STARTING_LORRIES = 2;
 
 export const VEHICLES = {
   car: {
@@ -354,34 +352,12 @@ export const PANIC = {
 export const CHECKPOINT = { maxEdgeCells: 8, detectIncubating: 0.6, refundShare: 0.5 } as const;
 
 export const CAMPAIGN = {
-  /** Eradicating every zombie and carrier wins early, from this day on. */
-  eradicationFromDay: 4,
-  breachesAllowed: 12,
-  /** The run is lost if fewer than this share of the starting population is still safe. */
+  /** The run is lost if the people in your districts fall below this share of their peak. */
   fallenBelowShare: 0.25,
   /** The first outbreak: zombies that set out from its building for the command post on night 1. */
-  visibleZombies: 8,
-  /** Residents near the first site already carrying the infection, unseen until they turn. */
-  hiddenCarriers: 5,
-  /**
-   * Share of the whole population already carrying the infection when the run begins, scattered
-   * across the city with long incubations (turning from day 3 to day 7). They surface as outbreaks
-   * through the week, and eradication means finding every one: screening, sheltering, sweeping.
-   */
-  dormantShare: 0.0025,
-  dormantIncubation: [1440, 5040] as [number, number],
-  carrierRadius: 120,
-  carrierIncubation: [20, 70],
-  /** Each nightfall, this many nests (plus one per day) break out somewhere in the fog. */
-  nestsPerNight: 1,
-  nestZombies: 6,
-  /** One more nest every this many nights. */
-  nestEveryNights: 2,
-  /** Extra zombies per nest for each day that has passed. */
-  nestGrowth: 2,
-  /** Hidden carriers seeded in homes around each nest. */
-  nestCarriers: 3,
-  minNestDistanceFromHq: 250,
+  visibleZombies: 10,
+  /** Minutes after dusk on day 1 that the first outbreak sets off: time to move people out of its way. */
+  firstOutbreakDeparts: [180, 300] as [number, number],
   minSiteEdgeMetres: 60,
   dawnBonus: { supplies: 210, ammo: 80, medicine: 5 } as Cost,
 } as const;
@@ -392,6 +368,9 @@ export const CURE = {
   researchSeconds: 1440,
   /** Research can't get ahead of the samples: each one is worth this share of the work. */
   samplesNeeded: 12,
+  /** While research runs, the chance each second that a sample gets loose: the only source of new outbreaks. */
+  accidentPerSec: 0.002,
+  accidentZombies: 6,
   /** At this share of the work, a vaccine for area use is ready. */
   vaccineAt: 0.5,
   releaseCost: { medicine: 40 } as Cost,
@@ -452,7 +431,7 @@ export const WARDS = {
 
 export const SETPIECES = {
   /** Survivors arrive at the cordon, a few of them already infected. */
-  convoy: { announceHour: 6, arriveHour: 19, people: 30, carrierShare: 0.1, incubation: [60, 150] as [number, number], spreadM: 12 },
+  convoy: { announceHour: 6, arriveHour: 19, people: 30, spreadM: 12 },
   /** The night's wave: forecast at dawn so the day can be spent getting ready; it comes at nightfall. */
   horde: { announceHour: 6, arriveHour: 21, size: 60, growth: 20, spreadM: 25 },
 } as const;
@@ -483,8 +462,6 @@ export const TRAFFIC = {
   leaveChance: 0.15,
 } as const;
 
-/** The police and civil defence already out when the response begins. */
-export const STARTING_UNITS = { patrolCars: 2, squadVans: 1 } as const;
 
 /** People in shelters taking on duties: scavenging and protecting. */
 export const DUTIES = {
@@ -599,7 +576,7 @@ export const VIRUS = {
 export const PARTIES = {
   small: { cost: { supplies: 40, ammo: 10 } as Cost, chance: 0.5, people: 4 },
   medium: { cost: { supplies: 80, ammo: 25 } as Cost, chance: 0.75, people: 8 },
-  large: { cost: { supplies: 140, ammo: 45 } as Cost, chance: 0.9, people: 14 },
+  large: { cost: { supplies: 140, ammo: 45 } as Cost, chance: 1, people: 14 },
 } as const;
 
 export const EXPLORE = {

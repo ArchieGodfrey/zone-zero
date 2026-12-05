@@ -1,5 +1,5 @@
 import { CELL } from '../map/grid.ts';
-import { elapsedMinutes } from './clock.ts';
+import { clockAt, elapsedMinutes } from './clock.ts';
 import { BARRICADE, BIG_WAVE, DEFENCE, SETPIECE_SCHEDULE, SETPIECES, VIRUS } from './config.ts';
 import { MinHeap, UNREACHED } from './flowfield.ts';
 import { isOccupied } from './shelters.ts';
@@ -7,6 +7,8 @@ import { inTerritory } from './wards.ts';
 import { holdsFacility } from './landmarks.ts';
 
 const EARLY_WARNING_MIN = 14 * 60;
+/** How close a unit has to get to an outbreak's building to scout it. */
+const SCOUT_M = 40;
 import type { Forecast, SetPieceKind, World } from './world.ts';
 
 const MINUTES_PER_DAY = 24 * 60;
@@ -27,6 +29,7 @@ export function updateSetPieces(w: World): void {
   const now = elapsedMinutes(w);
   if (!w.setPiecesPlanned) plan(w);
   for (const f of w.forecasts) {
+    if (f.outbreak && !f.scouted && !f.done) scout(w, f);
     // With the radio station on air, word of tonight's wave comes at dawn.
     const early = f.kind === 'horde' && (holdsFacility(w, 'radio') || w.mods.earlyWarning) ? f.arriveAt - EARLY_WARNING_MIN : f.announceAt;
     if (!f.announced && now >= Math.min(f.announceAt, early)) announce(w, f);
@@ -81,9 +84,9 @@ function arrivalCell(w: World, side: Side): number {
 
 function announce(w: World, f: Forecast): void {
   f.announced = true;
-  const when = `${SETPIECES[f.kind].arriveHour}:00`;
+  const when = clockAt(f.arriveAt);
   if (f.kind === 'convoy') {
-    w.say('setpiece', 'warn', `About ${f.size} survivors from outlying villages will reach the cordon in the ${f.side} around ${when}. Some may be carrying the infection: be ready to screen them.`, f);
+    w.say('setpiece', 'warn', `About ${f.size} survivors from outlying villages will reach the city from the ${f.side} around ${when}. Make room for them.`, f);
   } else {
     // Swarming waves are bigger than planned: the forecast says so.
     if (w.mutations.includes('swarms')) f.size = Math.round(f.size * VIRUS.swarmSize);
@@ -102,14 +105,12 @@ function arrive(w: World, f: Forecast): void {
     return cell >= 0 ? { x: w.grid.centreX(cell), y: w.grid.centreY(cell) } : f;
   };
   if (f.kind === 'convoy') {
-    const carriers = Math.round(f.size * SETPIECES.convoy.carrierShare);
     for (let i = 0; i < f.size; i++) {
       const p = point();
-      const c = w.spawnCivilian(p.x, p.y, 'shelter');
-      if (i < carriers) c.incubation = w.rng.range(...SETPIECES.convoy.incubation);
+      w.spawnCivilian(p.x, p.y, 'shelter');
     }
     w.reveals.push({ x: f.x, y: f.y, radius: spread * 2, until: w.t + 60 });
-    w.say('setpiece', 'warn', `The survivors have reached the cordon in the ${f.side}`, f);
+    w.say('setpiece', 'warn', `The survivors have reached the city from the ${f.side}`, f);
   } else {
     const route = waveRoute(w, f);
     const bosses = bossesIn(w, f);
@@ -128,7 +129,7 @@ function arrive(w: World, f: Forecast): void {
       }
     }
     w.reveals.push({ x: f.x, y: f.y, radius: spread * 2.5, until: w.t + 45 });
-    w.say('setpiece', 'danger', `The wave has broken through the cordon in the ${f.side}`, f);
+    w.say('setpiece', 'danger', f.outbreak ? 'The infected have set off for the command post along the red route' : `The wave has reached the city from the ${f.side}`, f);
   }
 }
 
@@ -147,7 +148,9 @@ const ROUTE_REFRESH_S = 5;
  * built at dusk redraw it, which is the point: streets are lanes, and the player shapes them.
  */
 export function waveRoute(w: World, f: Forecast): number[] {
-  const key = `${w.barricadeVersion}:${Math.floor(w.t / ROUTE_REFRESH_S)}`;
+  let held = 0;
+  for (const s of w.shelters) if (isOccupied(s)) held++;
+  const key = `${w.barricadeVersion}:${held}:${Math.floor(w.t / ROUTE_REFRESH_S)}`;
   const cached = routes.get(f);
   if (cached && cached.key === key) return cached.cells;
   const cells = findRoute(w, w.grid.nearestOpen(w.grid.cellAt(f.x, f.y), 8));
@@ -197,6 +200,50 @@ function findRoute(w: World, from: number): number[] {
   const path: number[] = [];
   for (let c = end; c >= 0; c = prev[c]) path.push(c);
   return path.reverse();
+}
+
+/**
+ * An outbreak in a building: its infected gather there, unseen, and set off for the command post at
+ * `departAt` (minutes into the run). Its route is marked from the start; how many there are and
+ * when they leave is only known once a unit reaches the building and scouts it.
+ */
+export function scheduleOutbreak(w: World, cell: number, size: number, departAt: number): Forecast {
+  const f: Forecast = {
+    id: w.newId(),
+    kind: 'horde',
+    side: 'north',
+    x: w.grid.centreX(cell),
+    y: w.grid.centreY(cell),
+    size,
+    announceAt: elapsedMinutes(w),
+    arriveAt: departAt,
+    announced: true,
+    done: false,
+    outbreak: true,
+    scouted: false,
+  };
+  w.forecasts.push(f);
+  return f;
+}
+
+/** What a forecast says, as far as anyone knows: an outbreak nobody has scouted keeps its size and time hidden. */
+export function forecastText(f: Forecast): { what: string; when: string } {
+  const hidden = f.outbreak && !f.scouted;
+  if (f.kind === 'convoy') return { what: `${f.size} survivors`, when: clockAt(f.arriveAt) };
+  return { what: hidden ? 'Outbreak of ? infected' : `${f.outbreak ? 'Outbreak' : 'Horde'} of ~${f.size}`, when: hidden ? '??:??' : clockAt(f.arriveAt) };
+}
+
+/** Units at an unscouted outbreak report back; by day this runs whenever a unit is moved. */
+export function scoutOutbreaks(w: World): void {
+  for (const f of w.forecasts) if (f.outbreak && !f.scouted && !f.done) scout(w, f);
+}
+
+/** A unit at an outbreak's building scouts it: how many there are, and when they will set off. */
+function scout(w: World, f: Forecast): void {
+  const near = (u: { x: number; y: number; dead: boolean }) => !u.dead && Math.hypot(u.x - f.x, u.y - f.y) <= SCOUT_M;
+  if (!w.squads.some(near) && !w.vehicles.some(near)) return;
+  f.scouted = true;
+  w.say('find', 'warn', `Scout report from ${w.places.describe(f.x, f.y).replace(/^(at|on|in) /, '')}: about ${f.size} infected, setting off for the command post around ${clockAt(f.arriveAt)} along the marked route.`, f);
 }
 
 /** Abominations come from the later nights, one for every so many in the wave. */

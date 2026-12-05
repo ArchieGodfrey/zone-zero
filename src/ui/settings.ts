@@ -6,7 +6,6 @@ export interface Settings {
   /** The camera pans to where a new order sets out from. */
   followOrders: boolean;
   /** Arcs from each unit to where it is headed. */
-  routeArcs: boolean;
   shadows: boolean;
   /** Silhouettes of people hidden behind buildings. */
   ghosts: boolean;
@@ -21,7 +20,6 @@ export interface Settings {
 const DEFAULTS: Settings = {
   confirmPlacements: true,
   followOrders: true,
-  routeArcs: true,
   shadows: true,
   ghosts: true,
   alertArrows: true,

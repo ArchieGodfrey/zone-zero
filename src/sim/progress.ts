@@ -1,3 +1,4 @@
+import { reportOutbreak } from './outbreaks.ts';
 import { CURE } from './config.ts';
 import { headcount } from './shelters.ts';
 import { checkAuthorityTiers, grant, isUnlocked } from './unlocks.ts';
@@ -34,7 +35,22 @@ function research(w: World): void {
   const before = w.vaccineResearch;
   w.vaccineResearch = Math.min(researchCap(w), before + ((STEP_S * w.mods.research) / CURE.researchSeconds) * Math.min(1, staff / RESEARCH_FULL_STAFF));
   if (w.vaccineResearch >= CURE.vaccineAt) grant(w, 'vaccinate', 'vaccine research');
+  // Working with live samples is the one way a new outbreak can start: a risk you choose to run.
+  if (w.rng.next() < CURE.accidentPerSec * STEP_S) labAccident(w);
   if (before < 1 && w.vaccineResearch >= 1) w.say('secured', 'good', 'The cure is ready: release it from the hospital to end the outbreak');
+}
+
+/** A sample gets loose in a hospital doing research: the infected break out of it. */
+function labAccident(w: World): void {
+  const lab = w.shelters.find((s) => s.kind === 'hospital' && s.secured && !s.overrun);
+  if (!lab) return;
+  const door = lab.doors.find((d) => w.grid.open(d)) ?? lab.doors[0];
+  for (let i = 0; i < CURE.accidentZombies; i++) {
+    const p = w.pointIn(door);
+    w.spawnZombie(p.x, p.y);
+  }
+  reportOutbreak(w, { x: w.grid.centreX(door), y: w.grid.centreY(door) }, true);
+  w.say('outbreak', 'danger', `A sample got loose in the lab at ${lab.name}: the infected are breaking out`, lab);
 }
 
 /** How far research can get with the samples gathered so far. */

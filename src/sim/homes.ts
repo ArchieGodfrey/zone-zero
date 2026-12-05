@@ -79,6 +79,7 @@ export function updateHomes(w: World, dt: number): void {
 
   for (const h of w.homes) {
     if (!h.active || h.breached) continue;
+    if (w.knownCells.length > 0 && !w.knownCells[h.cell]) continue;
     // Each ward's people act on its own mood: low compliance means people leave whatever they are told.
     const p = localPanic(w, h);
     const selfShelter = p >= bands.uneasy && p < bands.panicked ? ((p - bands.uneasy) / (bands.panicked - bands.uneasy)) * PANIC.selfShelterRate : 0;

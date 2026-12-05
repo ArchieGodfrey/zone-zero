@@ -6,6 +6,7 @@ import { safeInZone } from '../sim/director.ts';
 import { researchBlocker } from '../sim/progress.ts';
 import type { Sim } from '../sim/sim.ts';
 import { esc } from './dom.ts';
+import { forecastText } from '../sim/setpieces.ts';
 
 const MINUTES_PER_DAY = 24 * 60;
 
@@ -23,7 +24,7 @@ export function missionMiniHtml(sim: Sim): string {
   const now = elapsedMinutes(w);
   const parts: string[] = [];
   const next = w.forecasts.find((f) => f.announced && !f.done);
-  if (next) parts.push(`<span class="${next.kind}">${next.kind === 'horde' ? '⚠ Horde' : '⇲ Survivors'} in ${span(Math.max(0, next.arriveAt - now))}</span>`);
+  if (next) parts.push(`<span class="${next.kind}">${next.kind === 'horde' ? (next.outbreak ? '⚠ Outbreak' : '⚠ Horde') : '⇲ Survivors'} ${next.outbreak && !next.scouted ? 'sets off: unknown' : `in ${span(Math.max(0, next.arriveAt - now))}`}</span>`);
   if (w.endless) parts.push(`<b>Endless</b> day ${w.stage + 1}`);
   else {
     parts.push(`<b>${w.outbreaks.filter((o) => o.contained).length}/${w.outbreaks.length}</b> contained`);
@@ -85,9 +86,20 @@ export function missionHtml(sim: Sim): string {
   const coming = w.forecasts
     .filter((f) => f.announced && !f.done)
     .map(
-      (f) => `<li class="forecast ${f.kind}" data-x="${f.x}" data-y="${f.y}" data-tip="Click to look. It arrives at the ${f.side} edge of the city.">
-        <b>${f.kind === 'horde' ? `⚠ Horde of ~${f.size}` : `⇲ ${f.size} survivors`}</b> <em>${span(Math.max(0, f.arriveAt - now))}</em>
-        <span>From the ${f.side}${f.kind === 'convoy' ? ', some infected: screen them' : ': fortify that side'}.</span></li>`,
+      (f) => {
+        const said = forecastText(f);
+        const hidden = f.outbreak && !f.scouted;
+        const note = f.outbreak
+          ? hidden
+            ? 'Send a unit to the outbreak to learn how many and when they set off.'
+            : `Sets off at ${said.when} for the command post: clear the homes on its route.`
+          : f.kind === 'convoy'
+            ? `From the ${f.side}, some infected: screen them.`
+            : `From the ${f.side}: fortify that side.`;
+        return `<li class="forecast ${f.kind}" data-x="${f.x}" data-y="${f.y}" data-tip="Click to look.">
+        <b>${f.kind === 'horde' ? '⚠' : '⇲'} ${esc(said.what)}</b> <em>${hidden ? '?' : span(Math.max(0, f.arriveAt - now))}</em>
+        <span>${note}</span></li>`;
+      },
     )
     .join('');
   return `${coming ? `<ol class="coming">${coming}</ol>` : ''}<ol class="routes">${routes.join('')}</ol><ol class="dangers">${dangers}</ol>`;

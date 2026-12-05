@@ -177,7 +177,8 @@ export class Units {
     const px = 1 / zoom;
     const live = new Set<number>();
     for (const v of w.vehicles) {
-      if (v.dead) continue;
+      // Lorries are part of their transport route: the route is drawn, the lorry is not.
+      if (v.dead || v.kind === 'lorry') continue;
       live.add(v.id);
       let g = this.vehicles.get(v.id);
       if (!g) {

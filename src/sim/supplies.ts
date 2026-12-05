@@ -1,5 +1,6 @@
 import { CAR_AMMO, FUEL_TANK, LARDER_RATIONS, SHELTER, SQUAD, STORES, SUPPLY, VEHICLES } from './config.ts';
 import { findDrivePath } from './pathfind.ts';
+import { createVehicle } from './vehicles.ts';
 import { RESOURCES, emptyStock, type Resource, type Stock } from './types.ts';
 import type { Shelter, Structure, SupplyJob, SupplyRoute, Vehicle, World } from './world.ts';
 
@@ -263,8 +264,13 @@ function refreshRoutePaths(w: World): void {
 }
 
 export function addRoute(w: World, from: string, to: string, resource: Resource): SupplyRoute | undefined {
-  if (from === to || !nodeByRef(w, from) || !nodeByRef(w, to)) return undefined;
-  const route: SupplyRoute = { id: w.newId(), from, to, resource, keep: Math.max(SUPPLY.minTrip * 2, baseWant(w, to, resource) || 60), lorry: -1, path: null, pathVersion: -1 };
+  const start = nodeByRef(w, from);
+  if (from === to || !start || !nodeByRef(w, to)) return undefined;
+  // A route comes with its own lorry, paid for by the district it starts in; the lorry itself is
+  // never shown, only the route it drives.
+  if (!w.spend(VEHICLES.lorry.cost, 'a supply route', start)) return undefined;
+  const lorry = createVehicle(w, 'lorry', start);
+  const route: SupplyRoute = { id: w.newId(), from, to, resource, keep: Math.max(SUPPLY.minTrip * 2, baseWant(w, to, resource) || 60), lorry: lorry.id, path: null, pathVersion: -1 };
   w.routes.push(route);
   w.supplyTimer = 0;
   return route;

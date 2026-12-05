@@ -15,6 +15,10 @@ const REFRESH_MS = 120;
 /** How much of a shelter's identifying colour shows in its walls. */
 const SHELTER_WALL_TINT = 0.3;
 const HQ_TINT = 0xffe0a0;
+/** Buildings the dead will break into on their route pulse faintly red. */
+const THREAT_TINT = 0xff2a2a;
+const THREAT_MIX = 0.6;
+const THREAT_PULSE_MS = 260;
 const MEMORY_TINT = 0x7d8aa3;
 /** Lit windows outshine the dark streets: occupied homes are boosted by up to this at night. */
 const LAMPLIGHT_BOOST = 1.6;
@@ -89,10 +93,11 @@ export class Buildings {
     parent.add(this.mesh);
   }
 
-  sync(w: World, now: number, selected: { kind: Kind; id: number } | null): void {
+  sync(w: World, now: number, selected: { kind: Kind; id: number } | null, threatened: { homes: Set<number>; shelters: Set<number> }): void {
     if (now - this.refreshedAt < REFRESH_MS) return;
     this.refreshedAt = now;
     const flash = Math.floor(now / FLASH_MS) % 2 === 0;
+    const pulse = 0.5 + 0.5 * Math.sin(now / THREAT_PULSE_MS);
     const hq = w.hqBuilding;
     let changed = false;
     for (const e of this.entries) {
@@ -103,15 +108,19 @@ export class Buildings {
         if (h.demolished && !e.flat) this.flatten(e);
         tint = homeTint(w, h, flash);
         if (lampLit(w, h)) {
+          // Lit windows show from anywhere in a district you know, not only where someone watches.
           tint = mix(tint, multiply(tint, HOME_TINT.lamplight), w.dark);
           boost = 1 + (LAMPLIGHT_BOOST - 1) * w.dark;
+          if (!w.visible[h.cell]) tint = dim(tint, 0.85);
+        } else {
+          tint = remember(w, h.cell, tint);
         }
-        tint = remember(w, h.cell, tint);
       } else {
         const s = w.shelters[e.id];
         tint = remember(w, w.grid.cellAt(s.x, s.y), shelterTint(w, s, flash));
         if (s.floodlights && w.dark > 0.2) boost = 1 + 0.5 * w.dark;
       }
+      if ((e.kind === 'home' ? threatened.homes : threatened.shelters).has(e.id)) tint = mix(tint, THREAT_TINT, THREAT_MIX * pulse);
       if (hq && hq.kind === e.kind && hq.id === e.id) tint = mix(tint, HQ_TINT, e.kind === 'home' ? 0.5 : 0.35);
       if (selected && selected.kind === e.kind && selected.id === e.id) boost *= 1.25;
       if (tint === e.tint && boost === e.boost) continue;
@@ -232,7 +241,7 @@ function remember(w: World, cell: number, tint: number): number {
 }
 
 function lampLit(w: World, h: Home): boolean {
-  return w.dark >= 0.15 && w.visible[h.cell] === 1 && h.active && !h.breached && h.residents + h.incubating.length > 0;
+  return w.dark >= 0.15 && (w.visible[h.cell] === 1 || w.knownCells[h.cell] === 1) && h.active && !h.breached && h.residents + h.incubating.length > 0;
 }
 
 function dim(color: number, factor: number): number {

@@ -13,8 +13,11 @@ import { damageVehicle } from './vehicles.ts';
 import type { World, Zombie } from './world.ts';
 
 export function updateZombies(w: World, dt: number): void {
+  const known = w.knownCells;
   for (const z of w.zombies) {
     if (z.dead) continue;
+    // Nothing moves in an unexplored district, except the dead marching in from it.
+    if (!z.march && known.length > 0 && !known[w.grid.cellAt(z.x, z.y)]) continue;
     const ox = z.x;
     const oy = z.y;
     act(w, z, dt);
@@ -150,6 +153,33 @@ function occupiedDoorNear(w: World, cell: number): number {
     }
   }
   return best;
+}
+
+/** The occupied buildings a march along this route would stop to break into. */
+export function routeTargets(w: World, route: readonly number[]): { homes: Set<number>; shelters: Set<number> } {
+  const homes = new Set<number>();
+  const shelters = new Set<number>();
+  const { grid } = w;
+  const seen = new Set<number>();
+  for (const cell of route) {
+    const cx = cell % grid.w;
+    const cy = Math.floor(cell / grid.w);
+    for (let dy = -MARCH_REACH_CELLS; dy <= MARCH_REACH_CELLS; dy++) {
+      for (let dx = -MARCH_REACH_CELLS; dx <= MARCH_REACH_CELLS; dx++) {
+        const x = cx + dx;
+        const y = cy + dy;
+        if (x < 0 || y < 0 || x >= grid.w || y >= grid.h) continue;
+        const c = y * grid.w + x;
+        if (seen.has(c)) continue;
+        seen.add(c);
+        const shelter = w.doorOf[c];
+        if (shelter >= 0 && isOccupied(w.shelters[shelter])) shelters.add(shelter);
+        const home = occupiedHomeAt(w, c);
+        if (home) homes.add(home.id);
+      }
+    }
+  }
+  return { homes, shelters };
 }
 
 /** A wave walks its route; once it reaches the end (or the route is gone) it hunts like any other. */

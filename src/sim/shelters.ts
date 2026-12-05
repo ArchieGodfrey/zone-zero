@@ -12,7 +12,6 @@ import { BARRICADE, NIGHT, PANIC, PRODUCTION, SHELTER, SQUAD, UNSTAFFED_OUTPUT, 
 import { openDoor } from './homes.ts';
 import { headline } from './narrative.ts';
 import { addPanic } from './panic.ts';
-import { createSquad } from './squads.ts';
 import type { Cost, Resource } from './types.ts';
 import type { Civilian, Shelter, World } from './world.ts';
 
@@ -23,7 +22,6 @@ export interface KindTraits {
   capacityMul: number;
   freeGuards: number;
   startsTreating: boolean;
-  stationedSquad: boolean;
   fireCrew: boolean;
   calming: boolean;
   canDispense: boolean;
@@ -33,7 +31,6 @@ const BASE: Omit<KindTraits, 'label' | 'capability'> = {
   capacityMul: 1,
   freeGuards: 0,
   startsTreating: false,
-  stationedSquad: false,
   fireCrew: false,
   calming: false,
   canDispense: false,
@@ -41,7 +38,7 @@ const BASE: Omit<KindTraits, 'label' | 'capability'> = {
 
 export const KIND_TRAITS: Record<PoiKind, KindTraits> = {
   hospital: { ...BASE, label: 'Hospital', capability: 'Treatment ward: cures infected arrivals (1 medicine each)', capacityMul: 1.2, startsTreating: true },
-  police: { ...BASE, label: 'Police station', capability: 'Stationed squad and armed guards', capacityMul: 0.8, freeGuards: 1, stationedSquad: true },
+  police: { ...BASE, label: 'Police station', capability: 'Armed guards', capacityMul: 0.8, freeGuards: 1 },
   fire: { ...BASE, label: 'Fire station', capability: 'Fire crew: repairs barricades within 90 m', capacityMul: 0.8, fireCrew: true },
   school: { ...BASE, label: 'School', capability: 'Large halls: room for many', capacityMul: 1.6 },
   pharmacy: { ...BASE, label: 'Pharmacy', capability: 'Can open a dispensary to treat the infected', capacityMul: 0.6, canDispense: true },
@@ -136,15 +133,6 @@ export function activateShelters(w: World): void {
     s.treatment = traits.startsTreating || w.mods.fieldHospitals;
     refreshAccepting(w, s);
   }
-}
-
-/** Police stations put their officers at your disposal once you have eyes on the station. */
-export function deployStationedSquad(w: World, s: Shelter): void {
-  if (!KIND_TRAITS[s.kind].stationedSquad || s.overrun) return;
-  const door = openDoor(w, s.doors);
-  if (door < 0) return;
-  createSquad(w, w.grid.centreX(door), w.grid.centreY(door));
-  w.say('squad-deployed', 'good', `Officers from ${s.name} are authority by`, s);
 }
 
 export function admit(w: World, s: Shelter, c: Civilian): boolean {
