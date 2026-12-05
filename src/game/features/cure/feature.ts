@@ -5,7 +5,8 @@ import { trueInfection } from '../infection/queries.ts';
 import { spendAuthority } from '../measures/api.ts';
 import { virusMod } from '../virus/queries.ts';
 import { CURE } from './config.ts';
-import { fundingCost, isLab, knowsTurning, workingLabs } from './queries.ts';
+import { cureMod, fundingCost, isLab, knowsTurning, pendingMilestone, workingLabs } from './queries.ts';
+import type { BreakthroughId } from './types.ts';
 
 /**
  * The way out, and it has to be earned: set up labs in hospitals, keep their districts under
@@ -15,7 +16,7 @@ import { fundingCost, isLab, knowsTurning, workingLabs } from './queries.ts';
 export const cure: Feature = {
   name: 'cure',
   init(w) {
-    w.cure = { research: 0, labs: [], samples: 0, foundSeen: 0, killedSeen: 0, cured: w.city.districts.map(() => false), nextRolloutAt: Infinity, funded: 0, studied: 0 };
+    w.cure = { picks: CURE.milestones.map(() => null), research: 0, labs: [], samples: 0, foundSeen: 0, killedSeen: 0, cured: w.city.districts.map(() => false), nextRolloutAt: Infinity, funded: 0, studied: 0 };
   },
   tick(w, dt) {
     const st = w.cure;
@@ -24,12 +25,14 @@ export const cure: Feature = {
     st.foundSeen = found;
     st.killedSeen = w.zombies.killed;
     if (st.research < 1) {
-      const studied = Math.min(st.samples, workingLabs(w).length * CURE.samplesPerSecond * dt);
+      const studied = Math.min(st.samples, workingLabs(w).length * CURE.samplesPerSecond * cureMod(w, 'labSpeed') * dt);
+      const before = st.research;
       st.samples -= studied;
       const knew = knowsTurning(w);
       st.studied += studied;
       if (!knew && knowsTurning(w)) w.say('cure', 'good', 'The labs can now tell how long each sick person has before they turn. Open a sick home to see.');
       st.research = Math.min(1, st.research + studied * CURE.researchPerSample * virusMod(w, 'research'));
+      announceMilestones(w, before);
       if (st.research >= 1) {
         st.nextRolloutAt = w.t;
         w.say('cure', 'good', 'The cure is ready. It is rolling out to the worst-hit districts first.');
@@ -41,7 +44,7 @@ export const cure: Feature = {
     if (waiting.length === 0) return;
     const next = waiting.reduce((a, b) => (trueInfection(w, b) > trueInfection(w, a) ? b : a));
     st.cured[next.id] = true;
-    st.nextRolloutAt = w.t + CURE.rolloutSeconds;
+    st.nextRolloutAt = w.t + CURE.rolloutSeconds * cureMod(w, 'rollout');
     w.say('cure', 'good', `The cure has reached ${next.name}`, next);
   },
 };
@@ -54,6 +57,21 @@ export function openLab(w: World, s: Shelter): boolean {
   return true;
 }
 
+function announceMilestones(w: World, before: number): void {
+  for (const m of CURE.milestones) {
+    if (before < m.at && w.cure.research >= m.at) w.say('cure', 'good', `A breakthrough at ${Math.round(m.at * 100)}%: choose where the labs take it next, in the Cure tab.`);
+  }
+}
+
+/** Takes one of the two breakthroughs on offer at the milestone reached. */
+export function pickBreakthrough(w: World, id: BreakthroughId): boolean {
+  const k = pendingMilestone(w);
+  if (k < 0 || !(CURE.milestones[k].options as BreakthroughId[]).includes(id)) return false;
+  w.cure.picks[k] = id;
+  w.say('cure', 'good', `${CURE.breakthroughs[id].name}: ${CURE.breakthroughs[id].effect.toLowerCase()}.`);
+  return true;
+}
+
 export function fundResearch(w: World): boolean {
   if (w.cure.research >= 1) return false;
   if (w.cure.labs.length === 0) {
@@ -62,6 +80,8 @@ export function fundResearch(w: World): boolean {
   }
   if (!spendAuthority(w, fundingCost(w), 'Funding research')) return false;
   w.cure.funded++;
+  const before = w.cure.research;
   w.cure.research = Math.min(1, w.cure.research + CURE.fund.gain);
+  announceMilestones(w, before);
   return true;
 }

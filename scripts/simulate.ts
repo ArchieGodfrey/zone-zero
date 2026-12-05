@@ -5,6 +5,8 @@ import { parseArgs } from 'node:util';
 import { Sim } from '../src/game/sim.ts';
 import { lostShare } from '../src/game/features/campaign/queries.ts';
 import { cityPeople, peopleIn } from '../src/game/features/city/queries.ts';
+import { CURE } from '../src/game/features/cure/config.ts';
+import { pendingMilestone } from '../src/game/features/cure/queries.ts';
 import { isClear, reported } from '../src/game/features/infection/queries.ts';
 import { linesInto } from '../src/game/features/transport/queries.ts';
 import { buildGrid } from '../src/map/grid.ts';
@@ -79,6 +81,9 @@ function respond(): void {
     if (w.scientists.list.length >= 2) break;
     if (h.ill.length > 0 && !h.breached && !w.scientists.list.some((x) => x.home === h.id)) sim.apply({ kind: 'scientist', home: h.id });
   }
+  const k = pendingMilestone(w);
+  if (k >= 0) sim.apply({ kind: 'breakthrough', id: CURE.milestones[k].options[0] });
+  for (const id of ['extraSquad', 'armour', 'heli'] as const) sim.apply({ kind: 'unlock', id });
   if (w.measures.authority > 200) sim.apply({ kind: 'fund' });
 }
 

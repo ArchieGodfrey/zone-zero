@@ -308,8 +308,9 @@ body:not(.playing) .district-labels {
 /* --- Teaching hints --- */
 .hints {
   position: fixed;
-  left: 16px;
-  bottom: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 70px;
   width: min(340px, 80vw);
   padding: 12px 14px;
   background: var(--panel);
@@ -508,9 +509,6 @@ body:not(.playing) .district-labels {
 .panel dd.danger {
   color: var(--danger);
 }
-.hospital-panel {
-  border-color: #e05570;
-}
 .home-panel {
   border-color: #9be07a;
 }
@@ -559,4 +557,187 @@ body:not(.playing) .district-labels {
 .chip.active {
   border-color: var(--accent);
   color: var(--text);
+}
+
+/* --- Command menu (left) --- */
+.panel.command {
+  left: 10px;
+  right: auto;
+  width: 340px;
+}
+.command header h2 {
+  margin: 0;
+}
+.game-ui .tabs.big {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin: 10px 0 8px;
+}
+.game-ui .tabs.big button {
+  position: relative;
+  padding: 9px 0;
+  font: 600 14px var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.tabs .dot {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.command h3 {
+  margin: 14px 0 6px;
+  font: 600 13px var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.command p {
+  margin: 4px 0;
+  font-size: 12px;
+}
+.cure-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cure-bar .bar {
+  position: relative;
+  flex: 1;
+  height: 10px;
+}
+.cure-bar .tick {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--text);
+  opacity: 0.6;
+}
+.track {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.track li {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 8px;
+  padding: 6px 0 10px;
+  border-left: 2px solid var(--border-strong);
+  margin-left: 18px;
+  padding-left: 0;
+  position: relative;
+}
+.track li em {
+  font: 600 12px var(--font);
+  font-style: normal;
+  color: var(--faint);
+  margin-left: -20px;
+  background: var(--panel-solid);
+  padding: 2px 0;
+  text-align: center;
+}
+.track li.done {
+  border-left-color: var(--good);
+}
+.track li.done em {
+  color: var(--good);
+}
+.track li.now {
+  border-left-color: var(--accent);
+}
+.track li.now em {
+  color: var(--accent);
+}
+.track li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+.track li span,
+.unlocks span,
+.traits span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.track .measures.two {
+  margin-top: 4px;
+}
+.faint {
+  color: var(--faint);
+}
+.accent {
+  color: var(--accent);
+}
+.card {
+  margin: 6px 0;
+  padding: 8px 10px;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.card.picked {
+  border-color: var(--accent);
+}
+.card-head,
+.card-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0;
+}
+.card-head span {
+  color: var(--muted);
+}
+.link {
+  cursor: pointer;
+}
+.link:hover {
+  color: var(--accent);
+}
+.game-ui button.mini {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+.squad-list,
+.unlocks,
+.traits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+}
+.squad-list li {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+.unlocks li,
+.traits li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.unlocks li > div,
+.traits li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.unlocks li.done b {
+  color: var(--good);
+}
+.bar.danger i {
+  background: var(--danger);
 }

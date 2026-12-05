@@ -6,11 +6,13 @@ import type { Point } from './core/types.ts';
 import { World } from './core/world.ts';
 import { begin, campaign } from './features/campaign/feature.ts';
 import { city } from './features/city/feature.ts';
-import { cure, fundResearch, openLab } from './features/cure/feature.ts';
+import { cure, fundResearch, openLab, pickBreakthrough } from './features/cure/feature.ts';
+import type { BreakthroughId } from './features/cure/types.ts';
+import type { UnlockId } from './features/squads/types.ts';
 import { infection } from './features/infection/feature.ts';
 import { boardUp, evacuate, fortify, measures, sendTeam, setAutoLift, setMeasure, strike, terminate } from './features/measures/feature.ts';
 import type { MeasureId, TeamId } from './features/measures/types.ts';
-import { huntWith, moveSquads, squads } from './features/squads/feature.ts';
+import { huntWith, moveSquads, squads, unlock } from './features/squads/feature.ts';
 import { zombies } from './features/zombies/feature.ts';
 import { virus } from './features/virus/feature.ts';
 import { transport } from './features/transport/feature.ts';
@@ -21,7 +23,7 @@ import { testing } from './features/testing/feature.ts';
 export const TICK = 0.05;
 
 /** Set up in this order; ticked in this order (the city has no tick of its own). */
-const FEATURES: Feature[] = [city, zombies, virus, infection, measures, cure, squads, scientists, transport, testing, campaign];
+const FEATURES: Feature[] = [city, zombies, virus, cure, infection, measures, squads, scientists, transport, testing, campaign];
 
 export type Action =
   | { kind: 'begin' }
@@ -37,6 +39,8 @@ export type Action =
   | { kind: 'board-up'; shelter: number }
   | { kind: 'fund' }
   | { kind: 'scientist'; home: number }
+  | { kind: 'breakthrough'; id: BreakthroughId }
+  | { kind: 'unlock'; id: UnlockId }
   | { kind: 'terminate'; home: number };
 
 export interface LoggedAction {
@@ -108,6 +112,10 @@ export class Sim {
         return !!w.city.shelters[action.shelter] && boardUp(w, w.city.shelters[action.shelter]);
       case 'fund':
         return fundResearch(w);
+      case 'breakthrough':
+        return pickBreakthrough(w, action.id);
+      case 'unlock':
+        return unlock(w, action.id);
       case 'scientist':
         return !!w.city.homes[action.home] && sendScientist(w, w.city.homes[action.home]);
       case 'terminate':

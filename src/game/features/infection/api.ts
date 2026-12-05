@@ -1,6 +1,7 @@
 import type { World } from '../../core/world.ts';
 import type { Home, Shelter } from '../city/types.ts';
 import { virusMod } from '../virus/queries.ts';
+import { cureMod } from '../cure/queries.ts';
 import { INFECTION } from './config.ts';
 
 const INFECTION_PACE = (w: World) => virusMod(w, 'incubation');
@@ -28,7 +29,7 @@ export function infect(p: Place, n: number): void {
 
 /** People in a place fall sick, each with their own time to turn; `confirmed` if it happened where everyone could see. */
 export function fallSick(w: World, p: Place, n: number, confirmed = false): void {
-  const pace = INFECTION_PACE(w);
+  const pace = INFECTION_PACE(w) * cureMod(w, 'turnDelay');
   for (let i = 0; i < n; i++) p.ill.push({ since: w.t, turnsAt: w.t + w.rng.range(...INFECTION.sickSeconds) * pace, confirmed });
 }
 

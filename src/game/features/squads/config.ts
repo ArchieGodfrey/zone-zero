@@ -11,3 +11,18 @@ export const SQUADS = {
   /** How long a shot stays drawn. */
   shotSeconds: 0.15,
 } as const;
+
+/**
+ * The army grows by fighting: every one of the dead put down is a point of field experience, spent
+ * on what the squads can do. Authority still pays to send them.
+ */
+export const ARMY = {
+  startSquads: 3,
+  unlocks: {
+    heli: { name: 'Helicopters', cost: 12, effect: 'Teams can fly straight to a district, over the rooftops' },
+    armour: { name: 'Body armour', cost: 10, effect: 'New squads take twice the punishment' },
+    strike: { name: 'Air strike', cost: 15, effect: 'Call a strike on the biggest horde in a district' },
+    extraSquad: { name: 'Another squad', cost: 6, effect: 'One more squad in the field at once', step: 4 },
+  },
+  armourHp: 2,
+} as const;

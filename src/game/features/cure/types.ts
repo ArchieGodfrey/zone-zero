@@ -1,4 +1,11 @@
+export type BreakthroughId = 'rapidTests' | 'contactTracing' | 'antivirals' | 'sedation' | 'fieldLabs' | 'massProduction';
+
+/** What a breakthrough changes: each is a multiplier other features read through `cureMod`. */
+export type CureModId = 'visits' | 'traced' | 'turnDelay' | 'housemateBite' | 'labSpeed' | 'rollout';
+
 export interface CureState {
+  /** The breakthrough picked at each milestone, or null until it is reached and chosen. */
+  picks: (BreakthroughId | null)[];
   /** 0 to 1. At 1 the cure is ready and rolls out. */
   research: number;
   /** Hospitals (shelter ids) you have set up as labs. */

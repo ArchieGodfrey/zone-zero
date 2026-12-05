@@ -7,6 +7,7 @@ import type { World } from '../../core/world.ts';
 import { confirmedIn, headcount } from '../city/queries.ts';
 import type { District, Home } from '../city/types.ts';
 import { contactFactor } from '../measures/queries.ts';
+import { cureMod } from '../cure/queries.ts';
 import { driveTo, roadBetween } from '../transport/api.ts';
 import type { Vehicle } from '../transport/types.ts';
 import { TESTING } from './config.ts';
@@ -105,11 +106,11 @@ function sendVisitors(w: World, d: District, t: DistrictTesting, dt: number): vo
   const day = 1 - w.dark * (1 - TESTING.nightShare);
   const homes = w.transport.homesBy[d.id].map((id) => w.city.homes[id]).filter((h) => !h.breached && headcount(h) > 0);
   const people = homes.reduce((n, h) => n + headcount(h), 0);
-  t.visitCarry += ((TESTING.visitsPerThousand * people) / 1000) * trust * day * contactFactor(w, d) * dt;
+  t.visitCarry += ((TESTING.visitsPerThousand * people) / 1000) * cureMod(w, 'visits') * trust * day * contactFactor(w, d) * dt;
   while (t.visitCarry >= 1) {
     t.visitCarry -= 1;
     if (w.testing.visitors.length >= TESTING.maxVisitors) continue;
-    const hidden = (h: Home) => h.infected * TESTING.hiddenBias * (confirmedIn(h) > 0 ? TESTING.tracedBias : 1);
+    const hidden = (h: Home) => h.infected * TESTING.hiddenBias * (confirmedIn(h) > 0 ? TESTING.tracedBias * cureMod(w, 'traced') : 1);
     const unwell = (h: Home) => (h.ill.length - confirmedIn(h)) * TESTING.unwellBias;
     const weight = (h: Home) => h.residents + hidden(h) + unwell(h) + confirmedIn(h) * TESTING.confirmedBias;
     const home = pickWeighted(w, homes, weight);

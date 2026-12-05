@@ -14,7 +14,7 @@ import { districtNear } from './game/features/city/queries.ts';
 import { el } from './ui/dom.ts';
 import { DistrictPanel } from './ui/features/district.ts';
 import { DistrictLabels } from './ui/features/labels.ts';
-import { HospitalPanel } from './ui/features/hospital.ts';
+import { CommandPanel } from './ui/features/command.ts';
 import { HomePanel } from './ui/features/home.ts';
 import { SquadsPanel } from './ui/features/squads.ts';
 import { navigate, showMenu } from './ui/menu.ts';
@@ -71,18 +71,25 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const controls = new Controls(renderer.canvas, renderer, sim, selection);
   const labels = new DistrictLabels(sim);
   const district = new DistrictPanel(el('district-panel'), sim, selection);
-  const hospital = new HospitalPanel(el('hospital-panel'), sim, selection);
+  const command = new CommandPanel(el('command'), sim, selection, loaded.map.name);
   const home = new HomePanel(el('home-panel'), sim, selection);
   const squads = new SquadsPanel(el('squads-panel'), sim, selection);
   const toasts = new Toasts(el('toasts'));
   const hints = new Hints(el('hints'));
-  const hospitalIds = w.city.shelters.filter((s) => s.kind === 'hospital').map((s) => s.id);
-  let hospitalTurn = 0;
-  topBar.onCure = () => {
-    if (hospitalIds.length === 0) return;
-    const s = w.city.shelters[hospitalIds[hospitalTurn++ % hospitalIds.length]];
-    selection.selectHospital(s.id);
-    renderer.flyTo(s.x, s.y);
+  topBar.onCure = () => command.open('cure');
+  command.onFly = (x, y) => renderer.flyTo(x, y);
+  command.onSquad = (id) => {
+    selection.selectSquads([id]);
+    const s = w.squads.list.find((q) => q.id === id);
+    if (s) renderer.flyTo(s.x, s.y);
+  };
+  controls.onHospital = (id) => {
+    selection.selectHospital(id);
+    command.open('cure', id);
+  };
+  controls.onZombie = (district) => {
+    selection.selectDistrict(district);
+    command.open('army');
   };
   const overlays = new Overlays(sim, loaded.title, loaded.dailyKey);
   overlays.onRetry = () => (location.search === scenario() ? location.reload() : (location.search = scenario()));
@@ -151,7 +158,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     labels.update(renderer, selection.district);
     topBar.update();
     district.update();
-    hospital.update();
+    command.update();
     home.update();
     squads.update();
     toasts.update(w);

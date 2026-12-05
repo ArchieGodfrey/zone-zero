@@ -13,7 +13,7 @@ type Drag = { button: 0 | 2; x: number; y: number; lastX: number; lastY: number;
 
 /**
  * Mouse, touch and keys: left-drag pans, the wheel or a pinch zooms, right-drag turns and tilts.
- * A click selects a squad, a building or a district; right-click sends the selected squads there;
+ * A click selects a squad, one of the dead (the Army tab), a building or a district; right-click sends the selected squads there;
  * Shift-drag boxes squads. A district's sign or any building in it selects the district (a
  * hospital, or a home with sick people in it, opens its own card); empty ground lets go of everything.
  */
@@ -26,6 +26,10 @@ export class Controls {
   private readonly held = new Set<string>();
   private readonly boxEl: HTMLElement;
   onPause: () => void = () => {};
+  /** A hospital was clicked: its lab and the cure. */
+  onHospital: (id: number) => void = () => {};
+  /** One of the dead was clicked, in this district. */
+  onZombie: (district: number) => void = () => {};
 
   constructor(canvas: HTMLCanvasElement, renderer: Renderer, sim: Sim, selection: Selection) {
     this.renderer = renderer;
@@ -128,9 +132,14 @@ export class Controls {
       this.selection.selectSquads(add ? [...this.selection.squads, squad] : [squad]);
       return;
     }
+    const zombie = this.zombieAt(px, py);
+    if (zombie !== undefined) {
+      this.onZombie(zombie);
+      return;
+    }
     const lab = this.renderer.labAt(px, py);
     if (lab !== undefined) {
-      this.selection.selectHospital(lab);
+      this.onHospital(lab);
       return;
     }
     const sign = this.renderer.nameAt(px, py);
@@ -141,7 +150,7 @@ export class Controls {
     const w = this.sim.world;
     const building = this.renderer.buildingAt(px, py);
     if (building?.kind === 'shelter' && w.city.shelters[building.id].kind === 'hospital') {
-      this.selection.selectHospital(building.id);
+      this.onHospital(building.id);
       return;
     }
     if (building?.kind === 'home' && w.city.homes[building.id].ill.length > 0) {
@@ -160,6 +169,24 @@ export class Controls {
     if (this.selection.squads.size === 0) return;
     const to = this.renderer.screenToGround(px, py);
     this.sim.apply({ kind: 'move', squads: [...this.selection.squads], to });
+  }
+
+  /** The district of the zombie under the pointer, if any. */
+  private zombieAt(px: number, py: number): number | undefined {
+    const w = this.sim.world;
+    let best: number | undefined;
+    let bestD = PICK_SQUAD_PX * 0.7;
+    for (const z of w.zombies.list) {
+      if (z.dead) continue;
+      const p = this.renderer.groundToScreen(z.x, z.y);
+      const d = Math.hypot(p.x - px, p.y - py);
+      const cell = w.grid.cellAt(z.x, z.y);
+      if (d < bestD && cell >= 0 && w.city.districtOf[cell] >= 0) {
+        bestD = d;
+        best = w.city.districtOf[cell];
+      }
+    }
+    return best;
   }
 
   private squadAt(px: number, py: number): number | undefined {

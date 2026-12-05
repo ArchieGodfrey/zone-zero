@@ -6,6 +6,7 @@ import type { District, Home, Shelter } from '../city/types.ts';
 import { outAndAbout } from '../transport/queries.ts';
 import { trueInfection } from '../infection/queries.ts';
 import { createSquad, damageSquad } from '../squads/api.ts';
+import { isUnlocked, maxSquads, squadsInField } from '../squads/queries.ts';
 import { damageZombie } from '../zombies/api.ts';
 import { spendAuthority } from './api.ts';
 import { MEASURES } from './config.ts';
@@ -164,6 +165,14 @@ export function fortify(w: World, d: District): boolean {
 /** A team sent to hunt the dead in a district: the faster it gets there, the more it costs. */
 export function sendTeam(w: World, d: District, team: TeamId): boolean {
   const spec = MEASURES.teams[team];
+  if (team === 'heli' && !isUnlocked(w, 'heli')) {
+    w.say('squad', 'warn', 'Helicopters are not unlocked yet');
+    return false;
+  }
+  if (squadsInField(w) >= maxSquads(w)) {
+    w.say('squad', 'warn', `All ${maxSquads(w)} squads are in the field: unlock another, or send one already out`);
+    return false;
+  }
   if (!spendAuthority(w, spec.cost, `A team ${spec.name.toLowerCase()}`)) return false;
   createSquad(w, d, d.id, team);
   return true;
@@ -186,6 +195,10 @@ export function terminate(w: World, h: Home): boolean {
 /** Calls a strike on the biggest horde in a district: everything in the blast dies after a short warning. */
 export function strike(w: World, d: District): boolean {
   const spec = MEASURES.actions.strike;
+  if (!isUnlocked(w, 'strike')) {
+    w.say('measure', 'warn', 'Air strikes are not unlocked yet');
+    return false;
+  }
   const target = biggestHorde(w, d);
   if (!target) {
     w.say('measure', 'warn', `No horde in ${d.name} to strike`);

@@ -32,7 +32,14 @@ export interface Shot {
   t: number;
 }
 
+/** What the army can be given, paid for in field experience. */
+export type UnlockId = 'heli' | 'armour' | 'strike' | 'extraSquad';
+
 export interface SquadsState {
   list: Squad[];
   shots: Shot[];
+  /** Unlocks taken; `extraSquad` may appear more than once. */
+  unlocked: UnlockId[];
+  /** Field experience spent so far: what is left is the dead put down, less this. */
+  experienceSpent: number;
 }

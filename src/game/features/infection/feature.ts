@@ -1,7 +1,7 @@
 import type { Feature } from '../../core/feature.ts';
 import type { World } from '../../core/world.ts';
 import type { District } from '../city/types.ts';
-import { isCured } from '../cure/queries.ts';
+import { cureMod, isCured } from '../cure/queries.ts';
 import { contactFactor, isSealed } from '../measures/queries.ts';
 import { borderFactor } from '../testing/queries.ts';
 import { virusMod } from '../virus/queries.ts';
@@ -104,7 +104,7 @@ function turn(w: World, d: District, p: Place): void {
   w.infection.byDistrict[d.id].turned++;
   const door = p.doors[0];
   spawnZombie(w, w.grid.centreX(door), w.grid.centreY(door));
-  if (isOpen(p)) bite(w, p, Math.round(healthyOf(p) * INFECTION.housemateBite));
+  if (isOpen(p)) bite(w, p, Math.round(healthyOf(p) * INFECTION.housemateBite * cureMod(w, 'housemateBite')));
 }
 
 function recover(here: Place[], dt: number): void {

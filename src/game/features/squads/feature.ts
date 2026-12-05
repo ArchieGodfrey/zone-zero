@@ -8,14 +8,15 @@ import type { Zombie } from '../zombies/types.ts';
 import { MEASURES } from '../measures/config.ts';
 import { clearHome } from '../measures/api.ts';
 import { driveTo } from '../transport/api.ts';
-import { SQUADS } from './config.ts';
-import type { Squad } from './types.ts';
+import { ARMY, SQUADS } from './config.ts';
+import { experience, unlockCost } from './queries.ts';
+import type { Squad, UnlockId } from './types.ts';
 
 /** Squads shoot the nearest zombie they can see; otherwise they hunt their district, or hold their post. */
 export const squads: Feature = {
   name: 'squads',
   init(w) {
-    w.squads = { list: [], shots: [] };
+    w.squads = { list: [], shots: [], unlocked: [], experienceSpent: 0 };
   },
   tick(w, dt) {
     const st = w.squads;
@@ -126,6 +127,20 @@ function go(w: World, s: Squad, to: Point, hunting: boolean): void {
   s.path = goal >= 0 ? findPath(w.grid, w.grid.cellAt(s.x, s.y), goal) : null;
   s.pathAt = 0;
   s.plannedAt = w.t;
+}
+
+/** Spends field experience on an unlock. */
+export function unlock(w: World, id: UnlockId): boolean {
+  const cost = unlockCost(w, id);
+  if (cost === null) return false;
+  if (experience(w) < cost) {
+    w.say('squad', 'warn', `${ARMY.unlocks[id].name} needs ${cost} field experience: put down more of the dead`);
+    return false;
+  }
+  w.squads.experienceSpent += cost;
+  w.squads.unlocked.push(id);
+  w.say('squad', 'good', `${ARMY.unlocks[id].name}: ${ARMY.unlocks[id].effect.toLowerCase()}`);
+  return true;
 }
 
 /** Sends squads to hold a spot, giving up any district they were hunting. */

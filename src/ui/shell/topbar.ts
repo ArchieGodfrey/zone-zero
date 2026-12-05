@@ -2,7 +2,6 @@ import { clockText, dayIndex } from '../../game/core/clock.ts';
 import type { Sim } from '../../game/sim.ts';
 import { lostShare } from '../../game/features/campaign/queries.ts';
 import { CAMPAIGN } from '../../game/features/campaign/config.ts';
-import { fundingCost } from '../../game/features/cure/queries.ts';
 import { workingLabs } from '../../game/features/cure/queries.ts';
 import { averageTrust } from '../../game/features/measures/queries.ts';
 import { VIRUS } from '../../game/features/virus/config.ts';
@@ -21,7 +20,7 @@ export class TopBar {
   private refreshedAt = 0;
   speed: number = 1;
   onSpeed: (speed: number) => void = () => {};
-  /** Clicking the cure readout jumps to a hospital. */
+  /** Clicking the cure readout opens the Cure tab. */
   onCure: () => void = () => {};
 
   constructor(sim: Sim) {
@@ -30,7 +29,6 @@ export class TopBar {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-speed]');
       if (b) this.onSpeed(Number(b.dataset.speed));
     });
-    el('fund').addEventListener('click', () => sim.apply({ kind: 'fund' }));
     el('stats').addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('.stat.cure')) this.onCure();
     });
@@ -57,10 +55,6 @@ export class TopBar {
       <div class="stat cure" data-tip="${cureTip(w)}">
         <b>${percent(w.cure.research)}</b><span>cure · ${Math.floor(w.cure.samples)} samples</span></div>`,
     );
-    const fund = el<HTMLButtonElement>('fund');
-    fund.hidden = w.cure.research >= 1;
-    fund.textContent = `Fund research · ${fundingCost(w)}`;
-    fund.disabled = w.measures.authority < fundingCost(w) || w.cure.labs.length === 0;
   }
 }
 

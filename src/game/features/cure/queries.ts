@@ -2,6 +2,7 @@ import type { World } from '../../core/world.ts';
 import type { District, Shelter } from '../city/types.ts';
 import { trueInfection } from '../infection/queries.ts';
 import { CURE } from './config.ts';
+import type { CureModId } from './types.ts';
 
 export const isCured = (w: World, d: District) => w.cure.cured[d.id] === true;
 
@@ -24,3 +25,15 @@ export const fundingCost = (w: World) => CURE.fund.cost + CURE.fund.costStep * w
 
 /** Whether the labs have studied enough to say when each sick person will turn. */
 export const knowsTurning = (w: World) => w.cure.studied >= CURE.knowTurningAfter;
+
+/** The first milestone research has passed without a breakthrough chosen, or -1. */
+export function pendingMilestone(w: World): number {
+  return CURE.milestones.findIndex((m, k) => w.cure.research >= m.at && w.cure.picks[k] === null);
+}
+
+/** The combined effect of the breakthroughs chosen on one thing; 1 when none touches it. */
+export function cureMod(w: World, id: CureModId): number {
+  let m = 1;
+  for (const p of w.cure.picks) if (p) m *= (CURE.breakthroughs[p].mods as Partial<Record<CureModId, number>>)[id] ?? 1;
+  return m;
+}

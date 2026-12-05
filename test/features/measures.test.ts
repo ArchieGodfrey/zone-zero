@@ -116,6 +116,7 @@ describe('acting now', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     w.measures.authority = 1000;
+    w.squads.unlocked.push('strike');
     w.squads.list = [];
     const home = occupiedHome(w);
     const d = w.city.districts[home.district];
@@ -132,6 +133,7 @@ describe('acting now', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     w.measures.authority = 1000;
+    w.squads.unlocked.push('heli');
     const d = w.city.districts.reduce((a, b) => (Math.hypot(b.x - w.city.hq.x, b.y - w.city.hq.y) > Math.hypot(a.x - w.city.hq.x, a.y - w.city.hq.y) ? b : a));
     assert.ok(sim.apply({ kind: 'team', district: d.id, team: 'foot' }));
     assert.ok(sim.apply({ kind: 'team', district: d.id, team: 'heli' }));

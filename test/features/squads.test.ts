@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createSquad } from '../../src/game/features/squads/api.ts';
 import { spawnZombie } from '../../src/game/features/zombies/api.ts';
+import { ARMY } from '../../src/game/features/squads/config.ts';
+import { experience, maxSquads } from '../../src/game/features/squads/queries.ts';
 import { newSim, run } from '../helpers.ts';
 
 describe('squads', () => {
@@ -37,5 +39,31 @@ describe('squads', () => {
     assert.ok(sim.apply({ kind: 'team', district: d.id, team: 'car' }));
     run(sim, 300);
     assert.ok(z.dead, 'the team found it');
+  });
+});
+
+describe('the army', () => {
+  it('earns field experience from the dead put down, and spends it on unlocks', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    w.measures.authority = 1e6;
+    assert.equal(sim.apply({ kind: 'team', district: 0, team: 'heli' }), false, 'helicopters start locked');
+    assert.equal(sim.apply({ kind: 'unlock', id: 'heli' }), false, 'no experience yet');
+    w.zombies.killed = ARMY.unlocks.heli.cost;
+    assert.ok(sim.apply({ kind: 'unlock', id: 'heli' }));
+    assert.equal(experience(w), 0);
+    assert.ok(sim.apply({ kind: 'team', district: 0, team: 'heli' }));
+  });
+
+  it('keeps only so many squads in the field until another is unlocked', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    w.measures.authority = 1e6;
+    for (let k = 0; k < ARMY.startSquads; k++) assert.ok(sim.apply({ kind: 'team', district: 0, team: 'car' }));
+    assert.equal(sim.apply({ kind: 'team', district: 0, team: 'car' }), false);
+    w.zombies.killed = 100;
+    sim.apply({ kind: 'unlock', id: 'extraSquad' });
+    assert.equal(maxSquads(w), ARMY.startSquads + 1);
+    assert.ok(sim.apply({ kind: 'team', district: 0, team: 'car' }));
   });
 });

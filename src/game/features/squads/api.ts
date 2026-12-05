@@ -2,7 +2,8 @@ import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
 import { MEASURES } from '../measures/config.ts';
 import type { TeamId } from '../measures/types.ts';
-import { SQUADS } from './config.ts';
+import { ARMY, SQUADS } from './config.ts';
+import { isUnlocked } from './queries.ts';
 import type { Squad } from './types.ts';
 
 /** A squad at the command post, sent to hold a spot or to hunt a district. */
@@ -12,7 +13,7 @@ export function createSquad(w: World, post: Point, hunt: number | null = null, t
     x: w.city.hq.x,
     y: w.city.hq.y,
     dead: false,
-    hp: SQUADS.hp,
+    hp: SQUADS.hp * (isUnlocked(w, 'armour') ? ARMY.armourHp : 1),
     cooldown: 0,
     heading: 0,
     post: { ...post },

@@ -36,12 +36,13 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      knowing, more as time goes on and as the virus spreads more easily. They go to the homes
      near the stop. A quarantined stop sends them on to the nearest open one; with every stop
      quarantined, they are turned away.
+   - Every vehicle routes on the real streets' centre lines, keeping to the left-hand lane.
    - Vehicles are small voxel models; zoomed out they become blocks (squares for cars, bars for
      buses and trains). A vehicle with someone visibly sick aboard carries a green marker.
    - Homes with sick people in them are tinted amber (unwell) or green (known).
 3. **You respond, district by district.** Click a district's sign or any building in it. Its
-   panel shows the sick, the turned, the tested infection and trust, with two tabs:
-   - **Standing measures** run until lifted and cost authority while they run:
+   card, on the right, shows the sick, the turned, the tested infection and trust, and its
+   **standing measures**. They are free to start and cost authority while they run:
 
      | Measure    | Effect                                              | Trust                |
      |------------|-----------------------------------------------------|----------------------|
@@ -58,17 +59,11 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
        cars and halve the spread over that border.
      - **Quarantine takes hold.** Ordering it sends everyone home: the district shows
        *Quarantining…* and the border stays open until they are in (at most 20 seconds).
-     - Each harsh measure shows how fast it drains trust and how long until trust is gone, or
-       until a quarantine starts to leak.
-
-   - **Act now** has one-off actions:
-     - **Response team**, sent on foot (20), by car (45) or by helicopter (90): you pay for speed.
-       Its route is drawn. It hunts the dead in the district.
-     - **Evacuate:** the healthy go to shelters elsewhere. The sick stay; untested, hidden
-       infection goes with them.
-     - **Fortify:** boards up every occupied home in the district.
-     - **Strike:** hits the biggest horde in the district after a short warning. People in the
-       blast die too.
+     - Each one shows what it costs in trust an in-game hour, and the clock time trust will run
+       out (or a quarantine start to leak). A running measure can be set to lift itself once
+       trust falls below 50%, 40% or 30%.
+     - A selected district shows every way in and out on the map: the roads its cars take to each
+       neighbour, and its railway or bus routes and stops.
 
    - **Quarantine leaks when trust runs out.** Below 40% trust, a carload breaks out every 20
      seconds or so, taking whoever is in it (infection included) to a neighbouring district. The
@@ -76,17 +71,35 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
 
    Empty ground deselects everything. Selected squads can be moved with right-click. Each
    district under attack raises one alert a minute, with **Send a team by car**.
-4. **Trust decides how well measures work.** A measure's effect scales with the district's
+4. **The command menu, on the left,** runs the efforts that span the whole city. It carries the
+   city's name and the time, and three large tabs (keys 1, 2, 3); a dot on a tab means something
+   there wants you. Each tab has its own currency, earned by doing its job:
+   - **Cure** (research, from samples): the cure bar with its milestones. At 25%, 50% and 75%
+     the labs make a **breakthrough** and you pick one of two, shown as a vertical track with
+     the later choices visible ahead: rapid tests or contact tracing; antivirals (the sick take
+     longer to turn) or sedation (turning bites fewer housemates); field labs (labs twice as
+     fast) or mass production (the cure rolls out twice as fast). **Fund research** is here, and
+     one card per hospital: open a lab, its status, board up, fly to it. Clicking a hospital on
+     the map opens this tab at its card.
+   - **Army** (field experience, one for each of the dead put down): squads in the field and
+     what each is doing (click one to select it and fly there), then orders for the selected
+     district: **station a squad** on foot, by car or by helicopter (it hunts the dead there, or
+     waits for them), **strike**, **evacuate** and **fortify**. Field experience buys
+     **unlocks**: helicopters, body armour, air strikes, and another squad (three to start).
+     Clicking one of the dead on the map selects its district and opens this tab.
+   - **Virus**: its mutations and what each does, progress to the next, and the ways in from
+     outside.
+5. **Trust decides how well measures work.** A measure's effect scales with the district's
    trust. Harsh measures and the turned wear it down; quiet time builds it back.
-5. **Sick homes have their own card.** Clicking a home with sick people in it opens it (a healthy
+6. **Sick homes have their own card.** Clicking a home with sick people in it opens it (a healthy
    home still selects its district). It shows how many are sick and for how long, and once the
    labs have studied enough samples, how long until the first of them turns. Two actions:
    - **Send a scientist (10):** walks from the nearest hospital (or the command post), takes
      samples from the sick and walks them back for the labs. The dead can catch them.
    - **Terminate (30):** a squad drives there and clears the house. Everyone inside dies, sick or
      not, and trust in the district falls hard.
-6. **Research the cure at a hospital.** Hospitals have markers on the map, and clicking one opens
-   its own panel. **Open a lab** there. Labs study **samples**: mainly those scientists bring
+7. **Research the cure at a hospital.** Hospitals have markers on the map; clicking one opens
+   the Cure tab at its card. **Open a lab** there. Labs study **samples**: mainly those scientists bring
    back, plus the cases testing isolates and the dead your squads put down. A lab stops while its
    district is out of control. You can fund it, and board up its doors. Studying enough samples
    also tells you when the sick will turn. At 100% the cure rolls out to the worst-hit districts
@@ -138,7 +151,7 @@ src/
   render/                  three.js: camera, ground and district wash, buildings, figures, trees
   ui/
     shell/                 top bar, controls, selection, toasts, hints, overlays
-    features/              one panel per feature: district, hospital, home, squads, district signs
+    features/              district card, command menu (cure, army, virus), home card, squads, signs
 test/
   features/*.test.ts       one test file per feature, plus the core
 scripts/simulate.ts        a headless run for balancing

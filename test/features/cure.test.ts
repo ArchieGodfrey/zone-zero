@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CURE } from '../../src/game/features/cure/config.ts';
-import { fundingCost, isCured, knowsTurning, workingLabs } from '../../src/game/features/cure/queries.ts';
+import { cureMod, fundingCost, isCured, knowsTurning, pendingMilestone, workingLabs } from '../../src/game/features/cure/queries.ts';
 import { spawnZombie, damageZombie } from '../../src/game/features/zombies/api.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
 
@@ -73,5 +73,20 @@ describe('knowing when the sick turn', () => {
     w.cure.samples = CURE.knowTurningAfter;
     run(sim, CURE.knowTurningAfter / CURE.samplesPerSecond + 1);
     assert.equal(knowsTurning(w), true);
+  });
+});
+
+describe('breakthroughs', () => {
+  it('are offered at each milestone, one of two picked, and change the game', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    assert.equal(pendingMilestone(w), -1);
+    w.cure.research = CURE.milestones[0].at;
+    assert.equal(pendingMilestone(w), 0);
+    assert.equal(sim.apply({ kind: 'breakthrough', id: 'antivirals' }), false, 'not on offer yet');
+    assert.ok(sim.apply({ kind: 'breakthrough', id: 'rapidTests' }));
+    assert.equal(pendingMilestone(w), -1);
+    assert.equal(cureMod(w, 'visits'), 1.5);
+    assert.equal(sim.apply({ kind: 'breakthrough', id: 'contactTracing' }), false, 'the other is gone');
   });
 });

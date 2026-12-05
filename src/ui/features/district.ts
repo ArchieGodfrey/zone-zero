@@ -8,8 +8,8 @@ import { outAndAbout } from '../../game/features/transport/queries.ts';
 import { clockIn, MINUTES_PER_SECOND } from '../../game/core/clock.ts';
 import { TRANSPORT } from '../../game/features/transport/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
-import { fortifyCost, measuresOf, trustDrain } from '../../game/features/measures/queries.ts';
-import type { MeasureId, TeamId } from '../../game/features/measures/types.ts';
+import { measuresOf, trustDrain } from '../../game/features/measures/queries.ts';
+import type { MeasureId } from '../../game/features/measures/types.ts';
 import { esc, percent, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
@@ -19,19 +19,16 @@ const REFRESH_MS = 200;
 const rate = (perSecond: number) => `${((perSecond * 100 * 60) / MINUTES_PER_SECOND).toFixed(0)}% an hour`;
 
 const STANDING: MeasureId[] = ['testing', 'curfew', 'quarantine'];
-const TEAMS: TeamId[] = ['foot', 'car', 'heli'];
-type Tab = 'standing' | 'now';
 
 /**
  * The district panel: what is known about the selected district and how far its people trust
- * you, then two tabs: standing measures that run until lifted, and things done now.
+ * you, and its standing measures, which run until lifted. One-off orders live in the Army tab.
  */
 export class DistrictPanel {
   private readonly root: HTMLElement;
   private readonly sim: Sim;
   private readonly selection: Selection;
   private refreshedAt = 0;
-  private tab: Tab = 'standing';
 
   constructor(root: HTMLElement, sim: Sim, selection: Selection) {
     this.root = root;
@@ -42,11 +39,8 @@ export class DistrictPanel {
       const district = selection.district;
       if (!b || b.disabled || district === null) return;
       const d = b.dataset;
-      if (d.tab) this.tab = d.tab as Tab;
       if (d.autolift) sim.apply({ kind: 'auto-lift', district, measure: d.autolift as MeasureId, below: d.below ? Number(d.below) : null });
       if (d.measure) sim.apply({ kind: 'measure', district, measure: d.measure as MeasureId, on: d.on === '1' });
-      if (d.team) sim.apply({ kind: 'team', district, team: d.team as TeamId });
-      if (d.act === 'evacuate' || d.act === 'fortify' || d.act === 'strike') sim.apply({ kind: d.act, district });
       if (d.close !== undefined) selection.clear();
       this.refreshedAt = 0;
     });
@@ -82,11 +76,8 @@ export class DistrictPanel {
         <dt>Trust</dt><dd><span class="bar ${m.trust < MEASURES.unrestBelow ? 'danger' : ''}"><i style="width:${percent(m.trust)}"></i></span> ${percent(m.trust)}</dd>
         ${this.trustOutlook(d)}
       </dl>
-      <nav class="tabs">
-        <button data-tab="standing" class="${this.tab === 'standing' ? 'active' : ''}">Standing measures</button>
-        <button data-tab="now" class="${this.tab === 'now' ? 'active' : ''}">Act now</button>
-      </nav>
-      ${this.tab === 'standing' ? this.standing(d) : this.now(d)}`;
+      <h3>Standing measures</h3>
+      ${this.standing(d)}`;
   }
 
   private standing(d: District): string {
@@ -130,25 +121,5 @@ export class DistrictPanel {
     if (isClear(w, d)) return '<p class="advice good"><b>No cases left.</b> Testing came back clean: safe to lift the quarantine.</p>';
     if (m.trust < TRANSPORT.breakout.trustBelow) return '<p class="advice danger"><b>The quarantine is leaking.</b> Trust is too low to hold it: carloads are breaking out.</p>';
     return '';
-  }
-
-  private now(d: District): string {
-    const w = this.sim.world;
-    const auth = w.measures.authority;
-    const a = MEASURES.actions;
-    const f = fortifyCost(w, d);
-    const teams = TEAMS.map((id) => {
-      const t = MEASURES.teams[id];
-      return `<button class="measure" data-team="${id}" ${auth < t.cost ? 'disabled' : ''} data-tip="${esc(t.blurb)}"><b>${t.name}</b><span>${esc(t.blurb)}</span><em>${t.cost}</em></button>`;
-    }).join('');
-    return `<h3>Send a response team</h3>
-      <p class="hint">It hunts the dead in ${esc(d.name)}. You pay for how fast it gets there.</p>
-      <div class="measures three">${teams}</div>
-      <h3>Act</h3>
-      <div class="measures one">
-        <button class="measure wide" data-act="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}<small class="trust-cost">Trust −${percent(a.evacuate.trust)} at once</small></span><em>${a.evacuate.cost}</em></button>
-        <button class="measure wide" data-act="fortify" ${f.homes === 0 || auth < f.cost ? 'disabled' : ''}><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)} (${f.homes} homes)</span><em>${f.cost}</em></button>
-        <button class="measure wide" data-act="strike" ${auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}</b><span>${esc(a.strike.blurb)}<small class="trust-cost">Trust −${percent(a.strike.trust)} at once if people die</small></span><em>${a.strike.cost}</em></button>
-      </div>`;
   }
 }

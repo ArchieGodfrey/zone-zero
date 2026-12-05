@@ -63,6 +63,8 @@ only downloads a daily live if its map is missing (e.g. when running locally).
 | Right-click | Send the selected squads there |
 | Space | Begin, then pause (the speed buttons are in the top bar) |
 | Click an amber or green (sick) home | Its card: send a scientist for samples, or terminate it |
+| 1 · 2 · 3 | Command menu: Cure, Army, Virus |
+| Click one of the dead | Army orders for its district |
 | Esc | Deselect |
 
 Click a message at the top of the screen to fly to where it happened. Runs are deterministic: the
@@ -80,7 +82,7 @@ src/game/features/   one folder per system (city, infection, virus, zombies, squ
 src/game/sim.ts      the composition root: the features in order, and the actions the UI can take
 src/render/          three.js: camera, ground and district wash, buildings, figures, trees
 src/ui/shell/        top bar, controls, selection, toasts, hints, overlays
-src/ui/features/     one panel per feature (district, hospital, home, squads, district signs)
+src/ui/features/     district card, command menu (cure, army, virus), home card, squads, signs
 test/features/       one test file per feature
 ```
 
