@@ -16,7 +16,7 @@ import type { MapData } from '../src/map/types.ts';
  * Plays a run headlessly and prints how it goes minute by minute, for balancing. With --respond a
  * simple scripted player plays the way the game teaches: quarantine and test districts with cases,
  * lift the quarantine once testing is clean, test where people come in from outside, send
- * scientists to sick homes, open labs and send response teams; without it nobody acts at all.
+ * scientists to sick homes, open more labs and send response teams; without it nobody acts at all.
  */
 const { values } = parseArgs({
   options: {
@@ -84,7 +84,7 @@ function respond(): void {
   const k = pendingMilestone(w);
   if (k >= 0) sim.apply({ kind: 'breakthrough', id: CURE.milestones[k].options[0] });
   for (const id of ['extraSquad', 'armour', 'heli'] as const) sim.apply({ kind: 'unlock', id });
-  if (w.measures.authority > 200) sim.apply({ kind: 'fund' });
+  if (w.measures.authority > 150) for (const h of w.city.shelters) if (h.kind === 'hospital' && !h.overrun) sim.apply({ kind: 'open-lab', shelter: h.id });
 }
 
 function t(): boolean {

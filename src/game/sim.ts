@@ -6,7 +6,7 @@ import type { Point } from './core/types.ts';
 import { World } from './core/world.ts';
 import { begin, campaign } from './features/campaign/feature.ts';
 import { city } from './features/city/feature.ts';
-import { cure, fundResearch, openLab, pickBreakthrough } from './features/cure/feature.ts';
+import { cure, openLab, pickBreakthrough } from './features/cure/feature.ts';
 import type { BreakthroughId } from './features/cure/types.ts';
 import type { Behaviour, UnlockId } from './features/squads/types.ts';
 import { infection } from './features/infection/feature.ts';
@@ -37,7 +37,6 @@ export type Action =
   | { kind: 'hunt'; squads: number[]; district: number }
   | { kind: 'open-lab'; shelter: number }
   | { kind: 'board-up'; shelter: number }
-  | { kind: 'fund' }
   | { kind: 'scientist'; home: number }
   | { kind: 'breakthrough'; id: BreakthroughId }
   | { kind: 'unlock'; id: UnlockId }
@@ -111,8 +110,6 @@ export class Sim {
         return !!w.city.shelters[action.shelter] && openLab(w, w.city.shelters[action.shelter]);
       case 'board-up':
         return !!w.city.shelters[action.shelter] && boardUp(w, w.city.shelters[action.shelter]);
-      case 'fund':
-        return fundResearch(w);
       case 'breakthrough':
         return pickBreakthrough(w, action.id);
       case 'unlock':

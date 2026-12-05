@@ -22,7 +22,7 @@ import { Controls } from './ui/shell/controls.ts';
 import { Overlays } from './ui/shell/overlays.ts';
 import { Selection } from './ui/shell/selection.ts';
 import { Toasts } from './ui/shell/toasts.ts';
-import { Hints } from './ui/shell/hints.ts';
+import { Pointers } from './ui/shell/pointers.ts';
 import { TopBar } from './ui/shell/topbar.ts';
 import { installTooltips } from './ui/tooltip.ts';
 import './style.css';
@@ -75,7 +75,8 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const home = new HomePanel(el('home-panel'), sim, selection);
   const squads = new SquadsPanel(el('squads-panel'), sim, selection);
   const toasts = new Toasts(el('toasts'));
-  const hints = new Hints(el('hints'));
+  const pointers = new Pointers(el('pointers'));
+  pointers.onGo = (x, y) => renderer.flyTo(x, y);
   topBar.onCure = () => command.open('cure');
   command.onFly = (x, y) => renderer.flyTo(x, y);
   command.onSquad = (id) => {
@@ -102,14 +103,6 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     else if (kind === 'virus') command.open('virus');
     else if (kind === 'squad') command.open('army');
     else renderer.fit();
-  };
-  hints.onDistrict = (id) => {
-    selection.selectDistrict(id);
-    renderer.flyTo(w.city.districts[id].x, w.city.districts[id].y);
-  };
-  hints.onHome = (id) => {
-    selection.selectHome(id);
-    renderer.flyTo(w.city.homes[id].x, w.city.homes[id].y);
   };
   toasts.onSendSquad = (district) => sim.apply({ kind: 'team', district, team: 'car' });
 
@@ -169,7 +162,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     home.update();
     squads.update();
     toasts.update(w);
-    hints.update(w);
+    pointers.update(w, (x, y) => renderer.groundToScreen(x, y));
     overlays.update();
   };
   requestAnimationFrame(tick);

@@ -2,7 +2,7 @@ import { clockText, dayIndex } from '../../game/core/clock.ts';
 import type { Sim } from '../../game/sim.ts';
 import type { Shelter } from '../../game/features/city/types.ts';
 import { CURE } from '../../game/features/cure/config.ts';
-import { fundingCost, isLab, knowsTurning, labStatus, pendingMilestone, workingLabs } from '../../game/features/cure/queries.ts';
+import { isLab, knowsTurning, labCost, labStatus, pendingMilestone, workingLabs } from '../../game/features/cure/queries.ts';
 import type { BreakthroughId } from '../../game/features/cure/types.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
 import { fortifyCost } from '../../game/features/measures/queries.ts';
@@ -85,7 +85,6 @@ export class CommandPanel {
     if (d.tab) this.tab = d.tab as Tab;
     if (d.fold !== undefined) this.collapsed = !this.collapsed;
     if (d.pick) this.sim.apply({ kind: 'breakthrough', id: d.pick as BreakthroughId });
-    if (d.fund !== undefined) this.sim.apply({ kind: 'fund' });
     if (d.lab) this.sim.apply({ kind: 'open-lab', shelter: Number(d.lab) });
     if (d.board) this.sim.apply({ kind: 'board-up', shelter: Number(d.board) });
     if (d.unlock) this.sim.apply({ kind: 'unlock', id: d.unlock as UnlockId });
@@ -151,7 +150,6 @@ export class CommandPanel {
   private cure(): string {
     const w = this.sim.world;
     const st = w.cure;
-    const auth = w.measures.authority;
     const pending = pendingMilestone(w);
     const ticks = CURE.milestones.map((m) => `<i class="tick" style="left:${percent(m.at)}"></i>`).join('');
     const track = CURE.milestones
@@ -181,7 +179,6 @@ export class CommandPanel {
       <p class="muted">Turn estimates: ${knowsTurning(w) ? '<b class="good">known</b> (open a sick home to see)' : `${Math.floor(st.studied)} of ${CURE.knowTurningAfter} samples studied`}</p>
       <h3>Breakthroughs</h3>
       <ol class="track">${track}<li class="${st.research >= 1 ? 'done' : ''}"><em>100%</em><div><b>The cure</b><span>Rolls out to the worst-hit districts first</span></div></li></ol>
-      ${st.research < 1 ? `<button class="measure wide" data-fund ${auth < fundingCost(w) || st.labs.length === 0 ? 'disabled' : ''}><b>Fund research</b><span>${st.labs.length ? `A jump of ${percent(CURE.fund.gain)}; each round costs more` : 'Open a lab first'}</span><em>${fundingCost(w)}</em></button>` : ''}
       ${hospital}`;
   }
 
@@ -195,7 +192,7 @@ export class CommandPanel {
     const at = `${w.grid.centreX(door)},${w.grid.centreY(door)}`;
     const actions = s.overrun
       ? ''
-      : `${lab ? '' : `<button class="mini" data-lab="${s.id}" ${auth < CURE.openLab.cost ? 'disabled' : ''}>Open a lab · ${CURE.openLab.cost}</button>`}
+      : `${lab ? '' : `<button class="mini" data-lab="${s.id}" ${auth < labCost(w) ? 'disabled' : ''}>Open a lab · ${labCost(w) || 'free'}</button>`}
         <button class="mini" data-board="${s.id}" ${auth < MEASURES.hospitalBoardUp ? 'disabled' : ''} data-tip="Its doors hold out twice as long">Board up · ${MEASURES.hospitalBoardUp}</button>`;
     return `<div class="card ${this.selection.hospital === s.id ? 'picked' : ''}" data-hospital="${s.id}">
       <div class="card-head"><b data-fly="${at}" class="link">${esc(s.name)}</b><span>${esc(w.city.districts[s.district].name)}</span></div>

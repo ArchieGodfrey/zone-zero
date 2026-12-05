@@ -35,7 +35,6 @@ export class HomePanel {
       if (!b || b.disabled || id === null) return;
       if (b.dataset.scientist !== undefined) sim.apply({ kind: 'scientist', home: id });
       if (b.dataset.terminate !== undefined) sim.apply({ kind: 'terminate', home: id });
-      if (b.dataset.district !== undefined) selection.selectDistrict(sim.world.city.homes[id].district);
       if (b.dataset.close !== undefined) selection.clear();
       this.refreshedAt = 0;
     });
@@ -70,10 +69,10 @@ export class HomePanel {
     const clearing = w.squads.list.some((s) => !s.dead && s.clear === h.id);
     const gone = h.breached || people === 0;
     const scientist = coming
-      ? `<p class="good"><b>A scientist is ${coming.phase === 'out' ? 'on the way' : coming.phase === 'sampling' ? 'taking samples' : 'heading back with samples'}.</b></p>`
+      ? `<button class="measure wide pressed" disabled><b>Scientist sent</b><span>${coming.phase === 'out' ? 'On the way' : coming.phase === 'sampling' ? 'Taking samples' : 'Heading back with samples'}</span><em>✓</em></button>`
       : `<button class="measure wide primary-measure" data-scientist ${gone || auth < SCIENTISTS.cost ? 'disabled' : ''}><b>Send a scientist</b><span>Walks from the nearest hospital, takes samples for the labs and walks them back. The dead can catch them.</span><em>${SCIENTISTS.cost}</em></button>`;
     const terminate = clearing
-      ? '<p class="danger"><b>A squad is on its way to clear it.</b></p>'
+      ? `<button class="measure wide pressed harsh" disabled><b>${MEASURES.terminate.name} ordered</b><span>A squad is on its way to clear it</span><em>✓</em></button>`
       : `<button class="measure wide harsh" data-terminate ${gone || auth < MEASURES.terminate.cost ? 'disabled' : ''}><b>${MEASURES.terminate.name}</b><span>A squad clears the house: everyone inside dies, sick or not.<small class="trust-cost">Trust in ${esc(d.name)} −${Math.round(MEASURES.terminate.trust * 100)}% at once</small></span><em>${MEASURES.terminate.cost}</em></button>`;
     const title = confirmed ? 'A sick household' : 'An unwell household';
     return `<header><h2>${title}</h2><button class="close" data-close aria-label="Close">×</button></header>
@@ -87,7 +86,6 @@ export class HomePanel {
       </dl>
       <div class="measures one">
         ${h.breached ? '<p class="danger"><b>Broken into.</b> Nobody is left here.</p>' : `${scientist}${terminate}`}
-        <button class="measure wide" data-district><b>${esc(d.name)}</b><span>Open the district</span></button>
       </div>`;
   }
 }

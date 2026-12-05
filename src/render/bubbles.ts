@@ -1,6 +1,7 @@
 import { CanvasTexture, LinearFilter, Sprite, SpriteMaterial, type Object3D, type Raycaster } from 'three';
 import type { World } from '../game/core/world.ts';
 import { COLOR, toCss } from './palette.ts';
+import { awaitingAction } from '../game/features/scientists/queries.ts';
 
 const CANVAS = 96;
 /** On screen, a bubble keeps to this many pixels across, so it reads at any zoom. */
@@ -39,8 +40,9 @@ function material(kind: Kind): SpriteMaterial {
 }
 
 /**
- * A bubble over every home that wants something from you: amber for the unwell nobody has
- * confirmed, green for known cases. Clicking one opens that home.
+ * A bubble over every home that wants something from you and has not had it: amber for the
+ * unwell nobody has confirmed, green for known cases. It goes once a scientist or a squad is sent.
+ * Clicking one opens that home.
  */
 export class Bubbles {
   private readonly parent: Object3D;
@@ -55,7 +57,7 @@ export class Bubbles {
     const size = SCREEN_PX / zoom;
     let n = 0;
     for (const h of w.city.homes) {
-      if (h.breached || h.ill.length === 0) continue;
+      if (!awaitingAction(w, h)) continue;
       const sprite = this.sprite(n++);
       sprite.material = this.materials[h.ill.some((i) => i.confirmed) ? 'known' : 'unwell'];
       sprite.position.set(h.x, h.levels * METRES_PER_LEVEL + ABOVE_ROOF_M, h.y);

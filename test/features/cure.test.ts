@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CURE } from '../../src/game/features/cure/config.ts';
-import { cureMod, fundingCost, isCured, knowsTurning, pendingMilestone, workingLabs } from '../../src/game/features/cure/queries.ts';
+import { cureMod, isCured, labCost, knowsTurning, pendingMilestone, workingLabs } from '../../src/game/features/cure/queries.ts';
 import { spawnZombie, damageZombie } from '../../src/game/features/zombies/api.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
 
@@ -33,16 +33,13 @@ describe('cure', () => {
     assert.equal(workingLabs(w).length, 0);
   });
 
-  it('can be funded once there is a lab, each round dearer than the last', () => {
-    const sim = newSim({ quiet: true });
+  it('opens the first lab for free, and each one after for more', () => {
+    const sim = newSim({ quiet: true, outskirts: true });
     const w = sim.world;
-    w.measures.authority = 1000;
-    assert.equal(sim.apply({ kind: 'fund' }), false, 'no lab yet');
-    sim.apply({ kind: 'open-lab', shelter: hospitalOf(w).id });
-    const first = fundingCost(w);
-    assert.ok(sim.apply({ kind: 'fund' }));
-    assert.ok(w.cure.research >= CURE.fund.gain);
-    assert.ok(fundingCost(w) > first);
+    assert.equal(labCost(w), 0);
+    w.measures.authority = 0;
+    assert.ok(sim.apply({ kind: 'open-lab', shelter: hospitalOf(w).id }), 'the first is free');
+    assert.equal(labCost(w), CURE.openLab.cost);
   });
 
   it('rolls out worst-hit first; there the infected recover, and the run is won', () => {

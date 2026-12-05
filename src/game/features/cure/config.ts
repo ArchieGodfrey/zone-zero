@@ -15,15 +15,13 @@ export const CURE = {
     fieldLabs: { name: 'Field labs', effect: 'Every lab studies samples twice as fast', mods: { labSpeed: 2 } },
     massProduction: { name: 'Mass production', effect: 'The cure reaches each district twice as fast', mods: { rollout: 0.5 } },
   } satisfies Record<BreakthroughId, { name: string; effect: string; mods: Partial<Record<CureModId, number>> }>,
-  /** Setting up a lab in a hospital. */
-  openLab: { cost: 60 },
+  /** The first lab is free; each one after costs this, and this much more than the last. More labs are how research goes faster. */
+  openLab: { cost: 60, step: 40 },
   /** Samples a lab studies a second, and research each one is worth. */
   samplesPerSecond: 0.25,
   researchPerSample: 0.006,
   /** A lab works only while its district is under control: below this true infection. */
   controlBelow: 0.1,
-  /** Funding a lab: authority for research, each round dearer than the last. */
-  fund: { cost: 60, costStep: 30, gain: 0.04 },
   /** Samples studied before the labs can say how long each sick person has left. */
   knowTurningAfter: 6,
   /** Seconds for the cure to reach each district once it is ready. */

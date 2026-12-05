@@ -44,9 +44,11 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    - Every vehicle routes on the real streets' centre lines, keeping to the left-hand lane.
    - Vehicles are small voxel models; zoomed out they become blocks (squares for cars, bars for
      buses and trains). A vehicle with someone visibly sick aboard carries a green marker.
-   - Homes with sick people in them are painted amber (unwell) or green (known), with a bubble
-     over the roof (`?` or `!`) that keeps its size on screen, so they stand out more the further
-     you zoom out; clicking the bubble opens the home.
+   - Homes with sick people in them are painted amber (unwell) or green (known). Those nobody
+     has acted on yet carry a bubble over the roof (`?` or `!`) that keeps its size on screen, so
+     they stand out more the further you zoom out; it goes once a scientist or a squad is sent.
+     Clicking the bubble opens the home. When such homes are out of view, arrows at the edge of
+     the view point towards them, one per direction with a count, and take you there.
    - A vehicle takes the colour of who is aboard: amber for the unwell, green once a booth
      confirms them, red for a breakout.
 3. **You respond, district by district.** Click a district's sign or any building in it. Its
@@ -87,8 +89,9 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      the labs make a **breakthrough** and you pick one of two, shown as a vertical track with
      the later choices visible ahead: rapid tests or contact tracing; antivirals (the sick take
      longer to turn) or sedation (turning bites fewer housemates); field labs (labs twice as
-     fast) or mass production (the cure rolls out twice as fast). **Fund research** is here, and
-     the card of the hospital last clicked on the map: open a lab, its status, board up.
+     fast) or mass production (the cure rolls out twice as fast). Below it, the card of the
+     hospital last clicked on the map: open a lab (the first is free, each one after costs more:
+     more labs are how research goes faster), its status, board up.
    - **Army** (field experience, one for each of the dead put down): squads in the field and
      what each is doing (click one to select it and fly there), then orders for the selected
      district: **station a squad** on foot, by car or by helicopter (it hunts the dead there, or
@@ -113,7 +116,7 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    home still selects its district). It shows how many are sick and for how long, and once the
    labs have studied enough samples, how long until the first of them turns. Two actions:
    - While a home is open, anyone on the way to it shows their route: a scientist's walk, a
-     squad's drive.
+     squad's drive. An action already taken shows as a button held down.
    - **Send a scientist (10):** walks from the nearest hospital (or the command post), takes
      samples from the sick and walks them back for the labs. The dead can catch them.
    - **Terminate (30):** a squad drives there and clears the house. Everyone inside dies, sick or
@@ -126,11 +129,6 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    district is out of control. You can fund it, and board up its doors. Studying enough samples
    also tells you when the sick will turn. At 100% the cure rolls out to the worst-hit districts
    first.
-
-**What it teaches.** One-off hint cards, each shown when its moment first comes, teach the play
-the game rewards: quarantine and test a district with cases; lift the quarantine once testing
-comes back clean, before trust runs out; test the districts where people come in from outside;
-send scientists to sick homes for samples.
 
 **How it looks.** The city fades into haze at the map's edge. Zoomed out, everyone is a counter
 on the map: white dots for people, larger pulsing amber dots for the unwell and green for known
@@ -172,7 +170,7 @@ src/
       feature.ts           the Feature itself, and its actions
   render/                  three.js: camera, ground and district wash, buildings, figures, trees
   ui/
-    shell/                 top bar, controls, selection, toasts, hints, overlays
+    shell/                 top bar, controls, selection, toasts, edge pointers, overlays
     features/              district card, command menu (cure, army, virus), home card, squads, signs
 test/
   features/*.test.ts       one test file per feature, plus the core
@@ -194,7 +192,7 @@ panel in `ui/features/`, and add `test/features/<name>.test.ts`.
 ## Status
 
 Built: the core and all nine features, the district, hospital and home panels, signs, top bar,
-controls, hints and overlays. With nobody acting, York is lost in about 13 minutes. A scripted
+controls and overlays. With nobody acting, York is lost in about 13 minutes. A scripted
 player that quarantines and tests, lifts before trust runs out and tests the station districts
 wins York in about 30 minutes with 3–6% lost, acting every 10 or 60 seconds. Still to do: a balance pass from
 playtesting, second waves, and a mobile layout.

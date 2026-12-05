@@ -23,6 +23,4 @@ export interface CureState {
   announced: boolean;
   /** Samples studied so far: enough of them shows how long the sick have before they turn. */
   studied: number;
-  /** How many times research has been funded: each costs more than the last. */
-  funded: number;
 }

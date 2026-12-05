@@ -5,7 +5,7 @@ import { trueInfection } from '../infection/queries.ts';
 import { spendAuthority } from '../measures/api.ts';
 import { virusMod } from '../virus/queries.ts';
 import { CURE } from './config.ts';
-import { cureMod, fundingCost, isLab, knowsTurning, pendingMilestone, workingLabs } from './queries.ts';
+import { cureMod, isLab, labCost, knowsTurning, pendingMilestone, workingLabs } from './queries.ts';
 import type { BreakthroughId } from './types.ts';
 
 /**
@@ -16,7 +16,7 @@ import type { BreakthroughId } from './types.ts';
 export const cure: Feature = {
   name: 'cure',
   init(w) {
-    w.cure = { picks: CURE.milestones.map(() => null), research: 0, labs: [], samples: 0, foundSeen: 0, killedSeen: 0, cured: w.city.districts.map(() => false), nextRolloutAt: Infinity, funded: 0, studied: 0, announced: false };
+    w.cure = { picks: CURE.milestones.map(() => null), research: 0, labs: [], samples: 0, foundSeen: 0, killedSeen: 0, cured: w.city.districts.map(() => false), nextRolloutAt: Infinity, studied: 0, announced: false };
   },
   tick(w, dt) {
     const st = w.cure;
@@ -55,7 +55,7 @@ export const cure: Feature = {
 
 export function openLab(w: World, s: Shelter): boolean {
   if (s.kind !== 'hospital' || s.overrun || isLab(w, s)) return false;
-  if (!spendAuthority(w, CURE.openLab.cost, 'A lab')) return false;
+  if (!spendAuthority(w, labCost(w), 'A lab')) return false;
   w.cure.labs.push(s.id);
   w.note('cure', `A lab is open at ${s.name}. Feed it samples: send scientists to sick homes.`, s);
   return true;
@@ -73,19 +73,5 @@ export function pickBreakthrough(w: World, id: BreakthroughId): boolean {
   if (k < 0 || !(CURE.milestones[k].options as BreakthroughId[]).includes(id)) return false;
   w.cure.picks[k] = id;
   w.note('cure', `${CURE.breakthroughs[id].name}: ${CURE.breakthroughs[id].effect.toLowerCase()}.`);
-  return true;
-}
-
-export function fundResearch(w: World): boolean {
-  if (w.cure.research >= 1) return false;
-  if (w.cure.labs.length === 0) {
-    w.note('cure', 'Open a lab at a hospital first');
-    return false;
-  }
-  if (!spendAuthority(w, fundingCost(w), 'Funding research')) return false;
-  w.cure.funded++;
-  const before = w.cure.research;
-  w.cure.research = Math.min(1, w.cure.research + CURE.fund.gain);
-  announceMilestones(w, before);
   return true;
 }
