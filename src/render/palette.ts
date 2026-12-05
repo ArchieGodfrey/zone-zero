@@ -39,10 +39,9 @@ export const ALERT_COLOR: Record<HotspotKind, number> = {
   outbreak: 0xe0306a,
   shelter: 0xff4d4d,
   home: 0xff7b54,
-  edge: 0xff5a4d,
+  horde: 0xff5a4d,
   squad: 0x4ea8ff,
   barricade: 0xffa040,
-  strike: 0xff2020,
 };
 
 /** The look of the city itself: earthy ground, real materials, nothing that reads as a road atlas. */

@@ -4,11 +4,9 @@ import { Renderer } from './render/renderer.ts';
 import { TICK } from './sim/config.ts';
 import { alerts, type Hotspot } from './sim/hotspots.ts';
 import { Sim } from './sim/sim.ts';
-import { ArmyPanel } from './ui/army.ts';
 import { CapabilitiesPanel } from './ui/capabilities.ts';
 import { Hints } from './ui/hints.ts';
 import { Briefing } from './ui/briefing.ts';
-import { CommendationPanel } from './ui/commendation.ts';
 import { Controls } from './ui/controls.ts';
 import { el } from './ui/dom.ts';
 import { PanelFolder, watchScreen } from './ui/compact.ts';
@@ -63,7 +61,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const loading = el('loading');
   loading.hidden = false;
   const loaded = await loadMap(spec, seedParam, (text) => (loading.textContent = text));
-  loading.textContent = 'Preparing the cordon…';
+  loading.textContent = 'Lighting the fires…';
   await new Promise((r) => requestAnimationFrame(r));
 
   const sim = Sim.replay(loaded.map, loaded.seed, [], 0);
@@ -116,12 +114,9 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const briefing = new Briefing(el('briefing'), sim, (x, y) => controls.flyTo(x, y));
   briefing.onReveal = () => drawer.show('briefing');
   briefing.onAvailable = (available) => drawer.setBriefing(available);
-  const army = new ArmyPanel(el('army'), sim, (id) => controls.targetRequest(id));
   const capabilities = new CapabilitiesPanel(el('capabilities'), sim, (x, y) => controls.flyTo(x, y));
-  army.onToggle = (open) => (open ? drawer.show('army') : drawer.collapse(true));
   capabilities.onToggle = (open) => (open ? drawer.show('capabilities') : drawer.collapse(true));
   controls.onToggleCapabilities = () => drawer.toggle('capabilities');
-  const commendation = new CommendationPanel(el('commendation'), sim);
   const modal = new Modal(el('modal'), sim, {
     onRunEnded: (score) => recordScore(loaded.dailyKey, score),
     onRetry: retry,
@@ -130,7 +125,6 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   controls.onChange = () => orders.update(true);
   // Dev builds only: lets scripts and the console poke at the running game.
   if (import.meta.env.DEV) Object.assign(window, { __zoneZero: { sim, renderer, controls, gameMenu } });
-  controls.onToggleArmy = () => drawer.toggle('army');
   controls.onInfo = (subject) => {
     // Before the first day the briefing already covers the reported outbreaks.
     if (w.status === 'preparing' && subject.kind === 'alert' && subject.alert.kind === 'outbreak') briefing.reveal();
@@ -151,13 +145,9 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const chipMenu = cycleMenu(el('cycle-menu'), controls);
   const barMenu = topMenus(el('top-menu'), w, renderer, (x, y) => controls.flyTo(x, y));
   const tray = new Tray(el('tray'), sim, controls);
-  controls.onTray = (kind) => {
-    if (kind === 'command' && document.querySelector<HTMLElement>('[data-tray="command"]')?.hidden) return;
-    tray.toggle(kind ?? tray.current);
-  };
+  controls.onTray = (kind) => tray.toggle(kind ?? tray.current);
   tray.onMore = () => drawer.show('capabilities');
   controls.onAgent = (subject) => inspector.showAgent(subject);
-  el('army-toggle').addEventListener('click', () => drawer.toggle('army'));
   el('mission-mini').addEventListener('click', () => drawer.show('mission'));
 
   // The briefing is a pause: show it as one, and run at 1× once the response begins.
@@ -208,15 +198,12 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     inspector.update(controls.selection);
     orders.update();
     briefing.update();
-    army.setOpen(drawer.isOpen('army'));
     capabilities.setOpen(drawer.isOpen('capabilities'));
-    army.update();
     capabilities.update();
     undoBar.update();
     groupStrip.update();
     compass.style.transform = `rotate(${(-renderer.heading * 180) / Math.PI}deg)`;
     hints.update(el('tutorial').hidden === false || el('modal').hidden === false);
-    commendation.update();
     cycleCounts.update(controls);
     chipMenu.update();
     barMenu.update();

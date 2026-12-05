@@ -1,9 +1,9 @@
 # Zone Zero
 
-A roguelike zombie-containment game on real streets. An outbreak starts inside a small quarantine
-zone. Barricade streets, deploy squads that hunt on their own, and fortify shelters where civilians
-take refuge. Secure the zone, pick a commendation, and the line moves outward over new streets with
-new outbreaks. Hold all four zones to win.
+A zombie survival game on real streets. The city has already fallen; you start with a handful of
+survivors in one building, in real fog. Explore, invite the survivors you find, clear buildings and
+claim them as settlements, and keep them fed and defended through a week of nights. Win by radioing
+for rescue, researching a cure, or reclaiming the district.
 
 See [DESIGN.md](DESIGN.md) for the mechanics in detail and the ideas list.
 
@@ -59,17 +59,17 @@ only downloads a daily live if its map is missing (e.g. when running locally).
 | Right-drag | Sideways rotates, up and down tilts between 3D and the flat map (Q / E turn 45°, Page Up / Down tilt, V jumps between the two) |
 | Wheel · pinch | Zoom |
 | Click | Select a squad, vehicle or whole building; click a person or zombie for a card on what they're doing and feeling; click an alert ring or a find marker for a situation report |
-| Shift+drag · R | Circle an area, up to 150 m (grows from where you press), for directives, plus the units in it; click a home for its own directive buttons |
+| Shift+drag · R | Circle an area, up to 150 m (grows from where you press), to invite everyone in it or give orders to the units in it; click a home to invite its residents |
 | Right-click | Let go of everything: deselect and drop the current tool |
 | Left-click with units selected | Send them there: squads hold it (or run supplies from a producing building), vehicles drive there; an empty van picks up a squad clicked. Shift+click queues the order after the current one |
 | Click a unit | Selects it and the camera follows it, until you move the camera. The card at the bottom has its jobs: Move, Escort, Patrol, Gather, Scout. Hover over people with units selected to escort them |
 | Shift+1–9 · 1–9 | Save the selected units as a control group · select it (twice: go there). The strip by the dock does the same by touch |
 | Ctrl+Z | Take back the last order within 8 s (also the Undo button) |
 | N | North up (or the compass button); free rotations settle onto the nearest 45° |
-| 1 – 9 | Select · Barricade · Checkpoint · Squad · Demolish · Watchtower · Gun nest · Siren · Depot (grouped in the dock's Build and Units menus) |
+| 1 – 9 | Select (1) · Barricade (2) · Squad (4) · Demolish (5) · Watchtower · Gun nest · Siren · Depot (grouped in the dock's Build and Units menus) |
 | Tab · Shift+Tab | Next / previous of whichever chip above the dock is active. Hover a chip for a list of everything in it (click an entry to fly there and select it); click a chip to pin its list and make it what Tab cycles |
-| B · U · C | Build, Units and Command trays (locked cards say how to earn them) |
-| M · K · L | Army liaison · capabilities tree and plans in force · cycle map layers (Supplies, Threat, Vision, Plans) |
+| B · U | Build (structures, plans and abilities) and Units trays |
+| K · L | Capabilities tree and plans in force · cycle map layers (Supplies, Threat, Vision, Plans) |
 | V · F | 2D/3D · fit the city |
 | Enter · Backspace | Confirm everything planned (builds, squads, crews, vehicles), or finish a patrol route or corridor · remove the last item |
 | Space · Esc · O | Begin / pause · cancel (drafts first), or open the ☰ menu · debug overlays |

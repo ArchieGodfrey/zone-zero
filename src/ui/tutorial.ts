@@ -17,8 +17,8 @@ const TOUCH = matchMedia('(pointer: coarse)').matches;
 /** Kept short on purpose: everything else is taught by a hint the first time it matters. */
 const STEPS: Step[] = [
   {
-    title: 'Welcome, Director',
-    body: 'An outbreak has started in this city. Day 1 is the calm before it spreads: time is stopped until you begin, so look around and plan.',
+    title: 'The city has fallen',
+    body: 'A handful of you are holding one building. Everything past what your people can see is dark: other survivors, supplies and the dead are all out there somewhere. Time is stopped until you begin.',
   },
   {
     title: 'Getting around',
@@ -27,19 +27,18 @@ const STEPS: Step[] = [
       : 'Drag to pan and scroll to zoom. Right-drag to rotate and tilt. Click to select; click the map to send what you selected. Right-click lets go.',
   },
   {
+    title: 'Explore, recruit, claim',
+    body: 'Send your squad into the dark. Survivors it reaches can be invited to join you. Send a squad into a building to clear it, and it becomes another settlement: more room, its own store, and something it can teach.',
+  },
+  {
     target: '[data-story="mission"]',
     title: 'Ways to win',
-    body: "Under Mission: hold until the Army's relief column arrives on day 8, find every hidden carrier and zombie, or research a cure. Each asks for a different way of playing; the panel shows how close you are to each, and to losing.",
+    body: 'Under Mission: find and repair the radio mast and hold it until rescue comes, research a cure at a hospital, or reclaim enough of the district. You lose if every settlement falls.',
   },
   {
     target: '#dock',
     title: 'Your tools',
-    body: 'Build, Units and, once earned, Command. Everything is planned on the map first and paid for when you confirm. New tools arrive each dawn.',
-  },
-  {
-    target: '[data-tool="area"]',
-    title: 'Orders to the public',
-    body: `People go about their day, out to the shops and home again, until told otherwise: and every trip out is a chance to be bitten. ${TOUCH ? 'Pick Area and drag' : 'Shift+drag (or pick Area)'} a circle to keep an area at home or send it to a shelter. Every order spreads fear: keep it local.`,
+    body: 'Build and Units. Everything is planned on the map first and paid for from home when you confirm. Clearing buildings and finding blueprints earns more.',
   },
   { target: '#briefing [data-begin]', title: 'Begin', body: `${TOUCH ? 'Tap Begin' : 'Press Begin, or Space,'} when you're ready. Tips will appear as new things come up.` },
 ];

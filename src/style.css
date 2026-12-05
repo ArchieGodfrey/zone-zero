@@ -2,34 +2,34 @@
   --font: 'Barlow', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-display: 'Barlow Condensed', 'Barlow', ui-sans-serif, system-ui, sans-serif;
   /*
-   * Field command: graphite with a green undertone, bone-white text, and quarantine yellow for
-   * everything that is yours to act on. Red is reserved for the infection and danger.
+   * Survivors' camp: soot-dark charcoal with a warm undertone, parchment text, and firelight amber
+   * for everything that is yours to act on. Red is reserved for the infection and danger.
    */
-  --ink-rgb: 14, 16, 15;
-  --line-rgb: 220, 228, 205;
-  --accent-rgb: 232, 222, 52;
+  --ink-rgb: 16, 14, 12;
+  --line-rgb: 232, 220, 200;
+  --accent-rgb: 242, 168, 64;
   --info-rgb: 111, 183, 255;
-  --panel: rgba(18, 21, 19, 0.92);
-  --panel-solid: #141714;
+  --panel: rgba(23, 20, 17, 0.93);
+  --panel-solid: #181512;
   --raised: rgba(var(--line-rgb), 0.06);
   --raised-hover: rgba(var(--line-rgb), 0.12);
   --border: rgba(var(--line-rgb), 0.1);
   --border-strong: rgba(var(--line-rgb), 0.24);
-  --text: #ecebe1;
-  --muted: #a9ab9c;
-  --faint: #727667;
+  --text: #efe6d6;
+  --muted: #b1a796;
+  --faint: #7a7062;
   --accent: rgb(var(--accent-rgb));
   --accent-soft: rgba(var(--accent-rgb), 0.14);
-  --accent-ink: #151400;
+  --accent-ink: #1c1206;
   --good: #7fd39a;
-  --warn: #f0a04b;
+  --warn: #e9cf5a;
   --danger: #ff4b55;
   --info: rgb(var(--info-rgb));
   --zombie: #ff4058;
   --radius: 4px;
   --notch: 10px;
   --shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
-  --hazard: repeating-linear-gradient(-45deg, var(--accent) 0 5px, var(--accent-ink) 5px 10px);
+  --hazard: linear-gradient(90deg, transparent, var(--accent) 20%, #ffd28a 50%, var(--accent) 80%, transparent);
   --top: 72px;
   font-family: var(--font);
   font-size: 13.5px;

@@ -5,7 +5,6 @@ import { ZOMBIE } from './config.ts';
 import { UNREACHED } from './flowfield.ts';
 import { damageHome, occupiedHomeAt } from './homes.ts';
 import { clearLine, distance, moveToward, wander } from './movement.ts';
-import { recordBreach } from './panic.ts';
 import { damageShelter, isOccupied } from './shelters.ts';
 import { damageSquad } from './squads.ts';
 import { damageCrew, indoors } from './logistics.ts';
@@ -30,8 +29,8 @@ function act(w: World, z: Zombie, dt: number): void {
   const speed = z.speed * zombieSpeedFactor(w);
   const cell = grid.cellAt(z.x, z.y);
   if (cell < 0 || grid.isEdge(cell)) {
+    // Wandering off the map is no threat to anyone left here.
     z.dead = true;
-    recordBreach(w, 'A zombie crossed the quarantine line', z);
     return;
   }
 
@@ -101,7 +100,7 @@ function act(w: World, z: Zombie, dt: number): void {
     advance(w, z, lured, speed * ROAM_PACE * dt, cell);
     return;
   }
-  if (w.zombies.length < ZOMBIE.hordePressureAt && nearCordon(w, z)) z.heading = Math.atan2(zoneCentreY(w) - z.y, zoneCentreX(w) - z.x);
+  if (w.zombies.length < ZOMBIE.hordePressureAt && nearEdge(w, z)) z.heading = Math.atan2(zoneCentreY(w) - z.y, zoneCentreX(w) - z.x);
   wander(w, z, speed * (w.dark > 0.3 ? 0.5 : DAY_LOITER) * dt, cell);
 }
 
@@ -138,7 +137,7 @@ function advance(w: World, z: Zombie, next: number, step: number, cell: number):
 const zoneCentreX = (w: World) => ((w.grid.zone.x0 + w.grid.zone.x1) / 2) * CELL;
 const zoneCentreY = (w: World) => ((w.grid.zone.y0 + w.grid.zone.y1) / 2) * CELL;
 
-function nearCordon(w: World, z: Zombie): boolean {
+function nearEdge(w: World, z: Zombie): boolean {
   const r = w.grid.zone;
   const d = Math.min(z.x - r.x0 * CELL, r.x1 * CELL - z.x, z.y - r.y0 * CELL, r.y1 * CELL - z.y);
   return d < ZOMBIE.wanderEdgeMetres;

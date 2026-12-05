@@ -5,7 +5,7 @@ import { geocode } from './geocode.ts';
 import { convertOsm, fetchOverpass, type Area } from './osm.ts';
 import type { MapData } from './types.ts';
 
-export const MILE_OPTIONS = [0.25, 0.5, 0.75] as const;
+export const MILE_OPTIONS = [0.25, 0.5, 0.75, 1] as const;
 export const DEFAULT_MILES = 0.5;
 
 /** Best-score key for a scenario (dailies use their date). */

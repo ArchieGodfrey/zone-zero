@@ -6,14 +6,14 @@ import { addRoute, topUpUnits, updateSupplies } from './supplies.ts';
 import { updateTraffic } from './traffic.ts';
 import { updateDuties } from './duties.ts';
 import { orderClear, updateClearing } from './clearing.ts';
+import { invite } from './recruit.ts';
 import { clearMission, startEscort, startGather, startScout, updateMissions } from './missions.ts';
 import type { Resource } from './types.ts';
 import { updateProgress } from './progress.ts';
 import { pointInPolygon } from '../map/geom.ts';
 import { buildGrid, CELL, type Grid } from '../map/grid.ts';
 import type { MapData, Pt } from '../map/types.ts';
-import { request, type RequestId } from './army.ts';
-import { updateArmy } from './army.ts';
+import { radioStep, updateRadio, type RadioStep } from './radio.ts';
 import { canPlaceCheckpoint, removeCheckpointNear } from './checkpoints.ts';
 import { isHealthy, updateCivilians } from './civilians.ts';
 import { updateDarkness } from './clock.ts';
@@ -22,18 +22,17 @@ import { addJob, baseFor, cancelJobsNear, createCrew, updateCrews } from './logi
 import { STRUCTURE_TEXT, updateStructures } from './structures.ts';
 import { board, createVehicle, orderCollect, orderVehicle, updateVehicles, VEHICLE_TEXT } from './vehicles.ts';
 import { restoreArea, setAreaDirective, setZoneDirective, snapshotArea, type AreaSnapshot } from './directives.ts';
-import { beginDay, checkOutcome, choosePerk, goEndless, releaseCure, startCampaign, updateCampaign } from './director.ts';
+import { beginDay, checkOutcome, goEndless, releaseCure, startCampaign, updateCampaign } from './director.ts';
 import { collectFinds } from './exploration.ts';
 import { updateFields } from './fields.ts';
 import { createHomes, updateHomes } from './homes.ts';
 import { updatePanic } from './panic.ts';
-import type { Choice } from './perks.ts';
 import { applyUpgrade, createShelters, KIND_TRAITS, updateShelters, type UpgradeId } from './shelters.ts';
 import { createSquad, orderDefend, orderSupplyRun, updateSquads } from './squads.ts';
 import { scaleCost, type Cost, type Directive } from './types.ts';
 import { updateVision } from './vision.ts';
 import { updateLure } from './virus.ts';
-import { World, type SupplyRoute, type Behaviour, type Home, type PlanAction, type PlanTrigger, type Point, type Shelter, type Speciality, type Squad, type SquadRole, type Stance, type Vehicle } from './world.ts';
+import { World, type Civilian, type SupplyRoute, type Behaviour, type Home, type PlanAction, type PlanTrigger, type Point, type Shelter, type Speciality, type Squad, type SquadRole, type Stance, type Vehicle } from './world.ts';
 
 const BUILD_SNAP_CELLS = 2;
 /** The smallest and largest patrol circle. */
@@ -64,8 +63,7 @@ export type Action =
   | { kind: 'zone-directive'; directive: Directive }
   | { kind: 'area-directive'; polygon: Pt[]; directive: Directive | null; target: number }
   | { kind: 'upgrade'; shelter: number; upgrade: UpgradeId }
-  | { kind: 'perk'; perk: Choice }
-  | { kind: 'army'; request: RequestId; x: number; y: number }
+  | { kind: 'radio'; step: RadioStep }
   | { kind: 'ability'; ability: AbilityId; x: number; y: number }
   | { kind: 'curfew'; on: boolean }
   | { kind: 'seal'; home: number }
@@ -88,6 +86,7 @@ export type Action =
   | { kind: 'duties'; shelter: number; auto: boolean; scavenge: number; protect: number }
   | { kind: 'clear'; squads: number[]; shelter: number }
   | { kind: 'patrol-area'; squads: number[]; vehicles: number[]; x: number; y: number; radius: number }
+  | { kind: 'invite'; homes: number[]; civilians: number[] }
   | { kind: 'cure' }
   | { kind: 'endless' };
 
@@ -156,7 +155,7 @@ export class Sim {
     updateProgress(w, dt);
     updatePlans(w, dt, (x0, y0, x1, y1, fortified) => this.barricade(x0, y0, x1, y1, fortified));
     collectFinds(w);
-    updateArmy(w, dt);
+    updateRadio(w);
     updatePanic(w, dt, this.calmingBuildings());
     this.cleanup(dt);
     updateCampaign(w);
@@ -278,6 +277,11 @@ export class Sim {
     return this.apply({ kind: 'patrol-area', squads: squads.map((s) => s.id), vehicles: vehicles.map((v) => v.id), x, y, radius }) as number;
   }
 
+  /** Invites survivors in homes and on the street to join you; needs a unit with them. */
+  invite(homes: Home[], civilians: Civilian[]): number {
+    return this.apply({ kind: 'invite', homes: homes.map((h) => h.id), civilians: civilians.map((c) => c.id) }) as number;
+  }
+
   releaseCure(): boolean {
     return this.apply({ kind: 'cure' }) as boolean;
   }
@@ -332,7 +336,7 @@ export class Sim {
     return this.apply({ kind: 'crew', from }) as boolean;
   }
 
-  /** `from`: a base ref; otherwise the base nearest `near` (or the command post). */
+  /** `from`: a base ref; otherwise the base nearest `near` (or home). */
   commissionVehicle(vehicle: VehicleKind, from?: string, near?: Point): Vehicle | undefined {
     return this.apply({ kind: 'vehicle', vehicle, from, near }) as Vehicle | undefined;
   }
@@ -393,12 +397,9 @@ export class Sim {
     return this.apply({ kind: 'upgrade', shelter: shelter.id, upgrade }) as boolean;
   }
 
-  choosePerk(perk: Choice): boolean {
-    return this.apply({ kind: 'perk', perk }) as boolean;
-  }
-
-  requestArmy(id: RequestId, x = this.world.hq.x, y = this.world.hq.y): boolean {
-    return this.apply({ kind: 'army', request: id, x, y }) as boolean;
+  /** The next step towards radio contact: repair the mast, power it, broadcast. */
+  radio(step: RadioStep): boolean {
+    return this.apply({ kind: 'radio', step }) as boolean;
   }
 
   shelterAt(x: number, y: number): Shelter | undefined {
@@ -515,10 +516,8 @@ export class Sim {
         return setAreaDirective(w, a.polygon, a.directive, a.target);
       case 'upgrade':
         return applyUpgrade(w, w.shelters[a.shelter], a.upgrade);
-      case 'perk':
-        return choosePerk(w, a.perk);
-      case 'army':
-        return request(w, a.request, a.x, a.y);
+      case 'radio':
+        return radioStep(w, a.step);
       case 'ability':
         return this.ability(a.ability, a.x, a.y);
       case 'curfew':
@@ -626,6 +625,12 @@ export class Sim {
         }
         return ok;
       }
+      case 'invite':
+        return invite(
+          w,
+          w.homes.filter((h) => a.homes.includes(h.id)),
+          w.civilians.filter((c) => a.civilians.includes(c.id)),
+        );
       case 'cure':
         return releaseCure(w);
       case 'endless':

@@ -4,7 +4,7 @@ import { RESOURCES, emptyStock, type Resource, type Stock } from './types.ts';
 import type { Shelter, Structure, SupplyJob, SupplyRoute, Vehicle, World } from './world.ts';
 
 /**
- * Local supplies. Every building holds its own store (the command post's is `World.stock`, which
+ * Local supplies. Every building holds its own store (home's is `World.stock`, which
  * pays for orders); stores only run down. Lorries move surplus to wherever is short by themselves,
  * and the player can steer them with per-building priorities and standing routes.
  *
@@ -25,7 +25,7 @@ const STOCKED_STRUCTURES = new Set(['depot', 'gunNest', 'fieldHospital', 'foodPo
 
 export const isHqShelter = (w: World, s: Shelter) => w.hqBuilding?.kind === 'shelter' && w.hqBuilding.id === s.id;
 
-/** The store a shelter draws on: its own, or the command post's if it is the command post. */
+/** The store a shelter draws on: its own, or home's if it is home. */
 export const storeOf = (w: World, s: Shelter): Stock => (isHqShelter(w, s) ? w.stock : s.store);
 
 /** Fills a shelter's store for its kind and size, once it opens. */
@@ -36,9 +36,10 @@ export function stockShelter(w: World, s: Shelter): void {
 }
 
 export function nodes(w: World): SupplyNode[] {
-  const out: SupplyNode[] = [{ ref: 'hq', name: 'Command post', x: w.hq.x, y: w.hq.y, store: w.stock, cell: w.grid.nearestOpen(w.grid.cellAt(w.hq.x, w.hq.y), 8) }];
+  const out: SupplyNode[] = [{ ref: 'hq', name: 'Home', x: w.hq.x, y: w.hq.y, store: w.stock, cell: w.grid.nearestOpen(w.grid.cellAt(w.hq.x, w.hq.y), 8) }];
   for (const s of w.shelters) {
-    if (!s.active || !s.discovered || s.overrun || isHqShelter(w, s)) continue;
+    // Only buildings you hold: an unclaimed shop's shelves are its own until a squad clears it.
+    if (!s.active || !s.secured || s.overrun || isHqShelter(w, s)) continue;
     const door = s.doors.find((d) => w.grid.open(d)) ?? s.doors[0];
     out.push({ ref: `s:${s.id}`, name: s.name, x: s.x, y: s.y, store: s.store, cell: w.grid.nearestOpen(door, 6) });
   }

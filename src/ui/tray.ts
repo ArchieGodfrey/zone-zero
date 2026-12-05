@@ -11,7 +11,7 @@ import type { Controls, Tool } from './controls.ts';
 import { costHtml, esc } from './dom.ts';
 import { affordable } from './drafts.ts';
 
-export type TrayKind = 'build' | 'units' | 'command';
+export type TrayKind = 'build' | 'units';
 
 interface Item {
   id: string;
@@ -43,16 +43,6 @@ const BUILD: Item[] = [
     tip: `Blocks people; zombies bash through (${BARRICADE.hp} HP a cell) only when going round is too far. ${COST.barricade.materials} materials per 3 m.`,
     cost: () => COST.barricade,
     action: { tool: 'barricade' },
-  },
-  {
-    id: 'checkpoint',
-    preview: 'checkpoint',
-    name: 'Checkpoint',
-    key: '3',
-    blurb: 'Screens evacuees',
-    tip: 'Within 24 m of the cordon. Evacuees leave through it and carriers among them are caught.',
-    cost: () => COST.checkpoint,
-    action: { tool: 'checkpoint' },
   },
   {
     id: 'watchtower',
@@ -190,6 +180,7 @@ const UNITS: Item[] = [
   ),
 ];
 
+/** Plans and tools that need no building of their own. */
 const COMMAND: Item[] = [
   {
     id: 'radio',
@@ -275,8 +266,8 @@ const COMMAND: Item[] = [
   },
 ];
 
-const ITEMS: Record<TrayKind, Item[]> = { build: BUILD, units: UNITS, command: COMMAND };
-const TITLE: Record<TrayKind, string> = { build: 'Build', units: 'Units', command: 'Command' };
+const ITEMS: Record<TrayKind, Item[]> = { build: [...BUILD, ...COMMAND], units: UNITS };
+const TITLE: Record<TrayKind, string> = { build: 'Build', units: 'Units' };
 
 /**
  * The card tray above the dock for building and recruiting: each card has a spinning model,
@@ -336,19 +327,6 @@ export class Tray {
     return !i.unlock || this.sim.unlocked(i.unlock);
   }
 
-  /** The Command tray only appears once there is something in it. */
-  syncDock(): void {
-    const button = document.querySelector<HTMLElement>('[data-tray="command"]');
-    if (!button) return;
-    const any = COMMAND.some((i) => i.unlock && this.sim.unlocked(i.unlock));
-    if (button.hidden === !any) return;
-    button.hidden = !any;
-    if (any) {
-      button.classList.add('fresh');
-      setTimeout(() => button.classList.remove('fresh'), 6000);
-    }
-  }
-
   get current(): TrayKind | null {
     return this.open;
   }
@@ -358,7 +336,7 @@ export class Tray {
     for (const b of document.querySelectorAll<HTMLElement>('[data-tray]')) b.classList.toggle('open', b.dataset.tray === this.open);
     this.root.hidden = this.open === null;
     if (!this.open) return;
-    // Each time recruiting starts, units default to leaving from the command post.
+    // Each time recruiting starts, units default to leaving from home.
     if (this.open === 'units') this.controls.spawnFrom = 'hq';
     // Anything not yet earned stays out of the tray.
     const later = ITEMS[this.open].filter((i) => !this.inReach(i));
@@ -367,7 +345,7 @@ export class Tray {
       ? `<button class="tray-card more" data-more data-tip="See what is still to earn, and how (K)"><span class="card-glyph">+${later.length}</span>
           <b>To earn</b><span class="blurb">${later.length} more in the capabilities tree</span></button>`
       : '';
-    this.root.innerHTML = `<header><h3>${TITLE[this.open]}</h3><span class="hq-stock" data-tip="Every order is paid from the command post's store. Lorries keep it topped up from other buildings"></span></header>
+    this.root.innerHTML = `<header><h3>${TITLE[this.open]}</h3><span class="hq-stock" data-tip="Every order is paid from your home settlement's store. Lorries keep it topped up from the others"></span></header>
       <div class="cards">${items
         .map(
           (i) => `<button class="tray-card" data-item="${i.id}">
@@ -383,10 +361,9 @@ export class Tray {
   }
 
   update(): void {
-    this.syncDock();
     if (!this.open) return;
     const stock = this.root.querySelector('.hq-stock');
-    const html = `Command post ${costHtml(Object.fromEntries(RESOURCES.map((r) => [r, Math.floor(this.sim.world.stock[r])])))}`;
+    const html = `Home ${costHtml(Object.fromEntries(RESOURCES.map((r) => [r, Math.floor(this.sim.world.stock[r])])))}`;
     if (stock && stock.innerHTML !== html) stock.innerHTML = html;
     this.previews ??= new Previews(PREVIEW_W, PREVIEW_H);
     const seconds = performance.now() / 1000;

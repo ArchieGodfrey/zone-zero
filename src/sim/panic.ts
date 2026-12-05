@@ -1,4 +1,4 @@
-import { NIGHT, PANIC, STANDING } from './config.ts';
+import { NIGHT, PANIC } from './config.ts';
 import { headline } from './narrative.ts';
 import type { Point, World } from './world.ts';
 
@@ -77,7 +77,6 @@ export function updatePanic(w: World, dt: number, calmingBuildings: number): voi
 export function recordBreach(w: World, text: string, at: Point): void {
   w.stats.breaches++;
   w.day.breaches++;
-  w.gainStanding(STANDING.breach, 'breaches');
   addPanic(w, PANIC.breach, 'breaches');
   w.say('breach', 'danger', text, at);
   headline(w, 'breach');

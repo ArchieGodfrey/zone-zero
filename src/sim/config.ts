@@ -25,12 +25,12 @@ export const ZOMBIE = {
   biteRange: 1.2,
   lungeRange: 5,
   attackCooldown: 1,
-  /** Head start subtracted from a zombie's reach toward quiet, occupied homes. */
-  homeStealthCost: 650,
-  shelterNoiseCost: 150,
-  /** Aimless zombies this close to the cordon turn back inward, so breaches come from pursuit. */
+  /** Head start subtracted from a zombie's reach toward occupied homes: survivors in hiding keep quiet, so only the dead close by find them. */
+  homeStealthCost: 950,
+  shelterNoiseCost: 450,
+  /** Aimless zombies this close to the map's edge turn back inward. */
   wanderEdgeMetres: 40,
-  /** …unless the outbreak has grown this large, when the horde pushes through the cordon. */
+  /** …unless there are this few, when they may drift off it. */
   hordePressureAt: 40,
 } as const;
 
@@ -44,7 +44,10 @@ export const CIVILIAN = {
   incubation: [6, 14],
   symptomaticAt: 3,
   densityPerKm2: 1800,
-  streetShare: 0.2,
+  /** Share of homes, and of the people who lived in them, still holding out when the run begins. */
+  survivorShare: 0.15,
+  /** The city has fallen: few survivors are out in the open when the run begins. */
+  streetShare: 0.03,
   maxStreetOnSpawn: 900,
   idleSeconds: [5, 25],
   fleeSeconds: 4,
@@ -54,14 +57,15 @@ export const CIVILIAN = {
 export const HOME = {
   /** Front doors per home; zombies break in and residents come and go only there. */
   doors: 1,
-  baseHp: 10,
-  hpPerLevel: 5,
-  maxHp: 50,
+  /** Survivors have had a week to barricade themselves in. */
+  baseHp: 30,
+  hpPerLevel: 10,
+  maxHp: 120,
   releaseInterval: 0.6,
-  /** On an ordinary day, each resident sets out on an errand at this rate (per second), less by night. */
-  errandPerSec: 0.0004,
-  /** How long an errand keeps someone at the shop before they head home. */
-  errandStay: [4, 14] as [number, number],
+  /** Survivors in hiding still slip out for supplies now and then, at this rate per person per second, less by night. */
+  errandPerSec: 0.00008,
+  /** How long someone is out on an errand before they head home. */
+  errandStay: [20, 60] as [number, number],
   /** Homes this far beyond a running outbreak's edge keep their people in. */
   errandOutbreakClearance: 200,
   breachZombieShare: 0.35,
@@ -108,7 +112,7 @@ export const SHELTER = {
   capacityPerM2Level: 0.08,
   minCapacity: 10,
   maxCapacity: 400,
-  baseHp: 80,
+  baseHp: 120,
   wallsHpBonus: 0.75,
   maxWalls: 3,
   maxGuards: 3,
@@ -171,7 +175,7 @@ export const LARDER_RATIONS = 0.5;
 export const SUPPLY = {
   /** A shelter wants food for this many seconds of its current headcount (half a day). */
   rationHorizon: 360,
-  /** What the command post keeps on hand for orders before taking in more. */
+  /** What home keeps on hand for orders before taking in more. */
   hq: { materials: 300, ammo: 150, rations: 150, medicine: 40, fuel: 120 } as Stock,
   depot: { materials: 0, ammo: 80, rations: 30, medicine: 10, fuel: 60 } as Stock,
   /** Stocked structures want what they use. */
@@ -274,8 +278,6 @@ export type VehicleKind = 'car' | 'van' | 'bus' | 'apc' | 'heli' | 'decoy' | 'lo
 export const FUEL_TANK = 40;
 /** Patrol cars carry their own ammo, topped up the same way. */
 export const CAR_AMMO = 40;
-/** Lorries start the run at the command post. */
-export const STARTING_LORRIES = 2;
 
 export const VEHICLES = {
   car: {
@@ -336,13 +338,6 @@ export const PANIC = {
 export const CHECKPOINT = { maxEdgeCells: 8, detectIncubating: 0.6, refundShare: 0.5 } as const;
 
 export const CAMPAIGN = {
-  /** The relief column arrives at 06:00 on this day; reaching it wins the run. */
-  reliefDay: 8,
-  /** Eradicating every zombie and carrier wins early, from this day on. */
-  eradicationFromDay: 4,
-  breachesAllowed: 12,
-  /** The run is lost if fewer than this share of the starting population is still safe. */
-  fallenBelowShare: 0.25,
   /** The reported attack: zombies visible at the first site when the run opens. */
   visibleZombies: 2,
   /** Residents near the first site already carrying the infection, unseen until they turn. */
@@ -350,9 +345,12 @@ export const CAMPAIGN = {
   /**
    * Share of the whole population already carrying the infection when the run begins, scattered
    * across the city with long incubations (turning from day 3 to day 7). They surface as outbreaks
-   * through the week, and eradication means finding every one: screening, sheltering, sweeping.
+   * through the week, so a settlement that takes people in unscreened takes a risk.
    */
   dormantShare: 0.005,
+  /** The dead already walking the city when the run begins, scattered away from the settlement. */
+  wanderers: 25,
+  wandererClearance: 250,
   dormantIncubation: [1440, 5040] as [number, number],
   carrierRadius: 120,
   carrierIncubation: [20, 70],
@@ -367,7 +365,6 @@ export const CAMPAIGN = {
   nestCarriers: 3,
   minNestDistanceFromHq: 250,
   minSiteEdgeMetres: 60,
-  dawnBonus: { materials: 120, rations: 60, ammo: 80, medicine: 5, fuel: 30 } as Cost,
 } as const;
 
 /** The cure route: research at a secured hospital, held back by samples, then a city-wide release. */
@@ -413,8 +410,6 @@ export const TRAFFIC = {
   leaveChance: 0.15,
 } as const;
 
-/** The police and civil defence already out when the response begins. */
-export const STARTING_UNITS = { patrolCars: 2, squadVans: 1 } as const;
 
 /** People in shelters taking on duties: scavenging and protecting. */
 export const DUTIES = {
@@ -454,6 +449,32 @@ export const CLEAR = {
   reclaimHp: 0.5,
 } as const;
 
+/** What the survivors start with: one building, a few dozen people, a squad and a crew. */
+export const SETTLEMENT = { people: 30, squads: 1, crews: 1, walls: 1, guards: 1 } as const;
+
+/** Recruiting survivors: a unit must be this close to talk to them. */
+export const RECRUIT = { contactRadius: 60 } as const;
+
+/** The radio mast and rescue (see radio.ts). */
+export const RADIO = {
+  /** The mast is a building at least this far from the first settlement. */
+  minDistance: 400,
+  repairCost: { materials: 220 } as Cost,
+  powerCost: { fuel: 80 } as Cost,
+  /** Contact to the rescue flight landing: two days. */
+  rescueAfter: 1440,
+  /** Rare supply drops while in contact: every eight hours of game time. */
+  dropEvery: 240,
+  dropDistance: 40,
+  drop: { materials: 120, rations: 150, ammo: 80, medicine: 20, fuel: 40 } as Cost,
+  /** The broadcast draws the dead: a call every so often, sounding for a while. */
+  lureEvery: 150,
+  lureSeconds: 25,
+} as const;
+
+/** Reclaim: hold this share of the district's public buildings, with this much of it explored. */
+export const RECLAIM = { buildingShare: 0.4, exploredShare: 0.6 } as const;
+
 export const CLOCK = {
   /** In-game minutes per simulated second. */
   minutesPerSecond: 2,
@@ -492,7 +513,7 @@ export const VISION = {
   hearing: 25,
   /** How long a unit keeps facing a threat before going back to scanning. */
   alertSeconds: 3,
-  /** Finds are only spotted by scouts: squads, the command post, drones and intel. */
+  /** Finds are only spotted by scouts: squads, home, drones and intel. */
   scoutRadius: 45,
   radiosBonus: 0.3,
   lastSeenSeconds: 15,
@@ -516,42 +537,39 @@ export const VIRUS = {
 
 export const EXPLORE = {
   findsPerKm2: 12.5,
-  shares: { cache: 0.55, survivors: 0.2, intel: 0.15, equipment: 0.1 },
+  shares: { cache: 0.5, survivors: 0.2, intel: 0.12, vehicle: 0.08, equipment: 0.1 },
   cacheBase: 40,
   /** Caches far from HQ are richer: up to this multiple at the far corner. */
   cacheDistanceBonus: 2.5,
   survivors: [4, 14],
+  /** Survivor groups far out are bigger: up to this multiple at the far corner. */
+  survivorDistanceBonus: 2,
+  /** What an abandoned vehicle find turns out to be, picked evenly. */
+  vehicles: ['car', 'car', 'van', 'lorry', 'bus'] as const,
   collectRadius: 10,
   intelRevealSeconds: 45,
   intelRevealRadius: 90,
+  /** Where blueprints are hidden, by how far along the tree they are: shares of the way to the far corner. */
+  blueprintBands: [
+    [0.1, 0.45],
+    [0.3, 0.75],
+    [0.5, 1],
+  ] as [number, number][],
 } as const;
 
-export const STANDING = {
-  sighting: 0.5,
-  kill: 0.2,
-  quarantined: 1,
-  survivor: 1,
-  breach: -5,
-  strikeCivilian: -1,
-  reviewSafeShare: 40,
-  reviewPanicPer: 5,
-  reviewObjective: 20,
-  rivals: ['Northgate', 'Riverside', 'Old Market', 'Harbourside'],
-  rivalStart: [10, 30],
-  /** Rival standing per in-game hour. */
-  rivalRate: [2, 6],
+/** Hardened squads (none recruitable yet): tougher and better shots than any regular role. */
+export const ELITE = { hp: 14, accuracy: 0.2 } as const;
+
+/**
+ * Landmarks besides the radio mast: buildings with something special inside, chosen at the start
+ * and paid out once, the first time each is cleared.
+ */
+export const LANDMARKS = {
+  armoury: { kinds: ['police', 'fire'], minDistance: 220, store: { ammo: 300, materials: 60 } as Cost, unlock: 'sniper' },
+  depot: { kinds: ['fuel', 'hardware', 'supermarket'], minDistance: 180, store: { fuel: 250 } as Cost, vehicles: ['lorry', 'car'] },
 } as const;
 
-export const ARMY = {
-  drone: { cost: 20, rank: 5, cooldown: 60, radius: 220, seconds: 60 },
-  airdrop: { cost: 35, rank: 5, cooldown: 120, supplies: { materials: 120, rations: 80, ammo: 120, medicine: 10 } as Cost },
-  medics: { cost: 45, rank: 5, cooldown: 180, medicine: 25, seconds: 180 },
-  guard: { cost: 70, rank: 3, cooldown: 240, squads: 3, hp: 14, accuracy: 0.2, seconds: 240 },
-  strike: { cost: 90, rank: 2, cooldown: 300, delay: 8, radius: 45, homeRadius: 30 },
-} as const;
-
-export const OBJECTIVE_REWARD: Cost = { materials: 100, ammo: 50 };
-export const SCORE = { perDay: 500, perObjective: 250, perBreach: 25 } as const;
+export const SCORE = { perPerson: 10, perSettlement: 300, perDay: 200 } as const;
 
 export const ALERTS = {
   outbreakSeconds: 25,
@@ -559,6 +577,7 @@ export const ALERTS = {
   homeSeconds: 3,
   bashSeconds: 2,
   squadSeconds: 3,
-  edgeDistance: 60,
+  hordeDistance: 80,
+  hordeCount: 6,
   clusterBucket: 30,
 } as const;

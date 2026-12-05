@@ -1,7 +1,5 @@
-import { OBJECTIVE_REWARD } from '../sim/config.ts';
-import { OBJECTIVES } from '../sim/objectives.ts';
 import type { Sim } from '../sim/sim.ts';
-import { costHtml, esc } from './dom.ts';
+import { esc } from './dom.ts';
 
 /**
  * The paused start of each day: what happened, today's request and the reported outbreaks.
@@ -39,18 +37,13 @@ export class Briefing {
     if (!preparing || this.shownFor === w.stage) return;
     this.shownFor = w.stage;
     this.onReveal();
-    const objective = w.objective ? OBJECTIVES[w.objective] : null;
-    const sites = w.outbreaks.slice(-(w.stage + 1));
+    const home = w.hqBuilding?.kind === 'shelter' ? w.shelters[w.hqBuilding.id] : null;
     this.root.innerHTML = `
-      <header><span class="kicker">Civil Contingencies · Briefing</span><h2>Day ${w.stage + 1}</h2></header>
+      <header><span class="kicker">Day ${w.stage + 1}</span><h2>${esc(home?.name ?? 'Home')}</h2></header>
       <div class="body">
         ${w.briefing.map((p) => `<p>${esc(p)}</p>`).join('')}
-        <div class="sites">${sites
-          .map((s) => `<button data-x="${s.x}" data-y="${s.y}">Reported outbreak ${esc(s.place)}</button>`)
-          .join('')}</div>
-        ${objective ? `<div class="request"><span class="kicker">The Minister's request</span><b>${esc(objective.title)}</b> ${esc(objective.describe(w))} <span class="reward">Reward ${costHtml(OBJECTIVE_REWARD)}</span></div>` : ''}
-        <p class="hint">Time is stopped until you begin.
-          Some residents near each outbreak are already infected and don't know it yet.</p>
+        ${home ? `<div class="sites"><button data-x="${home.x}" data-y="${home.y}">Your settlement: ${esc(home.name)}</button></div>` : ''}
+        <p class="hint">Time is stopped until you begin. Some of the people out there carry the infection without knowing it yet.</p>
       </div>
       <button class="primary" data-begin>Begin the response <kbd>Space</kbd></button>`;
   }

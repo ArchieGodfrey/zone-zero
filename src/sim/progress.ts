@@ -1,6 +1,6 @@
 import { CURE } from './config.ts';
 import { headcount } from './shelters.ts';
-import { checkStandingTiers, grant, isUnlocked } from './unlocks.ts';
+import { grant, isUnlocked } from './unlocks.ts';
 import type { World } from './world.ts';
 
 const STEP_S = 1;
@@ -19,7 +19,6 @@ export function updateProgress(w: World, dt: number): void {
   w.progressTimer -= dt;
   if (w.progressTimer > 0) return;
   w.progressTimer = STEP_S;
-  checkStandingTiers(w);
   research(w);
   if (isUnlocked(w, 'tipLine') && Math.floor(w.t) % TIP_EVERY_S === 0) narrowReports(w);
 }

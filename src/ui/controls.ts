@@ -4,9 +4,7 @@ import type { DebugOverlay, MapLayer, Renderer, Selection } from '../render/rend
 import { isHqShelter, nodes } from '../sim/supplies.ts';
 import { PATROL_RADIUS } from '../sim/sim.ts';
 import type { Resource } from '../sim/types.ts';
-import type { RequestId } from '../sim/army.ts';
 import {
-  ARMY,
   COST,
   CREW,
   SUPPORT,
@@ -39,7 +37,7 @@ import type { TrayKind } from './tray.ts';
 /** Tools from the Command tray: a click (or a drawn line or route) on the map. */
 export type CommandTool = 'fireworks' | 'firebreak' | 'closeBridge' | 'vaccinate' | 'fallback' | 'corridor' | 'patrol';
 export type Tool = 'select' | 'area' | 'barricade' | 'wall' | 'checkpoint' | 'squad' | 'demolish' | StructureKind | VehicleKind | RoleTool | CommandTool;
-export type PendingOrder = 'defend' | 'supply' | 'send-to' | 'army' | 'drive' | 'route';
+export type PendingOrder = 'defend' | 'supply' | 'send-to' | 'drive' | 'route';
 /** What a click on the map does for the selected units. */
 export type UnitMode = 'move' | 'escort' | 'patrol' | 'gather' | 'scout';
 export type CycleKind = 'alerts' | 'zombies' | 'squads' | 'shelters' | 'finds';
@@ -48,7 +46,6 @@ export type InfoSubject = { kind: 'alert'; alert: Hotspot } | { kind: 'find'; fi
 const TOOL_KEYS: Record<string, Tool> = {
   '1': 'select',
   '2': 'barricade',
-  '3': 'checkpoint',
   '4': 'squad',
   '5': 'demolish',
   '6': 'watchtower',
@@ -156,13 +153,12 @@ const PAN_DIRECTION: Record<string, [number, number]> = {
 const TRAY_LABEL: Record<TrayKind, string> = {
   build: 'Build',
   units: 'Units',
-  command: 'Command',
 };
 
 function trayOf(tool: Tool): TrayKind | null {
   if (tool === 'demolish' || tool === 'select' || tool === 'area') return null;
   if (BUILD_TOOLS.has(tool)) return 'build';
-  if (COMMAND_TOOLS.has(tool)) return 'command';
+  if (COMMAND_TOOLS.has(tool)) return 'build';
   return 'units';
 }
 
@@ -203,7 +199,7 @@ const PATROL_COLOUR = 0x4ea8ff;
 const svgCursor = (svg: string, x: number, y: number, fallback: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${x} ${y}, ${fallback}`;
 const CURSOR = {
   move: svgCursor(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="M3 3l20 8-8.5 2.5L12 22z" fill="#e8de34" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="M3 3l20 8-8.5 2.5L12 22z" fill="#f2a840" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>',
     3,
     3,
     'crosshair',
@@ -288,15 +284,12 @@ export class Controls {
   debug: DebugOverlay = 'off';
   selection: Selection = null;
   pending: PendingOrder | null = null;
-  /** The Army request waiting for a target, when `pending` is 'army'. */
-  pendingRequest: RequestId | null = null;
   lasso: { x: number; y: number }[] | null = null;
   /** The circle being drawn, on the ground. */
   lassoArea: Pt[] | null = null;
   cycleKind: CycleKind = 'alerts';
   /** Called whenever tool, selection or pending order changes, so panels can re-render. */
   onChange: () => void = () => {};
-  onToggleArmy: () => void = () => {};
   onToggleCapabilities: () => void = () => {};
   /** Opens the situation report for an alert or find the player clicked. */
   onInfo: (subject: InfoSubject) => void = () => {};
@@ -314,7 +307,7 @@ export class Controls {
   layer: MapLayer | null = null;
   /** A supply route waiting for the player to pick its destination. */
   routeDraft: { from: string; resource: Resource } | null = null;
-  /** Base ref new units set out from: the command post unless the player picks another on the map. */
+  /** Base ref new units set out from: home unless the player picks another on the map. */
   spawnFrom = 'hq';
   /** Placements drawn but not yet confirmed (with the confirm setting on). */
   drafts: Draft[] = [];
@@ -450,12 +443,6 @@ export class Controls {
     this.routeDraft = { from, resource };
     if (this.layer !== 'supplies') this.toggleLayer('supplies');
     this.beginPending('route');
-  }
-
-  targetRequest(id: RequestId): void {
-    this.beginPending('army');
-    this.pendingRequest = id;
-    this.onChange();
   }
 
   flyTo(x: number, y: number): void {
@@ -889,10 +876,7 @@ export class Controls {
       const look = STRUCTURE_PREVIEW[this.tool as StructureKind];
       this.renderer.previewRadius(g.x, g.y, look.radius, look.color, this.sim.canBuild(g.x, g.y));
     } else if (this.pending === 'defend') this.renderer.previewRadius(g.x, g.y, SQUAD.leash, 0x4ea8ff);
-    else if (this.pending === 'army' && this.pendingRequest) {
-      const radius = this.pendingRequest === 'strike' ? ARMY.strike.radius : this.pendingRequest === 'drone' ? ARMY.drone.radius : 30;
-      this.renderer.previewRadius(g.x, g.y, radius, this.pendingRequest === 'strike' ? 0xff3030 : 0x8fd3ff);
-    }
+
   }
 
   private onUp(e: PointerEvent): void {
@@ -1278,7 +1262,7 @@ export class Controls {
     this.select(null);
   }
 
-  /** The supply node under the pointer: a shelter, the command post's building, or a stocked structure. */
+  /** The supply node under the pointer: a shelter, home's building, or a stocked structure. */
   private nodeAtScreen(px: number, py: number, g: { x: number; y: number }): string | null {
     const w = this.sim.world;
     const shelter = this.renderer.shelterAtScreen(px, py) ?? this.sim.shelterAt(g.x, g.y);
@@ -1303,20 +1287,13 @@ export class Controls {
       const draft = this.routeDraft;
       this.routeDraft = null;
       if (!to) {
-        this.sim.world.say('info', 'warn', 'Click a building that holds supplies: a shelter, the command post or a depot');
+        this.sim.world.say('info', 'warn', 'Click a building that holds supplies: a shelter, home or a depot');
         return this.onChange();
       }
       const route = this.sim.addRoute(draft.from, to, draft.resource);
       if (route) this.select({ kind: 'route', route });
       else this.sim.world.say('info', 'warn', "A route can't start and end at the same place");
       return this.onChange();
-    }
-    if (order === 'army' && this.pendingRequest) {
-      const g = this.renderer.screenToGround(px, py);
-      this.sim.requestArmy(this.pendingRequest, g.x, g.y);
-      this.pendingRequest = null;
-      this.onChange();
-      return;
     }
     if (sel?.kind !== 'group') return this.onChange();
     const g = this.renderer.screenToGround(px, py);
@@ -1426,7 +1403,6 @@ export class Controls {
   /** Drops whatever is in progress: a pending order, a route, the current tool. */
   cancel(): void {
     this.pending = null;
-    this.pendingRequest = null;
     this.route = [];
     this.routePreview = null;
     this.renderer.clearPreview();
@@ -1464,7 +1440,7 @@ export class Controls {
       return;
     }
     if (draft.kind === 'point' && !this.canPlace(draft)) {
-      this.sim.world.say('info', 'warn', draft.tool === 'checkpoint' ? 'Checkpoints go on open ground near the cordon' : 'That needs open ground inside the cordon');
+      this.sim.world.say('info', 'warn', draft.tool === 'checkpoint' ? 'Checkpoints go on open ground near the cordon' : 'That needs open ground');
       return;
     }
     this.drafts.push(draft);
@@ -1534,7 +1510,7 @@ export class Controls {
   pickBase(ref: string): void {
     this.spawnFrom = ref;
     const b = baseList(this.sim.world).find((x) => x.ref === ref);
-    if (b) this.sim.world.say('info', 'info', `New units will set out from ${b.ref === 'hq' ? 'the command post' : b.name}`);
+    if (b) this.sim.world.say('info', 'info', `New units will set out from ${b.ref === 'hq' ? 'home' : b.name}`);
   }
 
   /**
@@ -1692,9 +1668,6 @@ export class Controls {
       case 'f':
         this.renderer.fit();
         break;
-      case 'm':
-        this.onToggleArmy();
-        break;
       case 'k':
         this.onToggleCapabilities();
         break;
@@ -1711,9 +1684,6 @@ export class Controls {
         break;
       case 'r':
         this.setTool(this.tool === 'area' ? 'select' : 'area');
-        break;
-      case 'c':
-        this.onTray('command');
         break;
       case 'o':
         this.debug = DEBUG_OVERLAYS[(DEBUG_OVERLAYS.indexOf(this.debug) + 1) % DEBUG_OVERLAYS.length];

@@ -1,7 +1,7 @@
 import { stockStructure } from './supplies.ts';
 import { emptyStock } from './types.ts';
 import { fire } from './combat.ts';
-import { GUN_NEST, NIGHT, SIREN, STANDING, STRUCTURES, SUPPORT, type StructureKind } from './config.ts';
+import { GUN_NEST, NIGHT, SIREN, STRUCTURES, SUPPORT, type StructureKind } from './config.ts';
 import { relievePanic } from './panic.ts';
 import type { Structure, World } from './world.ts';
 
@@ -89,7 +89,6 @@ function support(w: World, s: Structure, dt: number): void {
         c.dead = true;
         w.stats.quarantined++;
         w.samples++;
-        w.gainStanding(STANDING.quarantined, 'quarantines');
       }
       return;
     }

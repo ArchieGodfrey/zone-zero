@@ -18,6 +18,7 @@ import { isSymptomatic } from '../sim/civilians.ts';
 import { VISION } from '../sim/config.ts';
 import type { Civilian, Squad, World } from '../sim/world.ts';
 import { COLOR, INTENT_COLOR, type CivilianLook } from './palette.ts';
+import { FlowLines } from './flow.ts';
 import type { Sketch } from './sketch.ts';
 
 const FIGURE_HEIGHT_M = 1.9;
@@ -30,12 +31,7 @@ const MAX_SCALE = 6;
 const MOVING = 0.25;
 const BOB_M = 0.12;
 const FORMATION_M = 1.3;
-const ARROW_REFRESH_MS = 400;
 const LAST_SEEN_BUCKET_M = 40;
-const ARROW_BUCKET_M = 45;
-const ARROW_MIN_GROUP = 4;
-const ARROW_MIN_PX = 26;
-const ARROW_MAX_PX = 60;
 /** Silhouettes drawn through the buildings, so people behind tall blocks still read. */
 const GHOST_OPACITY = 0.28;
 const SQUAD_COLOR = new Color(COLOR.squad);
@@ -45,15 +41,6 @@ const ZOMBIE_COLOR = new Color(COLOR.zombie);
 const ZOMBIE_GLOW = 0x4a0008;
 const CREW_COLOR = new Color(COLOR.crew);
 const LOOK_COLOR = Object.fromEntries(Object.entries(INTENT_COLOR).map(([k, v]) => [k, new Color(v)])) as Record<CivilianLook, Color>;
-
-interface GroupArrow {
-  x: number;
-  y: number;
-  dx: number;
-  dy: number;
-  count: number;
-  color: number;
-}
 
 export function figureGeometry(): BufferGeometry {
   const body = new CapsuleGeometry(0.36, 0.95, 3, 8).translate(0, 0.83, 0);
@@ -148,8 +135,8 @@ export class Agents {
   private readonly people: Crowd;
   private readonly zombies: Crowd;
   private readonly lastSeen = new Map<number, { x: number; y: number; t: number }>();
-  private arrows: GroupArrow[] = [];
-  private arrowsAt = -Infinity;
+  private readonly flow = new FlowLines();
+  private flowAt = -1;
   private readonly matrix = new Float32Array(16);
 
   constructor(parent: Object3D) {
@@ -214,11 +201,8 @@ export class Agents {
     this.people.end(ghosts);
     this.zombies.end(ghosts);
 
-    const now = performance.now();
-    if (now - this.arrowsAt > ARROW_REFRESH_MS) {
-      this.arrowsAt = now;
-      this.arrows = groupArrows(w);
-    }
+    this.flow.update(w, this.flowAt < 0 ? 0 : animS - this.flowAt);
+    this.flowAt = animS;
   }
 
   /** Where zombies that slipped out of view were last seen, grouped, with how long ago. */
@@ -258,24 +242,9 @@ export class Agents {
     }
   }
 
-  /** Arrows showing where groups of people with the same intent are heading. */
-  drawArrows(s: Sketch, zoom: number): void {
-    const px = 1 / zoom;
-    for (const a of this.arrows) {
-      const len = Math.hypot(a.dx, a.dy) || 1;
-      const ux = a.dx / len;
-      const uy = a.dy / len;
-      const reach = Math.min(ARROW_MAX_PX, ARROW_MIN_PX + a.count * 1.5) * px;
-      const tipX = a.x + ux * reach;
-      const tipY = a.y + uy * reach;
-      const head = 7 * px;
-      const width = Math.min(5, 2 + a.count / 15) * px;
-      s.segment(a.x, a.y, tipX, tipY, 0.3, width, a.color, 0.85);
-      const side = (turn: number) => [tipX + (ux * Math.cos(turn) - uy * Math.sin(turn)) * head, tipY + (ux * Math.sin(turn) + uy * Math.cos(turn)) * head] as const;
-      const [lx, ly] = side(2.5);
-      const [rx, ry] = side(-2.5);
-      s.triangle(tipX + ux * head, tipY + uy * head, lx, ly, rx, ry, 0.3, a.color, 0.9);
-    }
+  /** Bands of chevrons along the streets where people are moving the same way. */
+  drawFlow(s: Sketch, animS: number): void {
+    this.flow.draw(s, animS);
   }
 
 }
@@ -284,27 +253,3 @@ const seen = (w: World, x: number, y: number) => w.visible[w.grid.cellAt(x, y)] 
 
 const lookOf = (c: Civilian): CivilianLook => (isSymptomatic(c) ? 'symptomatic' : c.intent);
 
-function groupArrows(w: World): GroupArrow[] {
-  const groups = new Map<string, { sx: number; sy: number; vx: number; vy: number; n: number; look: CivilianLook }>();
-  for (const c of w.civilians) {
-    if (Math.abs(c.vx) + Math.abs(c.vy) <= MOVING || c.intent === 'idle' || !seen(w, c.x, c.y)) continue;
-    const look = lookOf(c);
-    const key = `${look}:${Math.floor(c.x / ARROW_BUCKET_M)},${Math.floor(c.y / ARROW_BUCKET_M)}`;
-    const g = groups.get(key);
-    if (g) {
-      g.sx += c.x;
-      g.sy += c.y;
-      g.vx += c.vx;
-      g.vy += c.vy;
-      g.n++;
-    } else {
-      groups.set(key, { sx: c.x, sy: c.y, vx: c.vx, vy: c.vy, n: 1, look });
-    }
-  }
-  const arrows: GroupArrow[] = [];
-  for (const g of groups.values()) {
-    if (g.n < ARROW_MIN_GROUP || Math.hypot(g.vx, g.vy) / g.n < MOVING) continue;
-    arrows.push({ x: g.sx / g.n, y: g.sy / g.n, dx: g.vx, dy: g.vy, count: g.n, color: INTENT_COLOR[g.look] });
-  }
-  return arrows;
-}

@@ -1,12 +1,10 @@
-import { CAMPAIGN } from '../sim/config.ts';
 import { saved, score } from '../sim/director.ts';
-import { PERKS } from '../sim/perks.ts';
 import type { Sim } from '../sim/sim.ts';
 import { RESOURCES } from '../sim/types.ts';
 import { MUTATIONS } from '../sim/virus.ts';
-import { esc, resourceIcon } from './dom.ts';
+import { resourceIcon } from './dom.ts';
 
-const WIN_TITLE = { relief: 'The city held', eradicate: 'Infection eradicated', cure: 'The cure worked' } as const;
+const WIN_TITLE = { rescue: 'Rescued', cure: 'The cure worked', reclaim: 'The district reclaimed' } as const;
 
 export interface RunRecord {
   best?: number;
@@ -56,36 +54,32 @@ export class Modal {
     const final = score(w);
     const record = this.callbacks.onRunEnded(final);
     const won = w.status === 'won';
-    const title = won ? WIN_TITLE[w.winRoute ?? 'relief'] : w.endless ? 'The city finally fell' : 'Containment failed';
+    const title = won ? WIN_TITLE[w.winRoute ?? 'rescue'] : w.endless ? 'The last settlement fell' : 'The last settlement fell';
     const summary = won
-      ? w.winRoute === 'eradicate'
-        ? `Eradicated on day ${w.stage + 1}.`
+      ? w.winRoute === 'reclaim'
+        ? `The district was yours again on day ${w.stage + 1}.`
         : w.winRoute === 'cure'
           ? `The cure was released on day ${w.stage + 1}.`
-          : `You held until the relief column arrived on day ${CAMPAIGN.reliefDay}.`
+          : `The rescue flight landed on day ${w.stage + 1}.`
       : w.endless
         ? `After winning, you held on for ${w.stage - this.endlessFrom} more day${w.stage - this.endlessFrom === 1 ? '' : 's'}, until day ${w.stage + 1}.`
-        : `The response failed on day ${w.stage + 1}.`;
+        : `You held out until day ${w.stage + 1}.`;
     const s = w.stats;
     const gathered = RESOURCES.map((r) => `${resourceIcon(r)}${Math.round(s.gathered[r])}`).join(' ');
     this.root.innerHTML = `
       <div class="card">
-        <span class="kicker">${won ? 'Incident closed' : 'Public inquiry'}</span>
+        <span class="kicker">${won ? 'Survived' : 'Fallen'}</span>
         <h2 class="${won ? 'good' : 'danger'}">${title}</h2>
         <p>${summary}
-          ${w.mutations.length ? `The virus mutated: ${w.mutations.map((m) => MUTATIONS[m].name).join(', ')}.` : ''}
-          ${w.perks.length ? `Commendations: ${w.perks.map((p) => esc(PERKS[p].name)).join(', ')}.` : ''}</p>
+          ${w.mutations.length ? `The virus mutated: ${w.mutations.map((m) => MUTATIONS[m].name).join(', ')}.` : ''}</p>
         <dl class="report">
-          <dt>People saved</dt><dd><b>${saved(w).toLocaleString()}</b> of ${w.startPopulation.toLocaleString()}</dd>
-          <dt>Evacuated · quarantined at checkpoints</dt><dd>${s.evacuated} · ${s.quarantined}</dd>
+          <dt>Your people</dt><dd><b>${saved(w).toLocaleString()}</b> (you started with ${w.startPopulation.toLocaleString()})</dd>
+          <dt>Joined you · carriers caught</dt><dd>${s.joined} · ${s.quarantined}</dd>
           <dt>Infected · cured · turned</dt><dd>${s.bitten} · ${s.cured} · ${s.turned}</dd>
           <dt>Zombies sighted · destroyed</dt><dd>${s.sighted} · ${s.kills}</dd>
-          <dt>Homes broken into · shelters lost · squads lost</dt><dd>${s.homesBreached} · ${s.sheltersOverrun} · ${s.squadsLost}</dd>
-          <dt>Breaches of the cordon</dt><dd>${s.breaches}</dd>
+          <dt>Homes broken into · buildings lost · squads lost</dt><dd>${s.homesBreached} · ${s.sheltersOverrun} · ${s.squadsLost}</dd>
           <dt>Finds collected · survivors found</dt><dd>${s.findsCollected} · ${s.survivorsFound}</dd>
-          <dt>Civilians killed by air strikes</dt><dd>${s.strikeCasualties}</dd>
-          <dt>Peak panic · standing</dt><dd>${Math.round(s.peakPanic)} · ${Math.round(w.standing)}</dd>
-          <dt>Minister's requests met</dt><dd>${w.objectivesMet}</dd>
+          <dt>Peak panic</dt><dd>${Math.round(s.peakPanic)}</dd>
           <dt>Supplies gathered</dt><dd class="gathered">${gathered}</dd>
         </dl>
         <p class="score">Score <b>${final.toLocaleString()}</b>${record.isNewBest ? ' · new best!' : record.best !== undefined ? ` · best ${record.best.toLocaleString()}` : ''}</p>

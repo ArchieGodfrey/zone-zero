@@ -1,5 +1,6 @@
 import { ALERT_COLOR, toCss } from '../render/palette.ts';
-import { ARMY, CAMPAIGN, HOME, SQUAD } from '../sim/config.ts';
+import { HOME } from '../sim/config.ts';
+import { squadMaxHp } from '../sim/squads.ts';
 import { EQUIPMENT_TEXT } from '../sim/exploration.ts';
 import { headcount, maxHp } from '../sim/shelters.ts';
 import type { Sim } from '../sim/sim.ts';
@@ -104,13 +105,13 @@ export class SituationPanel {
     switch (a.kind) {
       case 'outbreak':
         return {
-          title: 'Reported outbreak',
+          title: 'Outbreak',
           colour,
-          body: `Attacks reported ${where}. The infected here will spread it to anyone they reach, and some residents nearby may already be carrying it without knowing.`,
+          body: `Attacks ${where}. The infected here will spread it to anyone they reach, and some residents nearby may already be carrying it without knowing.`,
           advice: [
-            '<b>Shift+drag</b> around the area and choose <b>Go to shelter</b> or <b>Evacuate</b>, so people leave before it spreads.',
+            '<b>Shift+drag</b> around the area and choose <b>Stay at home</b> so nobody wanders into it.',
             'Send squads: select them, then <b>click</b> here. They hunt anything within their patrol radius.',
-            'A <b>checkpoint</b> on the cordon catches carriers among evacuees.',
+            'A settlement that <b>screens</b> arrivals catches carriers at the door.',
           ],
         };
       case 'shelter': {
@@ -135,20 +136,20 @@ export class SituationPanel {
           colour,
           body: `Zombies are breaking into occupied homes ${where}. When a door gives way, about a third of the people inside turn (up to ${HOME.maxBreachZombies}) and the rest run into the street.`,
           advice: [
-            '<b>Shift+drag</b> around the street and choose <b>Go to shelter</b>: residents leave before the doors break.',
+            '<b>Invite</b> the residents: send a unit to them, then they walk to your nearest settlement.',
             'Send squads to clear the street.',
             'Staying at home is only safe away from the infected; homes are quiet but weak.',
           ],
         };
-      case 'edge':
+      case 'horde':
         return {
-          title: 'Horde near the cordon',
+          title: 'Zombies at the door',
           colour,
-          body: `About <b>${a.count ?? 0}</b> zombies are close to the edge of the cordon. Every one that crosses counts as a breach: <b>${w.day.breaches} / ${CAMPAIGN.breachesAllowed}</b> today, and ${CAMPAIGN.breachesAllowed} loses the run.`,
+          body: `About <b>${a.count ?? 0}</b> zombies are gathering close to one of your settlements. If they reach its doors they will try to break in.`,
           advice: [
-            '<b>Barricade</b> the streets between them and the edge (Build menu, then drag a line).',
-            'Send squads to intercept.',
-            "Don't evacuate people out on this side: zombies follow them across.",
+            '<b>Barricade</b> the streets between them and the settlement (Build menu, then drag a line).',
+            'Send squads to meet them before they reach the doors.',
+            'Keep people indoors there until it is over.',
           ],
         };
       case 'squad': {
@@ -157,7 +158,7 @@ export class SituationPanel {
           title: 'Squad in trouble',
           colour,
           body: s
-            ? `This squad has <b>${s.hp} / ${s.elite ? ARMY.guard.hp : SQUAD.hp} HP</b> and is still being attacked. If it is overrun, its soldiers turn.`
+            ? `This squad has <b>${s.hp} / ${squadMaxHp(s)} HP</b> and is still being attacked. If it is overrun, its soldiers turn.`
             : 'This squad was overrun.',
           advice: ['Select it and <b>right-click</b> somewhere safer to pull it back.', 'Send another squad to help it.'],
         };
@@ -169,15 +170,6 @@ export class SituationPanel {
           body: `Zombies are bashing through a barricade ${where}. They only break barricades when going round would take too long.`,
           advice: ['Add a second line behind it.', 'Fire stations repair barricades within 90 m.', 'Post a squad within range of it.'],
         };
-      case 'strike': {
-        const secs = Math.max(0, Math.ceil((a.at ?? w.t) - w.t));
-        return {
-          title: 'Air strike inbound',
-          colour,
-          body: `Impact in <b>${secs} s</b>. Everything within ${ARMY.strike.radius} m will be destroyed: zombies, people on the street and homes within ${ARMY.strike.homeRadius} m.`,
-          advice: ['Move your squads out of the blast.', 'Civilian deaths cost standing with the Army.'],
-        };
-      }
     }
   }
 }

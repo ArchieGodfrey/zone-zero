@@ -7,7 +7,7 @@ import { polygonArea, polygonCentroid } from '../map/geom.ts';
 import { CELL, entranceCells } from '../map/grid.ts';
 import type { PoiKind } from '../map/types.ts';
 import { fire } from './combat.ts';
-import { BARRICADE, NIGHT, PANIC, PRODUCTION, SHELTER, SQUAD, UNSTAFFED_OUTPUT, SIREN, SIREN_PREVIEW_M, STANDING, STRUCTURES } from './config.ts';
+import { BARRICADE, NIGHT, PANIC, PRODUCTION, SHELTER, SQUAD, UNSTAFFED_OUTPUT, SIREN, SIREN_PREVIEW_M, STRUCTURES } from './config.ts';
 import { openDoor } from './homes.ts';
 import { headline } from './narrative.ts';
 import { addPanic } from './panic.ts';
@@ -152,7 +152,7 @@ export function admit(w: World, s: Shelter, c: Civilian): boolean {
   if (c.incubation >= 0) {
     const miss = w.panic >= PANIC.bands.panicked ? PANIC.screeningMissWhenPanicked : 0;
     const store = storeOf(w, s);
-    if ((s.treatment || w.t < w.medicsUntil) && store.medicine >= 1) {
+    if (s.treatment && store.medicine >= 1) {
       store.medicine -= 1;
       w.stats.cured++;
       s.occupants++;
@@ -161,7 +161,6 @@ export function admit(w: World, s: Shelter, c: Civilian): boolean {
       c.dead = true;
       w.stats.quarantined++;
       w.samples++;
-      w.gainStanding(STANDING.quarantined, 'quarantines');
       return false;
     } else {
       s.incubating.push(c.incubation);
@@ -169,6 +168,7 @@ export function admit(w: World, s: Shelter, c: Civilian): boolean {
   } else {
     s.occupants++;
   }
+  w.stats.joined++;
   refreshAccepting(w, s);
   return true;
 }
@@ -214,16 +214,8 @@ export function takeStock(s: Shelter, max: number): number {
 
 export function upgradeOptions(w: World, s: Shelter): UpgradeOption[] {
   const max = maxHp(w, s);
-  if (s.overrun) {
-    return [
-      {
-        id: 'repair',
-        label: 'Reclaim',
-        detail: 'Clear it out and reopen the doors',
-        cost: { materials: Math.ceil(max * SHELTER.reclaimShare) },
-      },
-    ];
-  }
+  // An overrun building is taken back by clearing it with a squad.
+  if (s.overrun) return [];
   const traits = KIND_TRAITS[s.kind];
   const options: UpgradeOption[] = [
     {
@@ -308,7 +300,8 @@ export function applyUpgrade(w: World, s: Shelter, id: UpgradeId): boolean {
 }
 
 export function refreshAccepting(w: World, s: Shelter): void {
-  const accepting = isOpen(s) && headcount(s) < s.capacity;
+  // Only a settlement takes people in: an unclaimed building is just a building.
+  const accepting = isOpen(s) && s.secured && headcount(s) < s.capacity;
   if (accepting === s.accepting) return;
   s.accepting = accepting;
   w.sheltersDirty = true;
@@ -317,7 +310,7 @@ export function refreshAccepting(w: World, s: Shelter): void {
 }
 
 /**
- * Each shelter feeds its own people from its own store; squads are fed by the command post. A
+ * Each shelter feeds its own people from its own store; squads are fed by home. A
  * shelter that runs out goes hungry, and its people start to leave.
  */
 function consumeRations(w: World, dt: number): void {
@@ -420,6 +413,8 @@ function overrun(w: World, s: Shelter): void {
   s.occupants = 0;
   s.incubating = [];
   s.overrun = true;
+  s.secured = false;
+  s.securedFor = 0;
   s.hp = 0;
   s.stock = 0;
   w.stats.turned += turned;

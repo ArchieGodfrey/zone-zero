@@ -9,20 +9,20 @@ const MINUTES_PER_DAY = 24 * 60;
 const at = (stage: number, hour: number) => stage * MINUTES_PER_DAY + (hour - 6) * 60;
 const SIDES = ['north', 'east', 'south', 'west'] as const;
 type Side = (typeof SIDES)[number];
-/** How far in from the cordon a set piece arrives: far enough that stragglers don't wander back out as breaches. */
+/** How far in from the edge a set piece arrives, so stragglers don't wander straight back off the map. */
 const INSET_CELLS = 30;
 
 /**
- * Scheduled events that give the week a shape (SETPIECE_SCHEDULE): survivors at the cordon to
- * screen, and hordes announced at dawn that arrive at dusk, growing to the last night; in endless,
- * a horde every dusk.
- * Each is forecast hours ahead and marked on the map so there is something to plan for.
+ * Scheduled events that give the week a shape (SETPIECE_SCHEDULE): survivors from outside to find
+ * and screen, and hordes that arrive at dusk, growing to the last night; in endless, a horde every
+ * dusk. With radio contact each is forecast hours ahead and marked on the map; without, they just come.
  */
 export function updateSetPieces(w: World): void {
   const now = elapsedMinutes(w);
   if (!w.setPiecesPlanned) plan(w);
   for (const f of w.forecasts) {
-    if (!f.announced && now >= f.announceAt) announce(w, f);
+    // Only someone outside can see what is coming: forecasts need radio contact.
+    if (!f.announced && now >= f.announceAt && w.radio.contactAt >= 0) announce(w, f);
     if (!f.done && now >= f.arriveAt) arrive(w, f);
   }
   w.forecasts = w.forecasts.filter((f) => !f.done || now - f.arriveAt < 60);
@@ -58,7 +58,7 @@ function schedule(w: World, kind: SetPieceKind, stage: number, size: number): vo
   });
 }
 
-/** A reachable open cell just inside the cordon, near the middle of one side. */
+/** A reachable open cell just inside the map's edge, near the middle of one side. */
 function arrivalCell(w: World, side: Side): number {
   const { grid } = w;
   const along = side === 'north' || side === 'south' ? grid.w : grid.h;
@@ -76,9 +76,9 @@ function announce(w: World, f: Forecast): void {
   f.announced = true;
   const when = `${SETPIECES[f.kind].arriveHour}:00`;
   if (f.kind === 'convoy') {
-    w.say('setpiece', 'warn', `About ${f.size} survivors from outlying villages will reach the cordon in the ${f.side} around ${when}. Some may be carrying the infection: be ready to screen them.`, f);
+    w.say('setpiece', 'warn', `On the radio: about ${f.size} survivors from outlying villages are making for the city from the ${f.side}, due around ${when}. Some may be carrying the infection: screen them.`, f);
   } else {
-    w.say('setpiece', 'danger', `Army intelligence: a horde of about ${f.size} is moving on the city from the ${f.side}. Expect it at dusk, around ${when}. Prepare the ${f.side}ern streets.`, f);
+    w.say('setpiece', 'danger', `On the radio: a horde of about ${f.size} is moving on the city from the ${f.side}. Expect it at dusk, around ${when}. Prepare the ${f.side}ern streets.`, f);
   }
 }
 
@@ -97,14 +97,14 @@ function arrive(w: World, f: Forecast): void {
       if (i < carriers) c.incubation = w.rng.range(...SETPIECES.convoy.incubation);
     }
     w.reveals.push({ x: f.x, y: f.y, radius: spread * 2, until: w.t + 60 });
-    w.say('setpiece', 'warn', `The survivors have reached the cordon in the ${f.side}`, f);
+    w.say('setpiece', 'warn', `Survivors from outside have come into the city in the ${f.side}: reach them and invite them in`, f);
   } else {
     for (let i = 0; i < f.size; i++) {
       const p = point();
       w.spawnZombie(p.x, p.y);
     }
     w.reveals.push({ x: f.x, y: f.y, radius: spread * 2.5, until: w.t + 45 });
-    w.say('setpiece', 'danger', `The horde has broken through the cordon in the ${f.side}`, f);
+    w.say('setpiece', 'danger', `A horde has come into the city from the ${f.side}`, f);
   }
 }
 

@@ -1,7 +1,7 @@
 import { nodes, storeOf, wantOf } from './supplies.ts';
 import { CELL } from '../map/grid.ts';
 import { fire } from './combat.ts';
-import { ARMY, K9, NIGHT, PANIC, PRODUCTION, SQUAD, SQUAD_ROLES, STANDING } from './config.ts';
+import { ELITE, K9, NIGHT, PANIC, PRODUCTION, SQUAD, SQUAD_ROLES } from './config.ts';
 import { UNREACHED } from './flowfield.ts';
 import { clearLine, moveToward } from './movement.ts';
 import { addPanic } from './panic.ts';
@@ -112,7 +112,7 @@ export function updateSquads(w: World, dt: number): void {
   }
 }
 
-export const squadMaxHp = (s: Squad) => (s.elite ? ARMY.guard.hp : SQUAD_ROLES[s.role].hp);
+export const squadMaxHp = (s: Squad) => (s.elite ? ELITE.hp : SQUAD_ROLES[s.role].hp);
 
 /**
  * The fall-back loop: badly hurt, a squad pulls back to the nearest base; there it heals, and once
@@ -151,7 +151,6 @@ function sniff(w: World, s: Squad): void {
     c.dead = true;
     w.stats.quarantined++;
     w.samples++;
-    w.gainStanding(STANDING.quarantined, 'quarantines');
     w.say('info', 'good', `A K9 team found a carrier ${w.places.describe(c.x, c.y)}`, c);
   }
   for (const h of w.homes) {
@@ -200,7 +199,7 @@ function shoot(w: World, s: Squad, dt: number): Zombie | undefined {
     s.cooldown = SQUAD.reload * role.reload;
     s.magazine -= 1;
     const night = s.elite || w.equipment.has('nightvision') ? 0 : NIGHT.squadAccuracy * w.dark;
-    fire(w, s.x, s.y, target, SQUAD.accuracy + role.accuracy + w.mods.squadAccuracy + (s.elite ? ARMY.guard.accuracy : 0) - night);
+    fire(w, s.x, s.y, target, SQUAD.accuracy + role.accuracy + w.mods.squadAccuracy + (s.elite ? ELITE.accuracy : 0) - night);
   }
   return target;
 }

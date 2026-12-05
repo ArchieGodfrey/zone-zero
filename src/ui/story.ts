@@ -1,6 +1,6 @@
 import { isCompact } from './compact.ts';
 
-export type StoryTab = 'briefing' | 'mission' | 'army' | 'capabilities' | 'log';
+export type StoryTab = 'briefing' | 'mission' | 'capabilities' | 'log';
 
 /**
  * The story drawer down the left: the briefing, how the run is going, the Army, capabilities and

@@ -1,4 +1,4 @@
-/** Hand-made missions on bundled maps: each has its own story, a fixed outbreak and a best score. */
+/** Hand-made scenarios on bundled maps: each has its own story, a fixed seed and a best score. */
 export interface Scenario {
   /** Bundled map id, also the scenario's id. */
   id: string;
@@ -12,26 +12,26 @@ export interface Scenario {
 export const SCENARIOS: readonly Scenario[] = [
   {
     id: 'york',
-    title: 'First Contact',
+    title: 'Behind the Walls',
     place: 'York',
     difficulty: 'Standard',
-    blurb: 'Patients turning violent inside the city walls. A compact centre with a river to hold and room to learn.',
+    blurb: 'A compact old town inside its walls, cut in two by the river. Room to learn, and close enough to reach everyone.',
     seed: 3,
   },
   {
     id: 'edinburgh',
-    title: 'Old Town Lockdown',
+    title: 'The Closes',
     place: 'Edinburgh — Old Town',
     difficulty: 'Hard',
-    blurb: 'Narrow closes and tall tenements: the infected stay hidden until they are on top of you.',
+    blurb: 'Narrow closes and tall tenements: survivors hide well here, and so do the dead.',
     seed: 1847,
   },
   {
     id: 'soho',
-    title: 'West End Panic',
+    title: 'Dead West End',
     place: 'London — Soho',
     difficulty: 'Severe',
-    blurb: 'The busiest streets in the country, packed with people and nowhere to put them.',
+    blurb: 'The busiest streets in the country, gone quiet. Plenty to find, and plenty waiting in the dark.',
     seed: 1666,
   },
 ];

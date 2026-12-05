@@ -40,11 +40,11 @@ export interface Base extends Point {
 const BASE_KINDS = new Set(['police', 'fire']);
 
 /**
- * Where crews, squads and vehicles set out from and supply runs unload: the command post, every
+ * Where crews, squads and vehicles set out from and supply runs unload: home, every
  * supply depot, and police and fire stations that are open.
  */
 export function baseList(w: World): Base[] {
-  const out: Base[] = [{ ref: 'hq', name: 'Command post', x: w.hq.x, y: w.hq.y }];
+  const out: Base[] = [{ ref: 'hq', name: 'Home', x: w.hq.x, y: w.hq.y }];
   for (const s of w.shelters) {
     if ((!BASE_KINDS.has(s.kind) && s.speciality !== 'barracks') || !s.active || !s.discovered || s.overrun) continue;
     // Units leave by the front door: the building's centre is inside its walls.

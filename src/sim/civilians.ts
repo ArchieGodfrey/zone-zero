@@ -1,6 +1,6 @@
 import { reportOutbreak, seenAt } from './outbreaks.ts';
 import { civilianWalkFactor } from './clock.ts';
-import { CIVILIAN, CHECKPOINT, HOME, PANIC, STANDING, VIRUS } from './config.ts';
+import { CIVILIAN, CHECKPOINT, HOME, PANIC, VIRUS } from './config.ts';
 import { redirect } from './directives.ts';
 import { targetField } from './fields.ts';
 import type { FlowField } from './flowfield.ts';
@@ -28,7 +28,8 @@ export function infect(w: World, c: Civilian): void {
   c.intent = 'flee';
   c.timer = CIVILIAN.fleeSeconds;
   w.stats.bitten++;
-  addPanic(w, PANIC.bite, 'bites');
+  // Only what your people witness frightens them; the city's losses in the fog go unseen.
+  if (seenAt(w, c)) addPanic(w, PANIC.bite, 'bites');
   if (w.stats.bitten === 1) headline(w, 'first-bite', w.places.describe(c.x, c.y));
 }
 
@@ -55,7 +56,7 @@ export function updateCivilians(w: World, dt: number): void {
       if (w.zombieHash.nearest(c.x, c.y, CIVILIAN.awareRadius, (z) => !z.dead)) {
         c.intent = 'flee';
         c.timer = fleeSeconds;
-        addPanic(w, PANIC.sighting, 'sightings');
+        if (seenAt(w, c)) addPanic(w, PANIC.sighting, 'sightings');
       }
     }
     act(w, c, grid.cellAt(c.x, c.y), dt);
@@ -88,14 +89,11 @@ function act(w: World, c: Civilian, cell: number, dt: number): void {
     }
 
     case 'errand': {
-      // At a shop or public building's door: a moment inside, then home.
-      if (w.doorOf[cell] >= 0 && c.timer <= 0) c.timer = w.rng.range(...HOME.errandStay);
-      if (c.timer > 0) {
-        c.timer -= dt;
-        if (c.timer <= 0) c.intent = 'home';
-        return;
-      }
-      follow(w, c, w.shelterField, cell, dt);
+      // Out looking for what they need, then home: survivors keep to their own streets.
+      if (c.timer <= 0) c.timer = w.rng.range(...HOME.errandStay);
+      wander(w, c, CIVILIAN.wander * dt, cell);
+      c.timer -= dt;
+      if (c.timer <= 0) c.intent = 'home';
       return;
     }
 
@@ -175,7 +173,6 @@ function screen(w: World, c: Civilian): void {
     c.dead = true;
     w.stats.quarantined++;
     w.samples++;
-    w.gainStanding(STANDING.quarantined, 'quarantines');
     w.say('checkpoint', 'good', 'Checkpoint quarantined an infected evacuee', c);
   } else {
     c.dead = true;

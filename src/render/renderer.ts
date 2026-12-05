@@ -92,8 +92,8 @@ const SUNSET_MIN = 21 * 60;
 const GRADE_STRENGTH = 0.55;
 const ROUTE_ARC_SEGMENTS = 28;
 const ROUTE_DASH_MS = 700;
-/** The UI accent (quarantine yellow), for things that are the player's to choose. */
-const ACCENT = 0xe8de34;
+/** The UI accent (firelight amber), for things that are the player's to choose. */
+const ACCENT = 0xf2a840;
 const SEND_TO_COLOUR = 0x4fd1c5;
 const FLING_MIN_PX_PER_MS = 0.25;
 const FLING_STOP_PX_PER_MS = 0.02;
@@ -357,7 +357,7 @@ export class Renderer {
     if (view.layer === 'threat') this.drawThreat(w);
     if (view.layer === 'vision') this.drawVision(w);
     if (view.bases) this.drawBases(view.bases.list, view.bases.chosen, now);
-    this.agents.drawArrows(overhead, zoom);
+    this.agents.drawFlow(overhead, this.animMs / 1000);
     this.agents.drawLastSeen(overhead, w, zoom);
     marks.end();
     overhead.end();
@@ -800,7 +800,7 @@ export class Renderer {
     const px = 1 / this.zoom;
     for (const c of zombieClusters(w, true)) marks.disc(c.x, c.y, 10 + Math.sqrt(c.count) * 8, 0.2, SUPPLY_SHORT, 0.18 + Math.min(0.3, c.count / 60), 32);
     for (const s of this.agents.lastSeenSpots(w)) marks.disc(s.x, s.y, 8 + Math.sqrt(s.count) * 6, 0.2, SUPPLY_LOW, 0.12, 24);
-    for (const o of w.outbreaks) if (!o.contained) marks.ring(o.x, o.y, o.radius, 0.22, 2.5 * px, SUPPLY_SHORT, 0.7, 48);
+    for (const o of w.outbreaks) if (o.known && !o.contained) marks.ring(o.x, o.y, o.radius, 0.22, 2.5 * px, SUPPLY_SHORT, 0.7, 48);
   }
 
   /** The Vision layer: how far every fixed lookout sees. */

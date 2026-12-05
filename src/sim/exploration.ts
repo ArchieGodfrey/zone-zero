@@ -1,6 +1,8 @@
+import { createVehicle, VEHICLE_TEXT } from './vehicles.ts';
+import { BLUEPRINT_IDS, depthOf, grantForBlueprint, UNLOCKS } from './unlocks.ts';
 import { grantForEquipment } from './unlocks.ts';
 import { polygonArea } from '../map/geom.ts';
-import { EXPLORE, STANDING, VISION } from './config.ts';
+import { EXPLORE, VISION } from './config.ts';
 import { zombieClusters } from './hotspots.ts';
 import { openDoor } from './homes.ts';
 import { RESOURCES, type Cost } from './types.ts';
@@ -46,22 +48,45 @@ export function placeFinds(w: World): void {
       cache: {},
       survivors: 0,
       equipment: null,
+      blueprint: null,
       discovered: false,
       collected: false,
     };
     if (kind === 'cache') find.cache = rollCache(w, 1 + far * (EXPLORE.cacheDistanceBonus - 1));
-    if (kind === 'survivors') find.survivors = Math.round(w.rng.range(...EXPLORE.survivors));
+    if (kind === 'survivors') find.survivors = Math.round(w.rng.range(...EXPLORE.survivors) * (1 + far * (EXPLORE.survivorDistanceBonus - 1)));
+    if (kind === 'vehicle') find.vehicle = w.rng.pick([...EXPLORE.vehicles]);
     if (kind === 'equipment') find.equipment = equipment.splice(Math.floor(w.rng.next() * equipment.length), 1)[0];
     w.finds.push(find);
+  }
+  placeBlueprints(w, candidates, used);
+}
+
+/**
+ * One blueprint for each capability that can be learned that way, hidden in houses: the more a
+ * capability builds on, the further out its plans are, so the best of them reward going far.
+ */
+function placeBlueprints(w: World, homes: World['homes'], used: Set<number>): void {
+  const maxDistance = Math.hypot(w.map.size, w.map.size) / 2;
+  const distance = (h: World['homes'][number]) => Math.hypot(h.x - w.hq.x, h.y - w.hq.y) / maxDistance;
+  for (const id of BLUEPRINT_IDS()) {
+    const band = [EXPLORE.blueprintBands[0], EXPLORE.blueprintBands[1], EXPLORE.blueprintBands[2]][Math.min(2, depthOf(id))];
+    const pool = homes.filter((h) => !used.has(h.id) && distance(h) >= band[0] && distance(h) <= band[1]);
+    if (pool.length === 0) continue;
+    const home = w.rng.pick(pool);
+    const door = openDoor(w, home.doors);
+    if (door < 0) continue;
+    used.add(home.id);
+    w.finds.push({ id: w.newId(), kind: 'blueprint', x: home.x, y: home.y, cell: door, homeId: home.id, cache: {}, survivors: 0, equipment: null, blueprint: id, discovered: false, collected: false });
   }
 }
 
 function rollKind(w: World, equipmentLeft: boolean): FindKind {
   const r = w.rng.next();
-  const { cache, survivors, intel } = EXPLORE.shares;
+  const { cache, survivors, intel, vehicle } = EXPLORE.shares;
   if (r < cache) return 'cache';
   if (r < cache + survivors) return 'survivors';
-  if (r < cache + survivors + intel || !equipmentLeft) return 'intel';
+  if (r < cache + survivors + intel) return 'intel';
+  if (r < cache + survivors + intel + vehicle || !equipmentLeft) return 'vehicle';
   return 'equipment';
 }
 
@@ -95,12 +120,17 @@ export function discoverFinds(w: World): void {
       case 'equipment':
         w.say('find', 'good', `Scouts spotted ${EQUIPMENT_TEXT[f.equipment ?? 'radios'].name.toLowerCase()} ${where}. Send a squad to collect it.`, f);
         break;
+      case 'vehicle':
+        w.say('find', 'good', `Scouts spotted ${f.vehicle === 'bus' ? 'a bus' : f.vehicle === 'lorry' ? 'a lorry' : f.vehicle === 'van' ? 'a van' : 'a car'} that might still run ${where}. Send a squad to get it going.`, f);
+        break;
+      case 'blueprint':
+        w.say('find', 'good', `Scouts spotted plans for ${f.blueprint ? UNLOCKS[f.blueprint].name.toLowerCase() : 'something'} ${where}. Send a squad to collect them.`, f);
+        break;
       case 'survivors': {
         const home = w.homes[f.homeId];
         if (!home.breached) {
           home.residents += f.survivors;
           w.stats.survivorsFound += f.survivors;
-          w.gainStanding(f.survivors * STANDING.survivor, 'survivors');
           w.say('find', 'good', `${f.survivors} survivors found holed up ${where}`, f);
         }
         f.collected = true;
@@ -131,6 +161,11 @@ export function collectFinds(w: World): void {
       w.say('find', 'good', `Recovered ${what}`, f);
     } else if (f.equipment) {
       unlockEquipment(w, f.equipment);
+    } else if (f.blueprint) {
+      grantForBlueprint(w, f.blueprint);
+    } else if (f.vehicle) {
+      createVehicle(w, f.vehicle, { x: cx, y: cy });
+      w.say('find', 'good', `${VEHICLE_TEXT[f.vehicle].name} recovered and running`, f);
     }
   }
 }

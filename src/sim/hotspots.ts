@@ -1,8 +1,8 @@
-import { CELL } from '../map/grid.ts';
 import { ALERTS, SQUAD } from './config.ts';
+import { settlements } from './director.ts';
 import type { World } from './world.ts';
 
-export type HotspotKind = 'outbreak' | 'shelter' | 'home' | 'edge' | 'squad' | 'barricade' | 'strike';
+export type HotspotKind = 'outbreak' | 'shelter' | 'home' | 'horde' | 'squad' | 'barricade';
 
 export interface Hotspot {
   kind: HotspotKind;
@@ -87,7 +87,7 @@ export function alerts(w: World): Hotspot[] {
   const out: Hotspot[] = [];
   // Every outbreak stays on the map until contained; only new ones are urgent.
   for (const o of w.outbreaks) {
-    if (o.contained) continue;
+    if (o.contained || !o.known) continue;
     out.push({
       kind: 'outbreak',
       x: o.x,
@@ -98,7 +98,6 @@ export function alerts(w: World): Hotspot[] {
       precise: o.precise,
     });
   }
-  for (const st of w.strikes) out.push({ kind: 'strike', x: st.x, y: st.y, urgency: 3.5, label: 'Air strike inbound', at: st.at });
   for (const s of w.shelters) {
     if (s.active && w.t - s.lastAttackedAt < ALERTS.shelterSeconds) {
       out.push({ kind: 'shelter', x: s.x, y: s.y, urgency: s.overrun ? 2 : 3, label: `${s.name} under attack`, shelterId: s.id });
@@ -117,11 +116,11 @@ export function alerts(w: World): Hotspot[] {
     out.push({ kind: 'home', x: g.x, y: g.y, urgency: 2.5, label: g.n > 1 ? `${g.n} homes under attack` : 'Home under attack', count: g.n });
   }
 
-  const z = w.grid.zone;
+  const held = settlements(w);
   for (const c of zombieClusters(w, true)) {
-    const toEdge = Math.min(c.x - z.x0 * CELL, z.x1 * CELL - c.x, c.y - z.y0 * CELL, z.y1 * CELL - c.y);
-    if (toEdge < ALERTS.edgeDistance) {
-      out.push({ kind: 'edge', x: c.x, y: c.y, urgency: 2 + Math.min(1, c.count / 20), label: `${c.count} zombies near the line`, count: c.count });
+    const near = held.find((s) => Math.hypot(s.x - c.x, s.y - c.y) < ALERTS.hordeDistance);
+    if (near && c.count >= ALERTS.hordeCount) {
+      out.push({ kind: 'horde', x: c.x, y: c.y, urgency: 2 + Math.min(1, c.count / 20), label: `${c.count} zombies near ${near.name}`, count: c.count, shelterId: near.id });
     }
   }
 

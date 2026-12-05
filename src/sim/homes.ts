@@ -187,7 +187,7 @@ function breachHome(w: World, h: Home, cause: 'inside' | 'break-in'): void {
   w.stats.homesBreached++;
   w.day.homesBreached++;
   w.homesDirty = true;
-  addPanic(w, PANIC.homeBreached, 'homes');
+  if (seenAt(w, h)) addPanic(w, PANIC.homeBreached, 'homes');
 
   const place = w.places.describe(h.x, h.y);
   const text = cause === 'inside' ? `Infection spread inside a home ${place}` : `Zombies broke into a home ${place}`;

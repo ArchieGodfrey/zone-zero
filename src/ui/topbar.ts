@@ -1,8 +1,6 @@
 import { isHealthy } from '../sim/civilians.ts';
-import { rank } from '../sim/army.ts';
 import { clockText, minuteOfDay, phaseAt } from '../sim/clock.ts';
-import { CAMPAIGN } from '../sim/config.ts';
-import { atHome, safeInZone, sheltered } from '../sim/director.ts';
+import { exploredShare, settlements, yourPeople } from '../sim/director.ts';
 import { panicBand } from '../sim/panic.ts';
 import { shortages } from '../sim/supplies.ts';
 import type { Cost, Resource } from '../sim/types.ts';
@@ -35,13 +33,16 @@ export class TopBar {
     this.refreshedAt = now;
     this.shortages(w);
 
-    let street = 0;
-    for (const c of w.civilians) if (isHealthy(c)) street++;
-    el('t-safe').textContent = safeInZone(w).toLocaleString();
-    el('t-home').textContent = atHome(w).toLocaleString();
-    el('t-street').textContent = street.toLocaleString();
-    el('t-sheltered').textContent = sheltered(w).toLocaleString();
-    el('t-evacuated').textContent = w.stats.evacuated.toLocaleString();
+    let found = 0;
+    for (const c of w.civilians) if (isHealthy(c) && w.visible[w.grid.cellAt(c.x, c.y)] === 1) found++;
+    for (const h of w.homes) if (h.active && !h.breached && w.explored[h.cell]) found += h.residents;
+    const held = settlements(w);
+    const inside = held.reduce((n, s) => n + s.occupants, 0);
+    el('t-safe').textContent = yourPeople(w).toLocaleString();
+    el('t-home').textContent = (yourPeople(w) - inside).toLocaleString();
+    el('t-street').textContent = found.toLocaleString();
+    el('t-sheltered').textContent = inside.toLocaleString();
+    el('t-evacuated').textContent = w.stats.joined.toLocaleString();
     let sighted = 0;
     let hidden = 0;
     for (const z of w.zombies) {
@@ -61,12 +62,11 @@ export class TopBar {
     meter.dataset.band = band;
     el('t-panic-band').textContent = BAND_LABEL[band];
 
-    const breaches = el('t-breaches');
-    breaches.textContent = `${w.day.breaches}/${CAMPAIGN.breachesAllowed}`;
-    breaches.parentElement?.classList.toggle('danger', w.day.breaches >= CAMPAIGN.breachesAllowed / 2);
+    const count = el('t-breaches');
+    count.textContent = String(held.length);
+    count.parentElement?.classList.toggle('danger', held.length <= 1);
+    el('t-explored').textContent = `${Math.round(exploredShare(w) * 100)}%`;
 
-    el('t-standing').textContent = Math.floor(w.standing).toLocaleString();
-    el('t-rank').textContent = `#${rank(w)}`;
 
     const phase = phaseAt(minuteOfDay(w));
     el('t-day').textContent = `Day ${w.stage + 1}`;

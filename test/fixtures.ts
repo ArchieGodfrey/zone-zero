@@ -12,9 +12,10 @@ const square = (cx: number, cy: number, half: number): Pt[] => [
 
 /**
  * A street grid with a road every BLOCK metres and one building per block. Around the centre:
- * a hospital, with a supermarket to its east and a police station to its west.
+ * a hospital, with a supermarket to its east and a police station to its west. `outskirts` adds a
+ * fire station and a fuel station in far corners, for landmarks.
  */
-export function gridTown(size = 600): MapData {
+export function gridTown(size = 600, outskirts = false): MapData {
   const roads: Road[] = [];
   for (let v = BLOCK / 2; v < size; v += BLOCK) {
     roads.push({ kind: 'minor', pts: [[v, 0], [v, size]], name: `North Street ${v}` });
@@ -25,6 +26,12 @@ export function gridTown(size = 600): MapData {
     [`${middle},${middle}`, { poi: 'hospital', name: 'Test Hospital' }],
     [`${middle + BLOCK},${middle}`, { poi: 'supermarket', name: 'Test Market' }],
     [`${middle - BLOCK},${middle}`, { poi: 'police', name: 'Test Police' }],
+    ...(outskirts
+      ? ([
+          [`${BLOCK},${BLOCK}`, { poi: 'fire', name: 'Test Fire Station' }],
+          [`${size - 2 * BLOCK},${size - 2 * BLOCK}`, { poi: 'fuel', name: 'Test Garage' }],
+        ] as [string, { poi: PoiKind; name: string }][])
+      : []),
   ]);
   const buildings: Building[] = [];
   for (let x = BLOCK; x < size; x += BLOCK) {

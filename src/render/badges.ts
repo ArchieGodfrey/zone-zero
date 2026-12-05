@@ -1,3 +1,5 @@
+import { LANDMARK_TEXT } from '../sim/landmarks.ts';
+import type { Landmark } from '../sim/world.ts';
 import { sectorClear } from '../sim/plans.ts';
 import { SETPIECES } from '../sim/config.ts';
 import type { PoiKind } from '../map/types.ts';
@@ -11,6 +13,9 @@ import type { Find, Shelter, World } from '../sim/world.ts';
 import { ALERT_STYLE, incidentIcon, STYLE_VAR, type IncidentStyle } from '../ui/incidents.ts';
 import { esc } from '../ui/dom.ts';
 import { POI_COLOR, RESOURCE_COLOR, toCss } from './palette.ts';
+
+/** Landmarks keep their mark on the map once found, so the way back to them is obvious. */
+const LANDMARK_GLYPH: Record<Landmark, string> = { radio: '📡', armoury: '⚔', depot: '⛽' };
 
 const LABEL_MIN_ZOOM = 0.9;
 const ATTACK_FLASH_S = 1.5;
@@ -91,7 +96,7 @@ interface ShelterBadge {
 }
 
 /**
- * Screen-sized markers over every shelter, the command post and each spotted find, as HTML laid
+ * Screen-sized markers over every shelter, home and each spotted find, as HTML laid
  * over the canvas so their text stays crisp at any zoom.
  */
 export class Badges {
@@ -136,6 +141,11 @@ export class Badges {
     const flash = Math.floor(now / 250) % 2 === 0;
     w.shelters.forEach((s, i) => {
       const b = this.shelters[i];
+      // A building nobody has seen yet is just a dark shape in the fog.
+      if (!s.discovered) {
+        b.root.hidden = true;
+        return;
+      }
       const p = toScreen(s.x, s.y, heightOf(s) + SHELTER_BADGE_LIFT_M);
       if (!s.active || !place(b.root, p, size)) return;
       const attacked = w.t - s.lastAttackedAt < ATTACK_FLASH_S;
@@ -144,7 +154,8 @@ export class Badges {
       b.root.classList.toggle('compact', zoom < LABEL_MIN_ZOOM && !attacked && selected !== s);
       if (!refreshText) return;
       const watched = w.visible[w.grid.cellAt(s.x, s.y)] === 1;
-      const text = !watched ? `?/${s.capacity}` : s.overrun ? 'OVERRUN' : `${headcount(s)}/${s.capacity}`;
+      const mark = s.landmark ? `${LANDMARK_GLYPH[s.landmark]} ` : '';
+      const text = mark + (s.overrun ? 'OVERRUN' : s.secured ? `${headcount(s)}/${s.capacity}` : s.landmark ? LANDMARK_TEXT[s.landmark].name : watched ? 'Unclaimed' : '?');
       if (text !== b.text) {
         b.text = text;
         b.label.textContent = text;
@@ -298,7 +309,7 @@ export class Badges {
       if (pin.dataset.key !== key) {
         pin.dataset.key = key;
         pin.classList.toggle('chosen', picked);
-        pin.innerHTML = `<span class="flag">${picked ? 'Setting out from' : 'Set out from'}</span><b>${esc(b.ref === 'hq' ? 'Command post' : b.name)}</b>`;
+        pin.innerHTML = `<span class="flag">${picked ? 'Setting out from' : 'Set out from'}</span><b>${esc(b.ref === 'hq' ? 'Home' : b.name)}</b>`;
         delete pin.dataset.tip;
       }
       pin.onclick = () => this.onPickBase(b.ref);

@@ -1,9 +1,10 @@
 import { buildGrid } from '../src/map/grid.ts';
-import type { MapData, Pt } from '../src/map/types.ts';
-import { canRequest } from '../src/sim/army.ts';
+import type { MapData } from '../src/map/types.ts';
 import { clockText } from '../src/sim/clock.ts';
 import { TICK } from '../src/sim/config.ts';
-import { atHome, score, sheltered } from '../src/sim/director.ts';
+import { atHome, score, settlements, sheltered, yourPeople } from '../src/sim/director.ts';
+import { nextStep } from '../src/sim/radio.ts';
+import { inContact } from '../src/sim/recruit.ts';
 import { zombieClusters } from '../src/sim/hotspots.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { RESOURCES } from '../src/sim/types.ts';
@@ -29,35 +30,21 @@ export interface RunSummary {
   kills: number;
   sighted: number;
   finds: number;
-  standing: number;
+  people: number;
+  settlements: number;
+  route: string;
   mutations: string;
   msPerSimSecond: number;
 }
 
-const circle = (x: number, y: number, r: number): Pt[] =>
-  Array.from({ length: 16 }, (_, k): Pt => [x + Math.cos((k / 16) * Math.PI * 2) * r, y + Math.sin((k / 16) * Math.PI * 2) * r]);
-
 /** A simple scripted player, used to check a scenario is winnable rather than to play well. */
-class Autopilot {
+export class Autopilot {
   private readonly sim: Sim;
   private nextSteer = 0;
-  private nextScout = 30;
-  /** Outbreaks already answered with a stay-home order. */
-  private readonly answered = new Set<object>();
+  private nextScout = 20;
 
   constructor(sim: Sim) {
     this.sim = sim;
-  }
-
-  prepare(): void {
-    const { sim } = this;
-    const w = sim.world;
-    const o = w.outbreaks[0];
-    sim.setAreaDirective(circle(o.x, o.y, 140), 'shelter');
-    for (let i = 0; i < 2; i++) {
-      const cell = w.grid.nearestOpen(w.grid.cellAt(o.x + 25 * (i ? 1 : -1), o.y), 10);
-      if (cell >= 0) sim.placeSquad(w.grid.centreX(cell), w.grid.centreY(cell));
-    }
   }
 
   tick(): void {
@@ -65,43 +52,80 @@ class Autopilot {
     const w = sim.world;
     if (w.t < this.nextSteer) return;
     this.nextSteer = w.t + 5;
-    if (w.perkChoices.length > 0) sim.choosePerk(w.perkChoices[0]);
-    // A sensible first response: keep the streets around every known outbreak indoors.
-    for (const o of w.outbreaks) {
-      if (o.contained || this.answered.has(o)) continue;
-      this.answered.add(o);
-      sim.setAreaDirective(circle(o.x, o.y, Math.min(150, o.radius + 90)), 'stay');
+    const homes = settlements(w);
+    if (homes.length === 0) return;
+    const nearestHome = (x: number, y: number) => Math.min(...homes.map((s) => Math.hypot(s.x - x, s.y - y)));
+
+    // Defend: the closest threat to a settlement gets the nearest free squad.
+    const clusters = zombieClusters(w, true).filter((c) => nearestHome(c.x, c.y) < 160);
+    const free = () => w.squads.filter((q) => !q.dead && q.mission.kind === 'defend' && !q.inside);
+    for (const c of clusters) {
+      const pool = free();
+      if (pool.length <= 1) break;
+      pool.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y));
+      if (Math.hypot(pool[0].postX - c.x, pool[0].postY - c.y) > 40) sim.orderDefend([pool[0]], c.x, c.y);
     }
 
-    const clusters = zombieClusters(w, true);
-    const free = w.squads.filter((s) => s.mission.kind === 'defend' && !s.elite);
-    for (const c of clusters) {
-      if (free.length <= 1) break;
-      free.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y));
-      const squad = free.shift();
-      if (squad && Math.hypot(squad.postX - c.x, squad.postY - c.y) > 40) sim.orderDefend([squad], c.x, c.y);
+    // Talk to anyone a unit has reached.
+    const reachable = w.homes.filter((h) => h.active && !h.breached && h.residents > 0 && w.explored[h.cell] && inContact(w, h));
+    const street = w.civilians.filter((c) => !c.dead && c.intent !== 'shelter' && inContact(w, c));
+    if (reachable.length || street.length) sim.invite(reachable, street);
+
+    // By night everyone not inside goes back to guard the biggest settlement.
+    if (w.dark > 0.3) {
+      const biggest = homes.reduce((x, y) => (y.occupants > x.occupants ? y : x));
+      for (const q of free()) if (Math.hypot(q.postX - biggest.x, q.postY - biggest.y) > 60) sim.orderDefend([q], biggest.x, biggest.y);
+      return;
     }
-    if (w.squads.length < 8 && w.canAfford(sim.squadCost) && w.stock.materials > 150 && w.stock.ammo > 120) {
-      const cell = w.grid.nearestOpen(w.grid.cellAt(w.hq.x, w.hq.y), 10);
-      const s = sim.placeSquad(w.grid.centreX(cell), w.grid.centreY(cell));
-      if (s && clusters[0]) sim.orderDefend([s], clusters[0].x, clusters[0].y);
+
+    // Claim: landmarks first, then the nearest seen building, only as fast as there are people to hold them.
+    const clearing = new Set(w.squads.filter((q) => q.mission.kind === 'clear').map((q) => (q.mission as { shelterId: number }).shelterId));
+    const worth = (s: (typeof w.shelters)[number]) => nearestHome(s.x, s.y) - (s.landmark ? 250 : 0) - (s.kind === 'hospital' ? 150 : 0);
+    const targets = w.shelters
+      .filter((s) => s.active && !s.secured && !clearing.has(s.id) && s.doors.some((d) => w.explored[d]))
+      .sort((a, b) => worth(a) - worth(b));
+    const idle = free();
+    const room = homes.length < 3 + Math.floor(yourPeople(w) / 40) || !!targets[0]?.landmark;
+    if (targets[0] && room && idle.length > 1 && clearing.size < 2) {
+      idle.sort((a, b) => Math.hypot(a.x - targets[0].x, a.y - targets[0].y) - Math.hypot(b.x - targets[0].x, b.y - targets[0].y));
+      sim.clearBuilding([idle[0]], targets[0]);
     }
-    // Scouting: the spare squad walks somewhere unexplored, collecting whatever it finds.
-    if (w.t >= this.nextScout && free.length > 0) {
-      this.nextScout = w.t + 90;
-      const unexplored = w.homes.filter((h) => !w.explored[h.cell] && Math.hypot(h.x - w.hq.x, h.y - w.hq.y) < 450);
+
+    if (w.squads.filter((q) => !q.dead).length < 8 && w.canAfford(sim.squadCost) && w.stock.ammo > 60) sim.placeSquad(w.hq.x, w.hq.y);
+
+    // Fortify where the people are: walls, guards and a gun nest at the biggest settlement's door.
+    const biggest = homes.reduce((x, y) => (y.occupants > x.occupants ? y : x));
+    if (w.stock.materials > 200) {
+      for (const up of ['walls', 'guards', 'screening'] as const) if (sim.upgradeShelter(biggest, up)) break;
+    }
+    const nests = w.structures.filter((st) => !st.dead && st.kind === 'gunNest' && Math.hypot(st.x - biggest.x, st.y - biggest.y) < 60).length;
+    if (nests < 2 && w.stock.materials > 150 && w.stock.ammo > 80) {
+      const door = biggest.doors[nests % biggest.doors.length];
+      const cell = w.grid.nearestOpen(door, 4);
+      if (cell >= 0) sim.build('gunNest', w.grid.centreX(cell), w.grid.centreY(cell));
+    }
+
+    // Scout: one free squad walks somewhere unexplored near the edge of what is known.
+    const scouts = free();
+    if (w.t >= this.nextScout && scouts.length > 1) {
+      this.nextScout = w.t + 60;
+      // Push outwards until the mast is found.
+      const reach = w.radio.mast >= 0 && w.shelters[w.radio.mast].discovered ? 350 : 650;
+      const unexplored = w.homes.filter((h) => !w.explored[h.cell] && nearestHome(h.x, h.y) < reach);
       if (unexplored.length > 0) {
         const target = w.rng.pick(unexplored);
-        sim.orderDefend([free[free.length - 1]], target.x, target.y);
+        sim.orderDefend([scouts[scouts.length - 1]], target.x, target.y);
       }
     }
     for (const f of w.finds) {
-      if (f.discovered && !f.collected && free.length > 0) {
-        sim.orderDefend([free.pop() as (typeof free)[number]], w.grid.centreX(f.cell), w.grid.centreY(f.cell));
-      }
+      const pool = free();
+      if (f.discovered && !f.collected && pool.length > 1) sim.orderDefend([pool[pool.length - 1]], w.grid.centreX(f.cell), w.grid.centreY(f.cell));
     }
-    if (canRequest(w, 'guard').ok && clusters[0] && clusters[0].count >= 15) sim.requestArmy('guard', clusters[0].x, clusters[0].y);
-    else if (canRequest(w, 'airdrop').ok && (w.stock.ammo < 60 || w.stock.rations < 30)) sim.requestArmy('airdrop');
+
+    // Rescue: work the mast whenever it is ours and the next step is affordable.
+    const next = nextStep(w);
+    if (next?.ready) sim.radio(next.step);
+    sim.releaseCure();
   }
 }
 
@@ -110,7 +134,6 @@ export function runScenario(opts: RunOptions): RunSummary {
   const sim = new Sim(opts.map, buildGrid(opts.map), opts.seed);
   const w = sim.world;
   const pilot = opts.autopilot ? new Autopilot(sim) : null;
-  pilot?.prepare();
   sim.begin();
 
   const total = opts.minutes * 60;
@@ -124,7 +147,7 @@ export function runScenario(opts: RunOptions): RunSummary {
     sim.step(TICK);
     simMs += performance.now() - start;
     for (const e of w.events.since(seen)) {
-      if (['review', 'nightfall', 'mutation', 'run-won', 'run-lost', 'unlock', 'secured'].includes(e.kind)) log(`  ${clockText(w)} ${e.text}`);
+      if (['nightfall', 'mutation', 'run-won', 'run-lost', 'unlock', 'secured'].includes(e.kind)) log(`  ${clockText(w)} ${e.text}`);
     }
     seen = w.events.latestSeq;
     if (w.t >= nextReport) {
@@ -133,7 +156,7 @@ export function runScenario(opts: RunOptions): RunSummary {
       log(
         `day ${w.stage + 1} ${clockText(w)} home=${atHome(w)} street=${w.civilians.length} sheltered=${sheltered(w)} ` +
           `zombies=${w.zombies.length} (seen ${w.zombies.filter((z) => z.visible).length}) panic=${w.panic.toFixed(0)} ` +
-          `breaches=${w.day.breaches} squads=${w.squads.length} standing=${w.standing.toFixed(0)}/${w.standingEarned.toFixed(0)} ` +
+          `breaches=${w.day.breaches} squads=${w.squads.length} people=${yourPeople(w)} settlements=${settlements(w).length} ` +
           `unlocks=${w.unlocks.size} outbreaks=${w.outbreaks.filter((o) => !o.contained).length}/${w.outbreaks.length} samples=${w.samples} research=${Math.round(w.vaccineResearch * 100)}% [${stock}] ${(simMs / w.t).toFixed(1)}ms/s`,
       );
     }
@@ -150,7 +173,9 @@ export function runScenario(opts: RunOptions): RunSummary {
     kills: w.stats.kills,
     sighted: w.stats.sighted,
     finds: w.stats.findsCollected,
-    standing: Math.round(w.standing),
+    people: yourPeople(w),
+    settlements: settlements(w).length,
+    route: w.winRoute ?? '',
     mutations: w.mutations.join(','),
     msPerSimSecond: Number((simMs / Math.max(1, w.t)).toFixed(1)),
   };

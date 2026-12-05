@@ -31,14 +31,15 @@ const best = (key: string) => {
 };
 
 /**
- * The landing page: today's daily outbreak front and centre, three hand-made scenarios beneath it,
+ * The landing page: today's daily city front and centre, three hand-made scenarios beneath it,
  * and the last week of dailies and a custom location tucked into sub-menus.
  */
 export function showMenu(root: HTMLElement, bundled: MapEntry[], start: (spec: MapSpec) => void): void {
   const today = todayIso();
   const daily = dailyChallenge(today);
   const available = new Set(bundled.map((m) => m.id));
-  const miles = MILE_OPTIONS.map((m) => `<option value="${m}" ${m === DEFAULT_MILES ? 'selected' : ''}>${m} mile radius</option>`).join('');
+  const SIZE_LABEL: Record<number, string> = { 0.25: 'Small', 0.5: 'Medium', 0.75: 'Large', 1: 'Huge (slow on older machines)' };
+  const miles = MILE_OPTIONS.map((m) => `<option value="${m}" ${m === DEFAULT_MILES ? 'selected' : ''}>${SIZE_LABEL[m]}: ${m} mile radius</option>`).join('');
   const scenarios = SCENARIOS.filter((s) => available.has(s.id))
     .map(
       (s) => `<button class="scenario" data-scenario="${esc(s.id)}">
@@ -59,16 +60,16 @@ export function showMenu(root: HTMLElement, bundled: MapEntry[], start: (spec: M
     <div class="landing">
       <header class="masthead">
         <h1>ZONE ZERO</h1>
-        <p>Hold the quarantine line on real streets.</p>
+        <p>The city has fallen. Take it back, street by street.</p>
       </header>
 
       <section class="daily">
         <div class="stripe" aria-hidden="true"></div>
-        <span class="kicker">Daily outbreak · ${esc(pretty(today))}</span>
+        <span class="kicker">Daily city · ${esc(pretty(today))}</span>
         <h2>${esc(daily.city.name)}</h2>
-        <p>The same city and the same outbreak for everyone today.</p>
-        <div class="meta">${best(today)}<span class="next">Next outbreak in <b data-countdown>${untilMidnight()}</b></span></div>
-        <button class="primary deploy" data-daily>Deploy <kbd>Enter</kbd></button>
+        <p>The same streets, the same survivors and the same dead for everyone today.</p>
+        <div class="meta">${best(today)}<span class="next">A new city in <b data-countdown>${untilMidnight()}</b></span></div>
+        <button class="primary deploy" data-daily>Head out <kbd>Enter</kbd></button>
       </section>
 
       ${scenarios ? `<section class="scenarios"><h3>Scenarios</h3><div class="row">${scenarios}</div></section>` : ''}
@@ -83,9 +84,9 @@ export function showMenu(root: HTMLElement, bundled: MapEntry[], start: (spec: M
           <form data-search>
             <input name="q" placeholder="UK postcode, town, or lat, lon" required autocomplete="off" />
             <select name="miles">${miles}</select>
-            <button class="primary">Deploy</button>
+            <button class="primary">Head out</button>
           </form>
-          <p class="hint">Streets download live from OpenStreetMap. Bigger areas take longer to load.</p>
+          <p class="hint">Streets download live from OpenStreetMap. A bigger city has more to find and more to hold, and takes longer to load.</p>
         </details>
       </section>
 

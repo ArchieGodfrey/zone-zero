@@ -5,10 +5,8 @@ import type { MapData, PoiKind, Pt } from '../map/types.ts';
 import { CIVILIAN, STARTING_STOCK, VIRUS, ZOMBIE, type StructureKind, type VehicleKind } from './config.ts';
 import { EventLog, type EventKind, type Severity } from './events.ts';
 import { FlowField } from './flowfield.ts';
-import type { ObjectiveId } from './objectives.ts';
 import type { MutationId } from './virus.ts';
 import type { PanicBand, PanicSource } from './panic.ts';
-import type { Choice, PerkId } from './perks.ts';
 import { PlaceIndex } from './places.ts';
 import { Rng } from './rng.ts';
 import { SpatialHash } from './spatial.ts';
@@ -37,7 +35,7 @@ export interface Zombie extends Body {
   hp: number;
   /** In view of an observer this tick; only visible zombies are drawn, counted and alerted on. */
   visible: boolean;
-  /** Sighted at least once, which counts as evidence toward standing. */
+  /** Sighted at least once. */
   seen: boolean;
 }
 
@@ -176,10 +174,13 @@ export interface Shelter extends Point {
   sirenReadyAt: number;
   /** Seconds of clearing done so far; at clearSeconds it is secured and unlocks what it can teach. */
   securedFor: number;
-  /** What the building holds (the command post's is World.stock). */
+  /** What the building holds (home's is World.stock). */
   store: Stock;
   /** Out of food: people start leaving. */
   hungry: boolean;
+  /** Something special about this building, beyond its kind. */
+  landmark?: Landmark;
+  landmarkClaimed?: boolean;
   /** Duties for the people sheltering: auto lets the building decide. */
   duties: { auto: boolean; scavenge: number; protect: number };
   /** Scavengers out now and when they're due back. */
@@ -221,7 +222,8 @@ export interface Checkpoint extends Point {
   cells: number[];
 }
 
-export type FindKind = 'cache' | 'survivors' | 'intel' | 'equipment';
+export type FindKind = 'cache' | 'survivors' | 'intel' | 'equipment' | 'blueprint' | 'vehicle';
+export type Landmark = 'radio' | 'armoury' | 'depot';
 export type EquipmentId = 'floodlights' | 'radios' | 'vehicles' | 'nightvision' | 'thermal' | 'flares' | 'generators';
 
 export interface Find extends Point {
@@ -233,6 +235,10 @@ export interface Find extends Point {
   cache: Cost;
   survivors: number;
   equipment: EquipmentId | null;
+  /** A plan for a capability: collecting it unlocks it. */
+  blueprint: UnlockId | null;
+  /** An abandoned vehicle: collecting it gets it running. */
+  vehicle?: VehicleKind;
   discovered: boolean;
   collected: boolean;
 }
@@ -240,17 +246,6 @@ export interface Find extends Point {
 export interface Reveal extends Point {
   radius: number;
   until: number;
-}
-
-export interface Strike extends Point {
-  at: number;
-}
-
-export interface Rival {
-  name: string;
-  standing: number;
-  /** Standing gained per in-game hour. */
-  rate: number;
 }
 
 /** A firebreak job knocks down the home whose id is in `hp`. */
@@ -410,6 +405,8 @@ export interface Outbreak extends Point {
   /** Where it really is; a report's (x, y) closes in on this as tips come in. */
   trueX: number;
   trueY: number;
+  /** The player knows of it: someone has seen it. Until then it isn't shown anywhere. */
+  known: boolean;
 }
 
 export type Speciality = 'barracks' | 'workshop' | 'quarantine';
@@ -453,7 +450,7 @@ export interface Bash extends Point {
 }
 
 export type Status = 'preparing' | 'running' | 'won' | 'lost';
-export type WinRoute = 'relief' | 'eradicate' | 'cure';
+export type WinRoute = 'rescue' | 'cure' | 'reclaim';
 export type SetPieceKind = 'convoy' | 'horde';
 
 /** A scheduled event, announced hours before it arrives at one side of the city. */
@@ -469,10 +466,6 @@ export interface Forecast extends Point {
   done: boolean;
 }
 
-export const STANDING_SOURCES = ['sightings', 'kills', 'quarantines', 'survivors', 'review', 'objectives', 'breaches', 'strikes', 'requests'] as const;
-export type StandingSource = (typeof STANDING_SOURCES)[number];
-const emptyLedger = (): Record<StandingSource, number> =>
-  Object.fromEntries(STANDING_SOURCES.map((s) => [s, 0])) as Record<StandingSource, number>;
 
 export interface Mods {
   barricadeHp: number;
@@ -578,14 +571,12 @@ export class World {
   structureVersion = 0;
   finds: Find[] = [];
   reveals: Reveal[] = [];
-  strikes: Strike[] = [];
   readonly equipment = new Set<EquipmentId>();
   shots: Shot[] = [];
   outbreaks: Outbreak[] = [];
   /** Capabilities earned so far (see unlocks.ts). */
   readonly unlocks = new Set<string>();
   /** Standing ever earned (gains only), which Army tiers are measured against. */
-  standingEarned = 0;
   /** Earned before their day: handed over at the dawn their tier opens, with how they were earned. */
   pendingUnlocks = new Map<UnlockId, string>();
   forecasts: Forecast[] = [];
@@ -616,13 +607,9 @@ export class World {
   exitCells: number[] = [];
   /** Where supply runs deliver: a door of the HQ building. */
   hq: Point = { x: 0, y: 0 };
-  /** The building requisitioned as the command post. */
+  /** The building requisitioned as home. */
   hqBuilding: { kind: 'shelter' | 'home'; id: number } | null = null;
   /** Standing gained or lost, by where it came from, over the whole run and since the last dawn. */
-  readonly ledger: Record<StandingSource, number> = emptyLedger();
-  ledgerToday: Record<StandingSource, number> = emptyLedger();
-  /** Hourly samples of your standing and each rival's, for the liaison chart. */
-  readonly standingHistory: { hour: number; you: number; rivals: number[] }[] = [];
 
   t = 0;
   ticks = 0;
@@ -636,11 +623,8 @@ export class World {
   visionTimer = 0;
   lureTimer = 0;
   startPopulation = 0;
-  standing = 0;
-  rivals: Rival[] = [];
-  readonly requestReadyAt: Record<string, number> = {};
-  medicsUntil = -Infinity;
-  eradicated = false;
+  /** The radio mast and contact with the outside: see radio.ts. */
+  readonly radio = { mast: -1, repaired: false, powered: false, contactAt: -1, rescueAt: -1, nextDrop: 0, nextLure: 0 };
   /** How the run was won, once it has been. */
   winRoute: WinRoute | null = null;
   /** Played on past a win: no further win checks, only losses. */
@@ -658,12 +642,10 @@ export class World {
   starving = false;
 
   briefing: string[] = [];
-  objective: ObjectiveId | null = null;
-  objectivesMet = 0;
-  perkChoices: Choice[] = [];
-  perks: PerkId[] = [];
 
   readonly stats = {
+    /** Survivors who walked to a settlement and joined you. */
+    joined: 0,
     evacuated: 0,
     quarantined: 0,
     breaches: 0,
@@ -752,18 +734,6 @@ export class World {
 
   gain(cost: Cost): void {
     for (const r of RESOURCES) this.stock[r] += cost[r] ?? 0;
-  }
-
-  /** Every change to standing goes through here, so the liaison can show where it came from. */
-  gainStanding(amount: number, source: StandingSource): void {
-    this.standing += amount;
-    if (amount > 0) this.standingEarned += amount;
-    this.ledger[source] += amount;
-    this.ledgerToday[source] += amount;
-  }
-
-  startLedgerDay(): void {
-    this.ledgerToday = emptyLedger();
   }
 
   barricadesChanged(): void {
