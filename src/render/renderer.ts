@@ -300,7 +300,7 @@ export class Renderer {
       const red = sealed[e.a] || sealed[e.b];
       const picked = selected !== null && (e.a === selected || e.b === selected);
       const colour = red ? COLOR.quarantine : picked ? COLOR.accent : 0xffffff;
-      const width = red ? 4 * px : picked ? 3 * px : Math.max(0.6, 1.2 * px);
+      const width = red ? 4 * px : picked ? 6 * px : Math.max(0.6, 1.2 * px);
       s.segment(e.x0, e.y0, e.x1, e.y1, 0.27, width, colour, red || picked ? 0.9 : 0.4);
     }
     s.end();
