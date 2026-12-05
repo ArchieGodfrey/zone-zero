@@ -70,13 +70,12 @@ const EVENT_STYLE: Partial<Record<EventKind, IncidentStyle>> = {
 export type Channel = 'incident' | 'feedback' | 'log';
 
 /**
- * Only what needs the player's attention reaches the top of the screen: danger, the news and
- * nightfall. Confirmations ("bus evacuated 20 people") and discoveries stay in the log; finds are
+ * Only what needs the player's attention reaches the top of the screen: danger and nightfall. Confirmations ("bus evacuated 20 people") and discoveries stay in the log; finds are
  * marked on the map instead.
  */
 export function channelOf(e: GameEvent): Channel {
-  if (e.kind === 'find' || e.kind === 'headline') return 'log';
-  if (e.severity === 'news' || e.severity === 'danger') return 'incident';
+  if (e.kind === 'find' || e.kind === 'headline' || e.severity === 'news') return 'log';
+  if (e.severity === 'danger') return 'incident';
   if (e.kind === 'nightfall' || e.kind === 'run-lost' || e.kind === 'run-won') return 'incident';
   // Progress worth celebrating: a new capability, a building secured, a plan going into action.
   if (e.kind === 'unlock' || e.kind === 'secured' || e.kind === 'plan' || e.kind === 'setpiece') return 'incident';

@@ -19,18 +19,11 @@ interface Hint {
 /** Taught the first time each comes up, instead of all at once in the tour. */
 const HINTS: Hint[] = [
   {
-    id: 'scout',
-    target: '[data-tray="defences"]',
-    title: 'Scout the outbreak',
-    body: 'Nobody knows yet how many infected there are or when they will set off. Open Build, buy a patrol car from the Units tab, then click the outbreak marker: when the car gets there it radios back a report.',
-    when: (sim) => sim.world.forecasts.some((f) => f.outbreak && !f.scouted && !f.done) && !sim.world.vehicles.some((v) => !v.dead && v.kind === 'car'),
-  },
-  {
-    id: 'report',
-    target: '#mission',
-    title: 'The scout report',
-    body: 'Now you know how many are coming and when they set off. Until then, move the people in the red-pulsing buildings along the route: circle them with Area and send them to a shelter.',
-    when: (sim) => sim.world.forecasts.some((f) => f.outbreak && f.scouted && !f.done),
+    id: 'route',
+    target: '[data-tool="area"]',
+    title: 'The red route',
+    body: 'When night falls the dead walk this route to your command post, breaking into every red-pulsing building on the way. Circle those homes with Area and send them to a shelter, or block the way with barricades and gun nests.',
+    when: (sim) => sim.world.phase === 'day' && sim.world.forecasts.some((f) => f.kind === 'horde' && f.announced && !f.done),
   },
   {
     id: 'secure',

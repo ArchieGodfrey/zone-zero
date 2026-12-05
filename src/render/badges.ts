@@ -6,7 +6,7 @@ import type { Hotspot } from '../sim/hotspots.ts';
 import { EQUIPMENT_TEXT } from '../sim/exploration.ts';
 import { directiveAtCell } from '../sim/directives.ts';
 import { RESOURCES, type Directive } from '../sim/types.ts';
-import type { Find, Shelter, World } from '../sim/world.ts';
+import type { AreaOrder, Find, Shelter, World } from '../sim/world.ts';
 import { ALERT_STYLE, incidentIcon, STYLE_VAR, type IncidentStyle } from '../ui/incidents.ts';
 import { esc } from '../ui/dom.ts';
 import { forecastText } from '../sim/setpieces.ts';
@@ -107,6 +107,7 @@ export class Badges {
   private readonly edges: HTMLElement[] = [];
   /** Clicking a pin or edge arrow: open its report. */
   onAlert: (alert: Hotspot) => void = () => {};
+  onOrder: (order: AreaOrder) => void = () => {};
   onFind: (find: Find) => void = () => {};
   /** Clicking an edge arrow: go there. */
   onFocus: (x: number, y: number) => void = () => {};
@@ -262,6 +263,7 @@ export class Badges {
         tag.className = `order-tag d-${o.directive}`;
         tag.innerHTML = `<i>${ORDER_ICON[o.directive]}</i>${esc(text)}`;
       }
+      tag.onclick = () => this.onOrder(o);
       place(tag, toScreen(o.x, o.y, 0), size);
     }
     for (const f of w.forecasts) {

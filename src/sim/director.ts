@@ -1,3 +1,4 @@
+import { settlePeople } from './people.ts';
 import { scheduleOutbreak } from './setpieces.ts';
 import { createCouncils } from './councils.ts';
 import { chargeUpkeep } from './defences.ts';
@@ -9,12 +10,11 @@ import { CELL } from '../map/grid.ts';
 import type { PoiKind } from '../map/types.ts';
 import { isHealthy } from './civilians.ts';
 import { dayIndex, elapsedMinutes, updateDarkness } from './clock.ts';
-import { CAMPAIGN, CIVILIAN, CLOCK, CURE, OBJECTIVE_REWARD, SCORE, AUTHORITY, TRAFFIC, SUPPORT } from './config.ts';
-import { spawnTraffic } from './traffic.ts';
+import { CAMPAIGN, CIVILIAN, CLOCK, CURE, OBJECTIVE_REWARD, SCORE, AUTHORITY, SUPPORT } from './config.ts';
 import { placeFinds } from './exploration.ts';
 import { settleRouteFields } from './fields.ts';
 import { UNREACHED } from './flowfield.ts';
-import { homeHeadcount, openDoor, openHomes, populateHomes } from './homes.ts';
+import { homeHeadcount, openHomes, populateHomes } from './homes.ts';
 import { briefingFor, headline } from './narrative.ts';
 import { OBJECTIVES, type ObjectiveId } from './objectives.ts';
 import { grantForRequest, grantPending, grantStarting } from './unlocks.ts';
@@ -57,16 +57,14 @@ export function startCampaign(w: World): void {
   w.day.population = w.startPopulation;
 
   placeFinds(w);
-  spawnTraffic(w, Math.min(TRAFFIC.max, Math.round(TRAFFIC.perKm2 * km2)));
   w.virus = { points: 0, favourite: w.rng.pick(BRANCH_IDS) };
   createCouncils(w);
 
   const site = firstOutbreakSite(w);
   const at = { x: grid.centreX(site), y: grid.centreY(site) };
-  // The first outbreak gathers in its building, then sets off for the command post at a time a
-  // scout can find out: until then its route is marked, and people can be moved out of its way.
-  const departs = Math.round(w.rng.range(...CAMPAIGN.firstOutbreakDeparts));
-  scheduleOutbreak(w, site, CAMPAIGN.visibleZombies, elapsedMinutes(w) + departs);
+  // The first outbreak waits in its building through the first day, then sets off for the command
+  // post the moment night falls: its route is marked, so people can be moved out of its way.
+  scheduleOutbreak(w, site, CAMPAIGN.visibleZombies, elapsedMinutes(w));
   const place = w.places.describe(at.x, at.y);
   w.say('outbreak', 'danger', `Outbreak reported ${place}. Its infected will head for the command post: the red line is their route.`, at);
 
@@ -91,10 +89,11 @@ export function surviveNight(w: World): boolean {
 export function beginDay(w: World): void {
   if (w.status !== 'preparing') return;
   w.status = 'running';
-  w.phase = 'night';
-  // The first report's location stays in view only for the briefing.
+  // The run opens on a stopped day: plan around the red route, then send the city into the night.
+  w.phase = 'day';
+  settlePeople(w);
   w.reveals = w.reveals.filter((r) => r.until !== Infinity);
-  w.say('stage-started', 'info', 'Night falls on day 1. Get through it.');
+  w.say('stage-started', 'info', 'Day 1. Time is stopped: get people off the red route, then survive the night.');
 }
 
 /** Clock-driven events: nightfall (mutation and new nests) and the dawn review. */
@@ -105,8 +104,18 @@ export function updateCampaign(w: World): void {
     w.nightfallsSeen = nightfalls;
     nightfall(w);
   }
-  if (dayIndex(w) > w.stage) review(w);
   updateSetPieces(w);
+  if (w.phase === 'night' && nightCleared(w)) w.t = Math.max(w.t, ((w.stage + 1) * MINUTES_PER_DAY) / CLOCK.minutesPerSecond);
+  if (dayIndex(w) > w.stage) review(w);
+}
+
+/** The night is over once a wave has come, the rest have set off, and every one of the dead is down. */
+function nightCleared(w: World): boolean {
+  if (w.wavesTonight === 0) return false;
+  const dawn = (w.stage + 1) * MINUTES_PER_DAY;
+  if (w.forecasts.some((f) => f.kind === 'horde' && !f.done && f.arriveAt < dawn)) return false;
+  const known = w.knownCells;
+  return !w.zombies.some((z) => !z.dead && (z.march || known.length === 0 || known[w.grid.cellAt(z.x, z.y)]));
 }
 
 function nightfall(w: World): void {
@@ -146,13 +155,17 @@ function review(w: World): void {
     `Dawn review, day ${w.stage + 1}: ${Math.round(safeShare * 100)}% of the city is safe; authority ${gained >= 0 ? '+' : ''}${gained}.${objective ? ` Request "${objective.title}" ${met ? 'achieved' : 'missed'}.` : ''}`,
   );
 
+  w.wavesTonight = 0;
   w.day = emptyDayStats();
   w.day.population = safeInZone(w);
   w.dayStartTick = w.ticks;
   w.startLedgerDay();
   w.objective = w.rng.pick(Object.keys(OBJECTIVES) as ObjectiveId[]);
   // Dawn: time stops for the day. The player plans, then sends the city into the next night.
-  if (w.status === 'running') w.phase = 'day';
+  if (w.status === 'running') {
+    w.phase = 'day';
+    settlePeople(w);
+  }
 }
 
 /** What the night cost and what it took: the first line of every dawn. */
@@ -333,18 +346,6 @@ function populate(w: World, homes: Home[], target: number): number {
   const hqHome = w.hqBuilding?.kind === 'home' ? w.hqBuilding.id : -1;
   const connected = homes.filter((h) => h.id !== hqHome && h.doors.some((d) => w.exitField.dist[d] !== UNREACHED));
   const placed = populateHomes(w, connected, target);
-  // Some people are out and about when the day starts.
-  let onStreet = Math.min(CIVILIAN.maxStreetOnSpawn, Math.round(placed * CIVILIAN.streetShare));
-  for (let tries = 0; onStreet > 0 && tries < onStreet * 4 && connected.length > 0; tries++) {
-    const h = w.rng.pick(connected);
-    if (h.residents <= 0) continue;
-    const door = openDoor(w, h.doors);
-    if (door < 0) continue;
-    h.residents--;
-    const p = w.pointIn(door);
-    w.spawnCivilian(p.x, p.y, 'idle');
-    onStreet--;
-  }
   return placed;
 }
 

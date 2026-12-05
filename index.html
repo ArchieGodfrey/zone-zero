@@ -28,7 +28,7 @@
         </div>
       </div>
 
-      <div class="cluster status">
+      <div class="cluster status" hidden>
         <div id="resources" aria-label="Supplies"></div>
         <div class="dropdown" id="population">
           <button class="stat" data-tip="Healthy people plus everyone evacuated. Below a quarter of the starting population, the city falls.">
@@ -61,11 +61,9 @@
     <aside id="panel" class="game-ui story">
       <nav class="story-tabs">
         <button data-story="briefing" data-tip="Today's briefing" hidden><i>✉</i><span>Briefing</span></button>
-        <button data-story="mission" data-tip="Ways to win, today's request and the Army at a glance"><i>◎</i><span>Mission</span></button>
+        <button data-story="mission" data-tip="Tonight's wave and how to win"><i>◎</i><span>Mission</span></button>
         <button data-story="army" data-tip="Politics: neighbouring councils and the Army (M)" hidden><i>★</i><span>Politics</span></button>
         <button data-story="policies" data-tip="Policy trees, bought with authority" hidden><i>⚖</i><span>Policies</span></button>
-        <button data-story="virus" data-tip="The virus: what it has, and what it is becoming"><i>☣</i><span>Virus</span></button>
-        <button data-story="capabilities" data-tip="Capabilities and plans (K)"><i>⌬</i><span>Capabilities</span></button>
         <button data-story="log" data-tip="Everything that has happened"><i>≡</i><span>Log</span></button>
         <button class="collapse" data-story-collapse data-tip="Fold the story panel">«</button>
       </nav>
@@ -74,16 +72,7 @@
       <div class="story-body" data-body="mission">
         <header class="brand"><h1>ZONE ZERO</h1><span id="title"></span></header>
       <section id="mission">
-        <h3 data-tip="Any one of these wins the scenario. Below them, how close you are to losing.">Ways to win</h3>
         <div id="mission-body"></div>
-      </section>
-      <section>
-        <h3 data-tip="The Minister's main goal for today, judged at dawn. Meeting it earns supplies, score and authority.">Today's brief</h3>
-        <div id="objective"></div>
-      </section>
-      <section id="liaison">
-        <h3 data-tip="The Army can spare help for only a few districts. Your authority decides your place in the queue.">The Army</h3>
-        <div id="liaison-summary"></div>
       </section>
       </div>
       <div class="story-body" data-body="army" id="army"></div>
@@ -121,8 +110,6 @@
     <nav id="layers" class="game-ui" aria-label="Map layers">
       <span class="key" data-tip="L cycles the layers">L</span>
       <button data-layer="supplies" data-tip="Supplies: how well stocked every building is, routes and lorries. Click a route to manage it">Supplies</button>
-      <button data-layer="threat" data-tip="Threat: known hordes, where zombies were last seen, outbreaks">Threat</button>
-      <button data-layer="vision" data-tip="Vision: how far watchtowers, lights and floodlit buildings see">Vision</button>
       <button data-layer="wards" data-tip="Wards: the city's districts, which are yours, and which you could annex. Click a ward's name for its panel">Wards</button>
     </nav>
     <nav id="camera" class="game-ui" aria-label="Camera">

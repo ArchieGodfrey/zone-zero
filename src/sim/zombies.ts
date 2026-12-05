@@ -10,14 +10,17 @@ import { damageShelter, isOccupied } from './shelters.ts';
 import { damageSquad } from './squads.ts';
 import { activeSirens, damageStructure } from './structures.ts';
 import { damageVehicle } from './vehicles.ts';
+import { routeFrom } from './setpieces.ts';
 import type { World, Zombie } from './world.ts';
 
 export function updateZombies(w: World, dt: number): void {
   const known = w.knownCells;
+  const joining = new Joining(w);
   for (const z of w.zombies) {
     if (z.dead) continue;
     // Nothing moves in an unexplored district, except the dead marching in from it.
     if (!z.march && known.length > 0 && !known[w.grid.cellAt(z.x, z.y)]) continue;
+    if (!z.march && !z.marchDone) joining.join(z);
     const ox = z.x;
     const oy = z.y;
     act(w, z, dt);
@@ -109,6 +112,64 @@ function act(w: World, z: Zombie, dt: number): void {
   wander(w, z, speed * (w.dark > 0.3 ? 0.5 : DAY_LOITER) * dt, cell);
 }
 
+/** How far a new zombie looks for a route already being marched before walking one of its own. */
+const JOIN_M = 30;
+
+/**
+ * Every one of the dead in a district you know walks to the command post: ones that turn beside a
+ * marching route fall in with it, the rest take the cheapest way there.
+ */
+class Joining {
+  private readonly w: World;
+  private routes: { route: number[]; at: number }[] | null = null;
+  private readonly fresh = new Map<number, number[]>();
+
+  constructor(w: World) {
+    this.w = w;
+  }
+
+  join(z: Zombie): void {
+    const w = this.w;
+    const cell = w.grid.cellAt(z.x, z.y);
+    if (cell < 0) return;
+    let best: { route: number[]; at: number } | null = null;
+    let bestD = JOIN_M;
+    for (const r of this.marching()) {
+      for (let k = r.at; k < r.route.length; k++) {
+        const d = Math.hypot(w.grid.centreX(r.route[k]) - z.x, w.grid.centreY(r.route[k]) - z.y);
+        if (d < bestD) {
+          bestD = d;
+          best = { route: r.route, at: k };
+        }
+      }
+    }
+    if (best) {
+      z.march = best.route;
+      z.marchAt = best.at;
+      return;
+    }
+    let own = this.fresh.get(cell);
+    if (!own) {
+      own = routeFrom(w, cell);
+      this.fresh.set(cell, own);
+    }
+    if (own.length > 1) {
+      z.march = own;
+      z.marchAt = 0;
+    } else {
+      z.marchDone = true;
+    }
+  }
+
+  private marching(): { route: number[]; at: number }[] {
+    if (this.routes) return this.routes;
+    const seen = new Map<number[], number>();
+    for (const z of this.w.zombies) if (!z.dead && z.march) seen.set(z.march, Math.min(seen.get(z.march) ?? Infinity, z.marchAt ?? 0));
+    this.routes = [...seen].map(([route, at]) => ({ route, at }));
+    return this.routes;
+  }
+}
+
 /** Crews, vehicles and structures in lunging range, nearest first; they get attacked like squads. */
 function nearestTarget(w: World, z: Zombie): { at: { x: number; y: number }; hit: () => void } | null {
   let best: { at: { x: number; y: number }; hit: () => void } | null = null;
@@ -184,12 +245,6 @@ export function routeTargets(w: World, route: readonly number[]): { homes: Set<n
 
 /** A wave walks its route; once it reaches the end (or the route is gone) it hunts like any other. */
 function march(w: World, z: Zombie, step: number, cell: number): boolean {
-  // Anyone sheltering beside the route is broken in on first; empty buildings are passed by.
-  const door = occupiedDoorNear(w, cell);
-  if (door >= 0 && door !== cell) {
-    advance(w, z, door, step, cell);
-    return true;
-  }
   const route = z.march as number[];
   let at = z.marchAt ?? 0;
   while (at < route.length && Math.hypot(w.grid.centreX(route[at]) - z.x, w.grid.centreY(route[at]) - z.y) < MARCH_REACHED_M) at++;
@@ -209,7 +264,15 @@ function march(w: World, z: Zombie, step: number, cell: number): boolean {
   z.marchAt = at;
   if (at >= route.length) {
     z.march = undefined;
+    z.marchDone = true;
     return false;
+  }
+  // Anyone sheltering beside the route is broken in on first; empty buildings are passed by. The
+  // route cell decides it, not where the crowd has pushed this one, so it matches what is marked.
+  const door = occupiedDoorNear(w, route[at]);
+  if (door >= 0 && door !== cell) {
+    advance(w, z, door, step, cell);
+    return true;
   }
   advance(w, z, route[at], step, cell);
   return true;

@@ -7,8 +7,6 @@ import { inTerritory } from './wards.ts';
 import { holdsFacility } from './landmarks.ts';
 
 const EARLY_WARNING_MIN = 14 * 60;
-/** How close a unit has to get to an outbreak's building to scout it. */
-const SCOUT_M = 40;
 import type { Forecast, SetPieceKind, World } from './world.ts';
 
 const MINUTES_PER_DAY = 24 * 60;
@@ -29,7 +27,6 @@ export function updateSetPieces(w: World): void {
   const now = elapsedMinutes(w);
   if (!w.setPiecesPlanned) plan(w);
   for (const f of w.forecasts) {
-    if (f.outbreak && !f.scouted && !f.done) scout(w, f);
     // With the radio station on air, word of tonight's wave comes at dawn.
     const early = f.kind === 'horde' && (holdsFacility(w, 'radio') || w.mods.earlyWarning) ? f.arriveAt - EARLY_WARNING_MIN : f.announceAt;
     if (!f.announced && now >= Math.min(f.announceAt, early)) announce(w, f);
@@ -98,6 +95,7 @@ function announce(w: World, f: Forecast): void {
 }
 
 function arrive(w: World, f: Forecast): void {
+  if (f.kind === 'horde') w.wavesTonight++;
   f.done = true;
   const spread = SETPIECES[f.kind].spreadM;
   const point = () => {
@@ -202,11 +200,7 @@ function findRoute(w: World, from: number): number[] {
   return path.reverse();
 }
 
-/**
- * An outbreak in a building: its infected gather there, unseen, and set off for the command post at
- * `departAt` (minutes into the run). Its route is marked from the start; how many there are and
- * when they leave is only known once a unit reaches the building and scouts it.
- */
+/** An outbreak in a building: its infected set off for the command post at `departAt` (minutes into the run). */
 export function scheduleOutbreak(w: World, cell: number, size: number, departAt: number): Forecast {
   const f: Forecast = {
     id: w.newId(),
@@ -220,30 +214,15 @@ export function scheduleOutbreak(w: World, cell: number, size: number, departAt:
     announced: true,
     done: false,
     outbreak: true,
-    scouted: false,
   };
   w.forecasts.push(f);
   return f;
 }
 
-/** What a forecast says, as far as anyone knows: an outbreak nobody has scouted keeps its size and time hidden. */
+/** What a forecast says: how many, and when. */
 export function forecastText(f: Forecast): { what: string; when: string } {
-  const hidden = f.outbreak && !f.scouted;
   if (f.kind === 'convoy') return { what: `${f.size} survivors`, when: clockAt(f.arriveAt) };
-  return { what: hidden ? 'Outbreak of ? infected' : `${f.outbreak ? 'Outbreak' : 'Horde'} of ~${f.size}`, when: hidden ? '??:??' : clockAt(f.arriveAt) };
-}
-
-/** Units at an unscouted outbreak report back; by day this runs whenever a unit is moved. */
-export function scoutOutbreaks(w: World): void {
-  for (const f of w.forecasts) if (f.outbreak && !f.scouted && !f.done) scout(w, f);
-}
-
-/** A unit at an outbreak's building scouts it: how many there are, and when they will set off. */
-function scout(w: World, f: Forecast): void {
-  const near = (u: { x: number; y: number; dead: boolean }) => !u.dead && Math.hypot(u.x - f.x, u.y - f.y) <= SCOUT_M;
-  if (!w.squads.some(near) && !w.vehicles.some(near)) return;
-  f.scouted = true;
-  w.say('find', 'warn', `Scout report from ${w.places.describe(f.x, f.y).replace(/^(at|on|in) /, '')}: about ${f.size} infected, setting off for the command post around ${clockAt(f.arriveAt)} along the marked route.`, f);
+  return { what: `${f.outbreak ? 'Outbreak' : 'Horde'} of ~${f.size}`, when: clockAt(f.arriveAt) };
 }
 
 /** Abominations come from the later nights, one for every so many in the wave. */

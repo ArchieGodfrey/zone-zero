@@ -1,4 +1,3 @@
-import { OBJECTIVES, objectiveStatus } from '../sim/objectives.ts';
 import type { Sim } from '../sim/sim.ts';
 import { dayClock, el, esc } from './dom.ts';
 import { missionHtml, missionMiniHtml } from './mission.ts';
@@ -47,17 +46,6 @@ export class Hud {
       this.missionHtml = mission;
       el('mission-body').innerHTML = mission;
     }
-
-    const favour = w.councils.reduce((n, c) => n + c.favour, 0);
-    el('liaison-summary').innerHTML = `Authority <b>${Math.floor(w.authority).toLocaleString()}</b> · council favour <b>${favour}</b>`;
-
-    // While the briefing is up it shows the request itself.
-    (el('objective').parentElement as HTMLElement).hidden = w.status === 'preparing';
-    const objective = w.objective ? OBJECTIVES[w.objective] : null;
-    const status = objectiveStatus(w);
-    el('objective').innerHTML = objective
-      ? `<b>${esc(objective.title)}</b> <em class="${status}">${status === 'failed' ? 'failed' : 'on track'}</em><br><span>${esc(objective.describe(w))}</span>`
-      : '';
 
     if (w.events.latestSeq !== this.logSeq) {
       this.logSeq = w.events.latestSeq;

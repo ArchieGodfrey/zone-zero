@@ -45,8 +45,6 @@ export const CIVILIAN = {
   incubation: [6, 14],
   symptomaticAt: 3,
   densityPerKm2: 1800,
-  streetShare: 0.2,
-  maxStreetOnSpawn: 900,
   idleSeconds: [5, 25],
   fleeSeconds: 4,
   fleeLookRadius: 30,
@@ -356,8 +354,6 @@ export const CAMPAIGN = {
   fallenBelowShare: 0.25,
   /** The first outbreak: zombies that set out from its building for the command post on night 1. */
   visibleZombies: 10,
-  /** Minutes after dusk on day 1 that the first outbreak sets off: time to move people out of its way. */
-  firstOutbreakDeparts: [180, 300] as [number, number],
   minSiteEdgeMetres: 60,
   dawnBonus: { supplies: 210, ammo: 80, medicine: 5 } as Cost,
 } as const;
@@ -433,14 +429,11 @@ export const SETPIECES = {
   /** Survivors arrive at the cordon, a few of them already infected. */
   convoy: { announceHour: 6, arriveHour: 19, people: 30, spreadM: 12 },
   /** The night's wave: forecast at dawn so the day can be spent getting ready; it comes at nightfall. */
-  horde: { announceHour: 6, arriveHour: 21, size: 60, growth: 20, spreadM: 25 },
+  horde: { announceHour: 6, arriveHour: 18, size: 60, growth: 20, spreadM: 25 },
 } as const;
 
 /** The week's set pieces, by day (1 is the first): a rhythm of tests building to the last night. */
 export const SETPIECE_SCHEDULE: { kind: 'convoy' | 'horde'; day: number; size: number }[] = [
-  { kind: 'convoy', day: 2, size: 30 },
-  { kind: 'convoy', day: 4, size: 40 },
-  { kind: 'convoy', day: 6, size: 40 },
   // A wave every night after the first, which belongs to the first outbreak; nights 3, 5 and 7 are big.
   ...[12, 28, 20, 45, 32, 70].map((size, i) => ({ kind: 'horde' as const, day: i + 2, size })),
 ];

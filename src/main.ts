@@ -144,10 +144,12 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     onFind: (find) => controls.sendSelectedTo(find.x, find.y) || controls.onInfo({ kind: 'find', find }),
     onFocus: (x, y) => controls.flyTo(x, y),
     onPickBase: (ref) => controls.pickBase(ref),
+    onOrder: (o) => controls.select({ kind: 'group', squads: [], vehicles: [], area: o.area }),
   });
   const plan = new PlanBar(el('plan'), controls);
-  const undoBar = new Undo();
+  const undoBar = new Undo(sim);
   undo.current = undoBar;
+  undoBar.onUndone = () => controls.select(null);
   const groupStrip = new GroupStrip(el('groups'), controls);
   const compass = el('compass').querySelector('i') as HTMLElement;
   const barMenu = topMenus(el('top-menu'), w, renderer, (x, y) => controls.flyTo(x, y));

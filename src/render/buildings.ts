@@ -20,8 +20,6 @@ const THREAT_TINT = 0xff2a2a;
 const THREAT_MIX = 0.6;
 const THREAT_PULSE_MS = 260;
 const MEMORY_TINT = 0x7d8aa3;
-/** Lit windows outshine the dark streets: occupied homes are boosted by up to this at night. */
-const LAMPLIGHT_BOOST = 1.6;
 /** OSM often maps a public building over the homes it contains; shelters stand a little taller so their roofs win. */
 const SHELTER_LIFT_M = 0.2;
 
@@ -107,14 +105,7 @@ export class Buildings {
         const h = w.homes[e.id];
         if (h.demolished && !e.flat) this.flatten(e);
         tint = homeTint(w, h, flash);
-        if (lampLit(w, h)) {
-          // Lit windows show from anywhere in a district you know, not only where someone watches.
-          tint = mix(tint, multiply(tint, HOME_TINT.lamplight), w.dark);
-          boost = 1 + (LAMPLIGHT_BOOST - 1) * w.dark;
-          if (!w.visible[h.cell]) tint = dim(tint, 0.85);
-        } else {
-          tint = remember(w, h.cell, tint);
-        }
+        tint = remember(w, h.cell, tint);
       } else {
         const s = w.shelters[e.id];
         tint = remember(w, w.grid.cellAt(s.x, s.y), shelterTint(w, s, flash));
@@ -240,9 +231,6 @@ function remember(w: World, cell: number, tint: number): number {
   return tint;
 }
 
-function lampLit(w: World, h: Home): boolean {
-  return w.dark >= 0.15 && (w.visible[h.cell] === 1 || w.knownCells[h.cell] === 1) && h.active && !h.breached && h.residents + h.incubating.length > 0;
-}
 
 function dim(color: number, factor: number): number {
   return shade(color, Math.min(1, factor));
@@ -263,11 +251,6 @@ export function mix(a: number, b: number, t: number): number {
   return (lerp(16) << 16) | (lerp(8) << 8) | lerp(0);
 }
 
-function multiply(a: number, b: number): number {
-  const ch = (c: number, s: number) => (c >> s) & 0xff;
-  const m = (s: number) => Math.round((ch(a, s) * ch(b, s)) / 255);
-  return (m(16) << 16) | (m(8) << 8) | m(0);
-}
 
 function homeTint(w: World, h: Home, flash: boolean): number {
   if (!h.active) return HOME_TINT.outside;

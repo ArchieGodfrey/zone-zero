@@ -1,3 +1,4 @@
+import type { Sim } from '../sim/sim.ts';
 import { el } from './dom.ts';
 
 /** How long an order can be taken back. */
@@ -10,17 +11,22 @@ interface Entry {
 }
 
 /**
- * Takes back the last order for a few seconds after it is given: a button by the dock, and
- * Ctrl/Cmd+Z. Mainly a safety net for area orders given by mistake.
+ * Ctrl/Cmd+Z and a button by the dock. By day, when time is stopped, any action can be taken back,
+ * one at a time back to dawn. At night only the last area order or move can, for a few seconds.
  */
 export class Undo {
   private entry: Entry | null = null;
   private readonly root = el('undo');
+  private readonly sim: Sim;
+  private shown = '';
+  /** After a day action is taken back: what was selected may no longer exist. */
+  onUndone: () => void = () => {};
 
-  constructor() {
+  constructor(sim: Sim) {
+    this.sim = sim;
     this.root.addEventListener('click', () => this.run());
     window.addEventListener('keydown', (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && this.entry) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && (this.sim.canUndo || this.entry)) {
         e.preventDefault();
         this.run();
       }
@@ -28,24 +34,28 @@ export class Undo {
   }
 
   record(label: string, undo: () => void): void {
+    if (this.sim.world.phase === 'day') return;
     this.entry = { label, undo, until: performance.now() + UNDO_MS };
-    this.root.innerHTML = `↶ Undo ${label} <kbd>Ctrl Z</kbd>`;
-    this.root.hidden = false;
   }
 
   update(): void {
-    if (this.entry && performance.now() > this.entry.until) this.clear();
+    if (this.entry && performance.now() > this.entry.until) this.entry = null;
+    const html = this.sim.canUndo ? 'Undo <kbd>Ctrl Z</kbd>' : this.entry ? `Undo ${this.entry.label} <kbd>Ctrl Z</kbd>` : '';
+    if (html === this.shown) return;
+    this.shown = html;
+    this.root.innerHTML = `↶ ${html}`;
+    this.root.hidden = html === '';
   }
 
   private run(): void {
+    if (this.sim.canUndo) {
+      this.sim.undo();
+      this.onUndone();
+      return;
+    }
     const e = this.entry;
-    this.clear();
-    e?.undo();
-  }
-
-  private clear(): void {
     this.entry = null;
-    this.root.hidden = true;
+    e?.undo();
   }
 }
 

@@ -47,28 +47,9 @@ const DIRECTIVE_RGBA: [number, number, number, number][] = [
   [0, 0, 0, 0],
 ];
 
-/**
- * Never seen: black. Seen before but unwatched: a heavy blue-grey veil, heavier at night. Watched:
- * clear, with a pale rim where sight ends so the edge of what you can see is unmistakable.
- */
+/** Under the fog: black. Outside the map's zone: nearly so. */
 const UNEXPLORED: [number, number, number, number] = [5, 7, 11, 238];
 const OUTSIDE: [number, number, number, number] = [4, 5, 8, 190];
-/** Remembered but unwatched ground is dark, so what someone can see stands out like headlights. */
-/** By day nothing is hidden in a district you know; at night the unwatched streets darken to this. */
-const UNWATCHED_ALPHA = [0, 150] as const;
-const UNWATCHED_RGB = [10, 13, 22] as const;
-const VISION_RIM: [number, number, number, number] = [175, 210, 255, 95];
-const RIM_CELLS = 2;
-const NIGHT_ALPHA = 105;
-/** Street lamps stand about every this many cells along the roads, each lighting a pool this wide. */
-const LAMP_SPACING_CELLS = 9;
-const LAMP_RADIUS_CELLS = 3;
-/** Lit windows spill a smaller pool onto the street outside an occupied home. */
-const WINDOW_RADIUS_CELLS = 2;
-const WINDOW_LIGHT = 150;
-const LAMP_RGB = [255, 178, 96] as const;
-const LAMP_ALPHA = 90;
-const LIGHT_REFRESH_MS = 3000;
 
 const TERRAIN_RGBA: Record<number, [number, number, number, number]> = {
   [OPEN]: [60, 60, 60, 120],
@@ -106,9 +87,6 @@ export class Ground {
   private barricadeVersion = -1;
   private zoneVersion = -1;
   private lastDebug: DebugOverlay = 'off';
-  private readonly light: Uint8Array;
-  private lightAt = -Infinity;
-  private lampCells: number[] | null = null;
 
   constructor(parent: Object3D, w: World) {
     this.parent = parent;
@@ -122,7 +100,6 @@ export class Ground {
     this.overlay.minFilter = LinearFilter;
     this.overlay.needsUpdate = true;
     this.threat = new Uint8Array(grid.w * grid.h);
-    this.light = new Uint8Array(grid.w * grid.h);
     const overlayMesh = new Mesh(gridQuad(grid.w * CELL, grid.h * CELL, OVERLAY_Z), new MeshBasicMaterial({ map: this.overlay, transparent: true, depthWrite: false, side: DoubleSide }));
     overlayMesh.renderOrder = 2;
     overlayMesh.frustumCulled = false;
@@ -166,9 +143,6 @@ export class Ground {
     const px = this.overlayPixels;
     px.fill(0);
     if (debug === 'off') this.stampThreat(w);
-    if (w.dark > 0.05) this.stampLight(w);
-    const unwatched = Math.round(UNWATCHED_ALPHA[0] + UNWATCHED_ALPHA[1] * w.dark);
-    const night = Math.round(NIGHT_ALPHA * w.dark);
     for (let i = 0; i < grid.terrain.length; i++) {
       const o = i * 4;
       if (debug === 'terrain') {
@@ -184,61 +158,14 @@ export class Ground {
         px.set(w.explored[i] ? OUTSIDE : UNEXPLORED, o);
       } else if (!w.explored[i]) {
         px.set(UNEXPLORED, o);
-      } else if (!w.visible[i]) {
-        // Ground you remember but can't see right now goes dark: only what someone can see is lit.
-        // An area order shows through the fog too, as a faint wash.
-        const dir = DIRECTIVE_RGBA[w.directiveGrid[i]];
-        const l = w.dark > 0.05 && w.knownCells[i] ? (this.light[i] / 255) * w.dark : 0;
-        if (dir[3] > 0) px.set([(UNWATCHED_RGB[0] + dir[0]) >> 1, (UNWATCHED_RGB[1] + dir[1]) >> 1, (UNWATCHED_RGB[2] + dir[2]) >> 1, unwatched], o);
-        else if (l > 0) px.set([lerp(UNWATCHED_RGB[0], LAMP_RGB[0], l), lerp(UNWATCHED_RGB[1], LAMP_RGB[1], l), lerp(UNWATCHED_RGB[2], LAMP_RGB[2], l), Math.round(Math.max(unwatched * (1 - l), LAMP_ALPHA * l))], o);
-        else px.set([UNWATCHED_RGB[0], UNWATCHED_RGB[1], UNWATCHED_RGB[2], unwatched], o);
-      } else if (atVisionEdge(w, i)) {
-        px.set(VISION_RIM, o);
       } else {
         const t = this.threat[i];
         const dir = DIRECTIVE_RGBA[w.directiveGrid[i]];
         if (t > 0) px.set([255, 60, 50, Math.max(dir[3], t)], o);
         else if (dir[3] > 0) px.set(dir, o);
-        else if (night > 0 && this.light[i] > 0) px.set([...LAMP_RGB, Math.round((this.light[i] / 255) * LAMP_ALPHA * 0.6 * w.dark)], o);
-        else if (night > 0) px.set([12, 22, 48, night], o);
       }
     }
     this.overlay.needsUpdate = true;
-  }
-
-  /**
-   * Street lamps and lit windows in the districts you know: small warm pools, so the streets read
-   * at night outside anyone's sight. Lamps are fixed; windows follow who is home.
-   */
-  private stampLight(w: World): void {
-    const now = performance.now();
-    if (now - this.lightAt < LIGHT_REFRESH_MS) return;
-    this.lightAt = now;
-    const { grid } = w;
-    this.lampCells ??= lampCells(grid);
-    const l = this.light;
-    l.fill(0);
-    const pool = (cell: number, r: number, strength: number) => {
-      const cx = cell % grid.w;
-      const cy = Math.floor(cell / grid.w);
-      for (let dy = -r; dy <= r; dy++) {
-        for (let dx = -r; dx <= r; dx++) {
-          const x = cx + dx;
-          const y = cy + dy;
-          if (x < 0 || y < 0 || x >= grid.w || y >= grid.h) continue;
-          const d = Math.hypot(dx, dy) / (r + 0.5);
-          if (d >= 1) continue;
-          const c = y * grid.w + x;
-          l[c] = Math.max(l[c], Math.round(strength * (1 - d * d)));
-        }
-      }
-    };
-    const known = (c: number) => w.knownCells.length === 0 || w.knownCells[c] === 1;
-    for (const c of this.lampCells) if (known(c)) pool(c, LAMP_RADIUS_CELLS, 255);
-    for (const h of w.homes) {
-      if (!h.active || h.breached || h.residents + h.incubating.length === 0 || !known(h.cell)) continue;
-      pool(h.cell, WINDOW_RADIUS_CELLS, WINDOW_LIGHT);
-    }
   }
 
   /** Paints a soft red halo around every zombie so danger reads on the streets themselves. */
@@ -373,40 +300,5 @@ function drawMap(s: Sketch, map: MapData): void {
   for (const pts of roadsOf(map, 'major')) s.line(pts, 0, 0.35, WORLD.roadMarking, 1, false, false);
 }
 
-function atVisionEdge(w: World, i: number): boolean {
-  const gw = w.grid.w;
-  const v = w.visible;
-  for (let d = 1; d <= RIM_CELLS; d++) {
-    if (v[i - d] === 0 || v[i + d] === 0 || v[i - d * gw] === 0 || v[i + d * gw] === 0) return true;
-  }
-  return false;
-}
 
 const roadsOf = (map: MapData, kind: RoadKind) => map.roads.filter((r) => r.kind === kind).map((r) => r.pts);
-
-const lerp = (a: number, b: number, t: number) => Math.round(a + (b - a) * t);
-
-/** One lamp to every block of road: the road cell nearest each block's middle. */
-function lampCells(grid: { w: number; h: number; terrain: Uint8Array | number[] }): number[] {
-  const out: number[] = [];
-  const n = LAMP_SPACING_CELLS;
-  for (let by = 0; by < grid.h; by += n) {
-    for (let bx = 0; bx < grid.w; bx += n) {
-      let best = -1;
-      let bestD = Infinity;
-      for (let y = by; y < Math.min(grid.h, by + n); y++) {
-        for (let x = bx; x < Math.min(grid.w, bx + n); x++) {
-          const c = y * grid.w + x;
-          if (grid.terrain[c] !== ROAD) continue;
-          const d = (x - bx - n / 2) ** 2 + (y - by - n / 2) ** 2;
-          if (d < bestD) {
-            bestD = d;
-            best = c;
-          }
-        }
-      }
-      if (best >= 0) out.push(best);
-    }
-  }
-  return out;
-}

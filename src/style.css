@@ -1688,6 +1688,8 @@ button.stat {
 /* Area orders: a label at the middle of each area, in the directive's colour. */
 .order-tag {
   --c: #8fb8ff;
+  pointer-events: auto;
+  cursor: pointer;
   margin: -11px 0 0 0;
   transform-origin: left;
   display: flex;
@@ -5034,4 +5036,9 @@ html.compact #tray .cards {
 }
 .area-cards .d-send-to {
   border-left-color: #ffc94d;
+}
+
+/* The top-right stats are set aside while the core loop is worked out. */
+.cluster.status[hidden] {
+  display: none !important;
 }

@@ -203,6 +203,35 @@ Changes from the first playtest of this design:
 - **Tutorial.** It teaches scouting the outbreak with a patrol car, then clearing the homes on the
   route with the Area tool.
 
+## Playtest round 2: back to the core loop
+
+Too many systems were pulling against each other. This round strips the game back to one loop,
+closer to Bloons TD: the route is the track, night is the round.
+
+- **The run opens on a stopped day**, not at dusk. Plan around the red route, then press Survive
+  the night. The night's wave (the first outbreak on night 1) sets off the moment night falls, and
+  the night ends as soon as the last of its dead is down.
+- **Every zombie walks to the command post.** Waves follow their route; anyone who turns beside a
+  marching route falls in with it; any other zombie in a district you know walks its own way
+  there. They break into the occupied buildings beside the route, judged from the route itself, so
+  the red-pulsing buildings are exactly the ones attacked.
+- **No vision or lighting.** Everything in a district you know is in view, and nothing under the
+  fog is. Sight cones, street lamps, lit windows, the unwatched veil and the Vision and Threat
+  layers are gone; night is only a tint. The dead marching under the fog show as red dots over
+  it, so a wave is seen coming.
+- **No scouting.** A wave's size and time are known from the start.
+- **Nobody on the street by day.** People stay in by default. A shelter order by day empties its
+  homes into the shelter at once, and anyone walking somewhere is already there at dawn. No
+  private traffic, no survivor convoys.
+- **Undo.** By day, Ctrl+Z (or the Undo button) takes back any action, one at a time back to
+  dawn: placements, orders, parties, everything. At night it takes back only the last area order
+  or move, for a few seconds.
+- **Area orders can be picked again** by clicking their label on the map.
+- **Less on screen.** The top-right stats (safe, sighted, panic, wards, explored, authority) are
+  hidden. The left panel shows tonight's wave, how to win and how to lose; the Today's brief,
+  Army, Virus and Capabilities sections are gone. The opening briefing is one paragraph.
+  Newspaper headlines stay in the log.
+
 ## Status
 
 All seven stages are built. The game starts at dusk with one district under real fog, the day is a

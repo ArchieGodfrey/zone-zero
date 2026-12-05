@@ -76,7 +76,6 @@ export const HOME_TINT = {
   attacked: 0xff7070,
   outside: 0x6a6e75,
   /** Warm light in the windows of occupied homes after dark. */
-  lamplight: 0xffd79a,
 };
 
 export const COLOR = {

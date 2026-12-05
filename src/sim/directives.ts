@@ -89,7 +89,7 @@ export function setAreaDirective(w: World, polygon: Pt[], d: Directive | null, t
   const [cx, cy] = polygonCentroid(polygon);
   // Orders whose middle has been painted over by this one are superseded.
   w.areaOrders = w.areaOrders.filter((o) => !pointInPolygon(o.x, o.y, polygon));
-  if (d !== null) w.areaOrders.push({ id: w.newId(), x: cx, y: cy, directive: d, target, t: w.t });
+  if (d !== null) w.areaOrders.push({ id: w.newId(), area: polygon, x: cx, y: cy, directive: d, target, t: w.t });
   const place = w.places.describe(cx, cy);
   react(w, effective, place, result.homes);
   const who = `${result.residents + result.street} people`;
@@ -145,7 +145,7 @@ export function restoreArea(w: World, snap: AreaSnapshot): void {
     const h = w.homes[id];
     if (h) h.targetShelter = target;
   }
-  w.areaOrders = snap.orders.map((o) => ({ ...o }));
+  w.areaOrders = snap.orders.map((o) => ({ ...o, area: [...o.area] }));
   w.directiveVersion++;
   const touched = new Set(snap.cells);
   for (const c of w.civilians) if (!c.dead && c.intent !== 'flee' && touched.has(w.grid.cellAt(c.x, c.y))) redirect(w, c);

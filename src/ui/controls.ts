@@ -1589,7 +1589,7 @@ export class Controls {
         this.onToggleCapabilities();
         break;
       case 'l': {
-        const order: (MapLayer | null)[] = [null, 'wards', 'supplies', 'threat', 'vision'];
+        const order: (MapLayer | null)[] = [null, 'wards', 'supplies'];
         this.toggleLayer(order[(order.indexOf(this.layer) + 1) % order.length] ?? null);
         break;
       }

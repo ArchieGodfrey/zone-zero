@@ -41,6 +41,8 @@ export interface Zombie extends Body {
   /** A wave's route to follow, cell by cell, until something closer draws it off. */
   march?: number[];
   marchAt?: number;
+  /** Reached the end of its route (or has none): it hunts from here on. */
+  marchDone?: boolean;
   /** In view of an observer this tick; only visible zombies are drawn, counted and alerted on. */
   visible: boolean;
   /** Sighted at least once, which counts as evidence toward authority. */
@@ -130,6 +132,8 @@ export interface Squad extends Point {
 
 export interface AreaOrder extends Point {
   id: number;
+  /** The circle it was given over, so it can be picked again. */
+  area: Pt[];
   directive: Directive;
   /** Shelter everyone was sent to, or -1. */
   target: number;
@@ -439,9 +443,8 @@ export interface Forecast extends Point {
   done: boolean;
   /** What the wave brings, named in its forecast: runners, stalkers, brutes, abominations. */
   traits?: string[];
-  /** An outbreak in a building rather than a wave from the edge: its size and time are unknown until scouted. */
+  /** An outbreak in a building rather than a wave from the edge. */
   outbreak?: boolean;
-  scouted?: boolean;
 }
 
 /** Incidents that only reach you if someone of yours could have seen them. */
@@ -620,6 +623,8 @@ export class World {
   nightfallsSeen = 0;
   /** Night runs in real time; the day is a paused planning phase that ends when the player is ready. */
   phase: 'day' | 'night' = 'night';
+  /** Waves that have set off since dawn. */
+  wavesTonight = 0;
   /** The most people ever living in the districts you hold: losing three quarters of it loses the run. */
   peakPeople = 0;
   wards: Ward[] = [];
@@ -648,7 +653,8 @@ export class World {
   virus: { points: number; favourite: Branch } = { points: 0, favourite: 'aggression' };
   status: Status = 'preparing';
   readonly stock: Stock = { ...STARTING_STOCK };
-  zoneDirective: Directive = 'normal';
+  /** People stay in unless told otherwise, so the streets hold only those you move. */
+  zoneDirective: Directive = 'stay';
   panic = 0;
   lastIncidentAt = -Infinity;
   lastStayOrderAt = -Infinity;

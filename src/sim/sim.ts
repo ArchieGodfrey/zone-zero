@@ -35,7 +35,8 @@ import { payUpkeep, refundOf, upgradeDefence, type PathIndex } from './defences.
 export const orderCost = (w: World) => Math.ceil(AUTHORITY.orderCost * w.mods.orderCost * (holdsFacility(w, 'radio') ? 0.5 : 1));
 import { applyUpgrade, createShelters, KIND_TRAITS, updateShelters, type UpgradeId } from './shelters.ts';
 import { createSquad, orderDefend, orderSupplyRun, updateSquads } from './squads.ts';
-import { scoutOutbreaks } from './setpieces.ts';
+import { restoreSnapshot, takeSnapshot, type Snapshot } from './snapshot.ts';
+import { settlePeople } from './people.ts';
 import { scaleCost, type Cost, type Directive } from './types.ts';
 import { updateVision } from './vision.ts';
 import { updateLure } from './virus.ts';
@@ -102,6 +103,8 @@ export interface LoggedAction {
 
 /** Long enough for a van to cross the map; a unit still short of its post by then carries on at night. */
 const SETTLE_TICKS = 3600;
+/** Day actions that can be taken back, most recent last. */
+const UNDO_DEPTH = 40;
 
 const travelling = (w: World) =>
   w.squads.some((s) => !s.dead && !s.inside && s.mode === 'move' && s.path !== null) ||
@@ -111,6 +114,7 @@ const travelling = (w: World) =>
 export class Sim {
   readonly world: World;
   readonly log: LoggedAction[] = [];
+  private undoStack: { label: string; log: number; snap: Snapshot }[] = [];
 
   constructor(map: MapData, grid: Grid, seed: number) {
     this.world = new World(map, grid, seed);
@@ -176,10 +180,31 @@ export class Sim {
 
   /** Records and performs an action. Failed actions are recorded too, so replays match exactly. */
   apply(action: Action): unknown {
-    this.log.push({ tick: this.world.ticks, action });
+    const w = this.world;
+    const undoable = w.phase === 'day' && w.status === 'running' && action.kind !== 'begin';
+    if (undoable) {
+      this.undoStack.push({ label: action.kind, log: this.log.length, snap: takeSnapshot(w) });
+      if (this.undoStack.length > UNDO_DEPTH) this.undoStack.shift();
+    }
+    this.log.push({ tick: w.ticks, action });
     const result = this.perform(action);
     this.settleUnits();
+    if (w.phase !== 'day') this.undoStack = [];
     return result;
+  }
+
+  /** What Ctrl+Z would take back, if anything: only the paused day's actions can be. */
+  get canUndo(): boolean {
+    return this.undoStack.length > 0 && this.world.phase === 'day';
+  }
+
+  /** Puts the world back as it was before the last day action, and forgets that action. */
+  undo(): boolean {
+    const last = this.undoStack.pop();
+    if (!last || this.world.phase !== 'day') return false;
+    restoreSnapshot(this.world, last.snap);
+    this.log.length = last.log;
+    return true;
   }
 
   /**
@@ -206,7 +231,7 @@ export class Sim {
       note(u);
       if (t.length > 2) u.trail = t;
     }
-    scoutOutbreaks(w);
+    settlePeople(w);
   }
 
   begin(): void {

@@ -17,8 +17,8 @@ const TOUCH = matchMedia('(pointer: coarse)').matches;
 /** Kept short on purpose: everything else is taught by a hint the first time it matters. */
 const STEPS: Step[] = [
   {
-    title: 'Night is falling',
-    body: 'An outbreak has started somewhere in the city, and the infected are heading for your command post. You hold one district; everything past its edge is under fog. Time is stopped until you begin.',
+    title: 'An outbreak',
+    body: 'Infected are gathering in a building. When night falls they walk the red route to your command post. You hold one district; past its edge is fog.',
   },
   {
     title: 'Getting around',
@@ -27,33 +27,24 @@ const STEPS: Step[] = [
       : 'Drag to pan and scroll to zoom. Right-drag to rotate and tilt. Click to select; click the map to send what you selected. Right-click lets go.',
   },
   {
-    title: 'The red line',
-    body: 'That is the route the infected will take to your command post, once they set off. Buildings pulsing red are on it: the dead break into each one with people inside before moving on.',
-  },
-  {
-    target: '[data-tray="defences"]',
-    title: 'Scout it first',
-    body: 'Open Build, buy a patrol car from the Units tab and click the outbreak marker. When the car gets there it radios back how many infected there are and when they set off.',
+    title: 'The red route',
+    body: 'Buildings pulsing red are on it: the dead break into each one with people inside before moving on, and the people inside join them.',
   },
   {
     target: '[data-tool="area"]',
     title: 'Clear the way',
-    body: 'Area circles the homes on the route; send them to a shelter. Their walk is drawn, orange if it crosses the red line.',
+    body: 'Area circles the homes on the route; send them to a shelter. Their walk is drawn, orange if it crosses the red line. Ctrl+Z takes back anything you do by day.',
   },
   {
+    target: '[data-tray="defences"]',
     title: 'Build',
-    body: 'Defences, support buildings and units are in one menu. Placing is instant and is paid from the stores of the district you build in, shown top left.',
+    body: 'Barricades turn the route; gun nests and squads along it thin the dead out. Everything is paid from the district you build in, shown top left.',
   },
   {
-    title: 'Night and day',
-    body: 'Nights run in real time. At dawn time stops: plan, build, and send exploration parties into the districts next to yours, then press Survive the night.',
+    title: 'Day and night',
+    body: 'Time is stopped by day. Press Survive the night and the dead set off at once; the night ends when the last of them is down.',
   },
-  {
-    target: '[data-story="mission"]',
-    title: 'Ways to win',
-    body: 'Take every district and put out every outbreak, or find a hospital and research a cure. You lose if your command post falls.',
-  },
-  { target: '#briefing [data-begin]', title: 'Begin', body: `${TOUCH ? 'Tap Begin' : 'Press Begin, or Space,'} when you're ready. Tips will appear as new things come up.` },
+  { target: '#briefing [data-begin]', title: 'Begin', body: `${TOUCH ? 'Tap Begin' : 'Press Begin, or Space,'} when you're ready.` },
 ];
 
 /** A short guided tour for first-time players, spotlighting one part of the screen at a time. */

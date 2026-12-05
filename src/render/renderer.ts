@@ -1,6 +1,5 @@
 import { nodeByRef, nodes, wantOf } from '../sim/supplies.ts';
 import { RESOURCES, type Resource } from '../sim/types.ts';
-import { zombieClusters } from '../sim/hotspots.ts';
 import {
   Color,
   ColorManagement,
@@ -14,13 +13,14 @@ import {
 import type { Pt } from '../map/types.ts';
 import { approachFrom, waveRoute } from '../sim/setpieces.ts';
 import { nestRange, towerVision } from '../sim/defences.ts';
-import { GUN_NEST, NIGHT as NIGHT_RULES, SETPIECES, SIREN_PREVIEW_M, SUPPORT, SQUAD, VEHICLES, VISION, WATCHTOWER, type StructureKind } from '../sim/config.ts';
+import { GUN_NEST, SETPIECES, SIREN_PREVIEW_M, SUPPORT, SQUAD, WATCHTOWER, type StructureKind } from '../sim/config.ts';
 import type { Hotspot } from '../sim/hotspots.ts';
 import { findPath } from '../sim/pathfind.ts';
+import { nearestAccepting } from '../sim/people.ts';
 import { pointInPolygon } from '../map/geom.ts';
 import { directiveAtCell } from '../sim/directives.ts';
 import { routeTargets } from '../sim/zombies.ts';
-import type { Find, Home, Shelter, Squad, Structure, SupplyRoute, Vehicle, World } from '../sim/world.ts';
+import type { AreaOrder, Find, Home, Shelter, Squad, Structure, SupplyRoute, Vehicle, World } from '../sim/world.ts';
 import { Agents } from './agents.ts';
 import { FogClouds } from './fog.ts';
 import { Badges, CRITICAL, FIND_MARKER_Z } from './badges.ts';
@@ -35,7 +35,6 @@ import { Sketch } from './sketch.ts';
 import { Trees } from './trees.ts';
 import { Units } from './units.ts';
 import { Doors } from './doors.ts';
-import { lookDirection, type Looker } from '../sim/vision.ts';
 import type { Draft } from '../ui/drafts.ts';
 import type { Base } from '../sim/logistics.ts';
 
@@ -51,7 +50,7 @@ export type Selection =
   | null;
 
 /** A lens over the map that shows one kind of information and hides the markers of the others. */
-export type MapLayer = 'supplies' | 'threat' | 'vision' | 'wards';
+export type MapLayer = 'supplies' | 'wards';
 
 export interface View {
   debug: DebugOverlay;
@@ -107,6 +106,9 @@ const TRAIL_MAX_MS = 2500;
 const LANE_DASH = 6;
 const LANE_STEP_MS = 160;
 const THREAT_REFRESH_MS = 300;
+/** The dead under the fog show as dots this big, at the height of the fog cloud. */
+const FOG_MARCHER_M = 2.2;
+const FOG_MARCHER_Y = 33;
 const LANE_COLOUR = 0xff3b47;
 /** Transport routes are drawn in steps this many cells long, each red if the dead are near it. */
 const TRANSPORT_STEP = 4;
@@ -127,7 +129,6 @@ const SNAP_RAD = (8 * Math.PI) / 180;
 const SUPPLY_OK = 0x7fd39a;
 const SUPPLY_LOW = 0xf2c94c;
 const SUPPLY_SHORT = 0xff4d4d;
-const VISION_COLOUR = 0x8fd3ff;
 const PICK_ROUTE_PX = 10;
 /** One colour per resource, shared with the HTML icons. */
 export const RESOURCE_COLOUR: Record<Resource, number> = { supplies: 0xc8a46e + 0x7fd47f + 0xff9f43, ammo: 0xf2c94c, medicine: 0xff5c7a };
@@ -148,6 +149,8 @@ const DRAFT_REACH: Record<StructureKind, number> = {
 };
 const DAY = { sun: 3.4, sunColour: new Color(0xfff1dc), sky: new Color(0xdfe8ff), groundLight: new Color(0x4a4232), hemi: 1.0 };
 const NIGHT = { sun: 1.7, sunColour: new Color(0x9fb4e6), sky: new Color(0x5a6c9c), groundLight: new Color(0x1a1f2c), hemi: 1.35 };
+/** How much of the night's darkness the scene shows. */
+const NIGHT_SHADE = 0.35;
 const NO_SQUADS: ReadonlySet<Squad> = new Set();
 const NO_VEHICLES: ReadonlySet<Vehicle> = new Set();
 
@@ -259,7 +262,9 @@ export class Renderer {
     onFind: (f: Find) => void;
     onFocus: (x: number, y: number) => void;
     onPickBase: (ref: string) => void;
+    onOrder: (o: AreaOrder) => void;
   }): void {
+    this.badges.onOrder = handlers.onOrder;
     this.badges.onPickBase = handlers.onPickBase;
     this.badges.onAlert = handlers.onAlert;
     this.badges.onFind = handlers.onFind;
@@ -408,7 +413,7 @@ export class Renderer {
     this.buildings.sync(w, now, building, this.threatened(w, now));
     this.trees.sync(w, now);
     this.doors.sync(w, now);
-    this.agents.sync(w, zoom, this.animMs / 1000, this.rig.iso && settings.ghosts, sel?.kind === 'group' ? new Set(sel.squads) : NO_SQUADS);
+    this.agents.sync(w, zoom, this.animMs / 1000, false, sel?.kind === 'group' ? new Set(sel.squads) : NO_SQUADS);
 
     const marks = this.ground.marks.begin();
     const overhead = this.overhead.begin();
@@ -418,8 +423,6 @@ export class Renderer {
     this.fog.sync(w);
     this.drawShots(w);
     this.drawRoutePreview(view, now);
-    // Vision cones matter only at night; by day nothing moves, so they would only clutter the plan.
-    if (w.phase === 'night') this.drawSight(w);
     this.drawDrafts(w, view.drafts);
     this.drawSendTo(w);
     if (sel?.kind === 'group' && sel.area) this.drawShelterPaths(w, sel.area);
@@ -432,15 +435,13 @@ export class Renderer {
       this.ground.marks.ring(st.x, st.y, reach, 0.3, 2 / this.zoom, ACCENT, 0.45, 64);
     }
     this.drawPlans(w);
+    this.drawFogMarchers(w);
     if (view.lassoArea) {
       this.overhead.poly(view.lassoArea, 0.3, ACCENT, 0.12);
     }
     if (view.layer === 'supplies') this.drawSupplies(w, sel?.kind === 'route' ? sel.route : null, now);
-    if (view.layer === 'threat') this.drawThreat(w);
-    if (view.layer === 'vision') this.drawVision(w);
     if (view.bases) this.drawBases(view.bases.list, view.bases.chosen, now);
     this.agents.drawFlow(overhead, this.animMs / 1000);
-    this.agents.drawLastSeen(overhead, w, zoom);
     marks.end();
     overhead.end();
 
@@ -610,7 +611,8 @@ export class Renderer {
    * The light fades out near the horizon so the hand-over between them is invisible.
    */
   private light(w: World): void {
-    const dark = w.dark;
+    // Night is only a tint: nothing is hidden by the dark.
+    const dark = w.dark * NIGHT_SHADE;
     const sky = skyAt(minuteOfDay(w));
     this.sun.castShadow = settings.shadows;
     const fade = Math.min(1, Math.sin(sky.elevation) / Math.sin(HORIZON_FADE_RAD));
@@ -719,22 +721,6 @@ export class Renderer {
     this.overhead.arc(p.from.x, p.from.y, p.to.x, p.to.y, height, 3 * px, 11 * px, 0xffffff, 0.95, ROUTE_ARC_SEGMENTS, phase);
   }
 
-  /** Where squads and patrol cars are looking: a soft cone on the ground. */
-  private drawSight(w: World): void {
-    const marks = this.ground.marks;
-    const px = 1 / this.zoom;
-    const night = 1 - NIGHT_RULES.visionLoss * w.dark;
-    const cone = (u: Looker, radius: number, colour: number) => {
-      const r = radius * w.mods.vision;
-      const angle = lookDirection(w, u);
-      marks.fan(u.x, u.y, angle, r * VISION.cone.range, VISION.cone.halfAngle, 0.18, colour, 0.08, 1.5 * px, 0.35);
-      marks.ring(u.x, u.y, r * VISION.cone.near, 0.18, 1.2 * px, colour, 0.25, 32);
-    };
-    const nightVision = w.equipment.has('nightvision');
-    for (const s of w.squads) if (!s.dead) cone(s, VISION.squad * (nightVision || s.elite ? 1 : night), COLOR.squad);
-    for (const v of w.vehicles) if (!v.dead) cone(v, VEHICLES[v.kind].vision * (v.kind === 'car' ? Math.max(night, 0.75) : night), COLOR[v.kind]);
-  }
-
   /** Areas sent to one particular shelter: a slow arc from the area to it. */
   /**
    * For a selected area sent to shelter: the way its people will walk, a sample of homes each,
@@ -820,6 +806,16 @@ export class Renderer {
       if (!h.active || h.breached) continue;
       if (h.suspected && w.explored[h.cell]) marks.ring(h.x, h.y, 5, 0.3, 2.5 * px, SUSPECT_COLOUR, 0.9, 24);
       if (h.sealed) marks.ring(h.x, h.y, 4, 0.3, 2 * px, SEALED_COLOUR, 0.9, 4);
+    }
+  }
+
+  /** The dead marching under the fog, drawn over it, so a wave is seen coming long before it arrives. */
+  private drawFogMarchers(w: World): void {
+    const known = w.knownCells;
+    if (known.length === 0) return;
+    for (const z of w.zombies) {
+      if (z.dead || !z.march || known[w.grid.cellAt(z.x, z.y)]) continue;
+      this.overhead.disc(z.x, z.y, FOG_MARCHER_M, FOG_MARCHER_Y, LANE_COLOUR, 0.9, 12);
     }
   }
 
@@ -941,27 +937,6 @@ export class Renderer {
         marks.segment(ax, ay, w.grid.centreX(b), w.grid.centreY(b), 0.26, (threatened ? 4 : 2.5) * px, threatened ? LANE_COLOUR : colour, threatened ? 0.95 : 0.6);
       }
     }
-  }
-
-  /** The Threat layer: known hordes as red discs sized by numbers, and outbreak sites. */
-  private drawThreat(w: World): void {
-    const marks = this.ground.marks;
-    const px = 1 / this.zoom;
-    for (const c of zombieClusters(w, true)) marks.disc(c.x, c.y, 10 + Math.sqrt(c.count) * 8, 0.2, SUPPLY_SHORT, 0.18 + Math.min(0.3, c.count / 60), 32);
-    for (const s of this.agents.lastSeenSpots(w)) marks.disc(s.x, s.y, 8 + Math.sqrt(s.count) * 6, 0.2, SUPPLY_LOW, 0.12, 24);
-    for (const o of w.outbreaks) if (!o.contained) marks.ring(o.x, o.y, o.radius, 0.22, 2.5 * px, SUPPLY_SHORT, 0.7, 48);
-  }
-
-  /** The Vision layer: how far every fixed lookout sees. */
-  private drawVision(w: World): void {
-    const marks = this.ground.marks;
-    const px = 1 / this.zoom;
-    for (const s of w.structures) {
-      if (s.dead) continue;
-      if (s.kind === 'watchtower') marks.ring(s.x, s.y, WATCHTOWER.vision * w.mods.vision, 0.2, 2 * px, VISION_COLOUR, 0.7, 64);
-      if (s.kind === 'generator') marks.ring(s.x, s.y, SUPPORT.generator.vision, 0.2, 2 * px, 0xffe27a, 0.7, 48);
-    }
-    for (const sh of w.shelters) if (sh.floodlights && !sh.overrun) marks.ring(sh.x, sh.y, VISION.floodlit ?? 40, 0.2, 2 * px, 0xffe27a, 0.5, 40);
   }
 
   /** The standing route nearest a screen point, within a few pixels of its road. */
@@ -1163,18 +1138,4 @@ function shelterPaths(w: World, area: Pt[], danger: Set<number>): { cells: numbe
     out.push({ cells, danger: cells.some((c) => danger.has(c)) });
   }
   return out;
-}
-
-function nearestAccepting(w: World, at: { x: number; y: number }): Shelter | undefined {
-  let best: Shelter | undefined;
-  let bestD = Infinity;
-  for (const s of w.shelters) {
-    if (!s.active || s.overrun || !s.accepting) continue;
-    const d = Math.hypot(s.x - at.x, s.y - at.y);
-    if (d < bestD) {
-      bestD = d;
-      best = s;
-    }
-  }
-  return best;
 }
