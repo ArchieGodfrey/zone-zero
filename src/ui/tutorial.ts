@@ -17,8 +17,8 @@ const TOUCH = matchMedia('(pointer: coarse)').matches;
 /** Kept short on purpose: everything else is taught by a hint the first time it matters. */
 const STEPS: Step[] = [
   {
-    title: 'The city has fallen',
-    body: 'A handful of you are holding one building. Everything past what your people can see is dark: other survivors, supplies and the dead are all out there somewhere. Time is stopped until you begin.',
+    title: 'Welcome, Director',
+    body: 'An outbreak has started in this city. Day 1 is the calm before it spreads: time is stopped until you begin, so look around and plan.',
   },
   {
     title: 'Getting around',
@@ -27,18 +27,23 @@ const STEPS: Step[] = [
       : 'Drag to pan and scroll to zoom. Right-drag to rotate and tilt. Click to select; click the map to send what you selected. Right-click lets go.',
   },
   {
-    title: 'Explore, recruit, claim',
-    body: 'Send your squad into the dark. Survivors it reaches can be invited to join you. Send a squad into a building to clear it, and it becomes another settlement: more room, its own store, and something it can teach.',
+    title: 'The rhythm of a day',
+    body: 'By day you build and expand. At dusk the night\'s wave is forecast, with the route it will take drawn on the map: barricades turn it. At night it comes. At dawn your wards pay you, defences cost their upkeep, and the Minister sets the day\'s brief.',
+  },
+  {
+    target: '[data-layer="wards"]',
+    title: 'Wards',
+    body: 'The city is split into wards; you start with one. Secure a public building in a neighbouring ward and annex it with authority: it pays at dawn and you can build in it. Every ward you hold is one the waves can come for.',
   },
   {
     target: '[data-story="mission"]',
     title: 'Ways to win',
-    body: 'Under Mission: find and repair the radio mast and hold it until rescue comes, research a cure at a hospital, or reclaim enough of the district. You lose if every settlement falls.',
+    body: 'Hold out until the relief column comes (sooner with the councils\' favour), eradicate every zombie and carrier, or research a cure. Policies lean towards each. You lose if every ward you hold falls.',
   },
   {
-    target: '#dock',
-    title: 'Your tools',
-    body: 'Build and Units. Everything is planned on the map first and paid for from home when you confirm. Clearing buildings and finding blueprints earns more.',
+    target: '[data-tool="area"]',
+    title: 'Orders to the public',
+    body: `People go about their day until told otherwise, and every trip out is a chance to be bitten. ${TOUCH ? 'Pick Area and drag' : 'Shift+drag (or pick Area)'} a circle to keep an area at home or send it to a shelter. Orders cost authority and lower that ward\'s compliance: keep them local.`,
   },
   { target: '#briefing [data-begin]', title: 'Begin', body: `${TOUCH ? 'Tap Begin' : 'Press Begin, or Space,'} when you're ready. Tips will appear as new things come up.` },
 ];

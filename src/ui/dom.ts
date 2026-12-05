@@ -21,11 +21,9 @@ export function dayClock(t: number): string {
 }
 
 const RESOURCE_ICON: Record<Resource, string> = {
-  materials: '<path d="M1 9h6v4H1zM9 9h6v4H9zM5 4h6v4H5z"/>',
-  rations: '<path d="M3 3h10v2H3zM4 6h8v8H4z"/>',
+  supplies: '<path d="M1 9h6v4H1zM9 9h6v4H9zM5 4h6v4H5z"/>',
   ammo: '<path d="M5 6l3-5 3 5v9H5z"/>',
   medicine: '<path d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4z"/>',
-  fuel: '<path d="M3 2h7v12H3zM11 5l3 2v6h-2V8l-1-1z"/>',
 };
 
 export const resourceIcon = (r: Resource) =>

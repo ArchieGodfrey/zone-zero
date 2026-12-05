@@ -21,40 +21,48 @@ export type HeadlineKind =
   | 'relief';
 
 const HEADLINES: Record<HeadlineKind, string[]> = {
-  'first-bite': ['Someone was bitten {place}', 'Screams heard {place}'],
-  uneasy: ['People are whispering about how long the food will last', 'Nobody is sleeping well'],
-  panicked: ['Arguments at the doors: some want to run', '"We should never have opened the doors"'],
-  riot: ['Fights break out over the stores', 'People are taking what they can and leaving'],
-  calm: ['Things are quieter; people are talking again', 'Someone has started a garden on the roof'],
-  'shelter-overrun': ['We lost them {place}', '{place}: nobody came out'],
-  'homes-breached': ['They got into the houses {place}', 'Doors broken in {place}'],
-  evacuation: ['A busload got out {place}', 'Families leave the city {place}'],
-  'stay-home': ['Word goes round: keep your doors shut', 'Everyone indoors'],
-  'shelter-order': ['Survivors told to come to us {place}', 'Our doors are open {place}'],
-  starving: ['Plates are empty', 'People are leaving to find food'],
-  breach: ['Something slipped out of the city', 'They are spreading beyond the streets'],
-  'day-secured': ['The streets are ours again', 'For the first time in weeks, nobody keeps watch'],
-  mutation: ['They are different now', '"They are learning": the dead have changed'],
-  strike: ['An explosion shakes the city {place}', 'Smoke rises {place}'],
-  nightfall: ['Night falls; the fires are lit', 'Doors barred for the night'],
-  relief: ['Engines overhead', 'Help has come'],
+  'first-bite': ['Witnesses describe "frenzied attack" {place}', 'Mystery illness: paramedics attacked {place}'],
+  uneasy: ['Panic buying empties shelves across the city', 'Residents demand answers as rumours spread'],
+  panicked: ['Roads jammed as residents flee', '"Nobody is telling us anything": fury at government silence'],
+  riot: ['Riots reported as order breaks down', 'Looting spreads; Minister appeals for calm'],
+  calm: ['Calm returns to city streets', 'Cautious optimism as the cordon holds'],
+  'shelter-overrun': ['Tragedy {place}', 'Shelter falls: "We were told we would be safe"'],
+  'homes-breached': ['Families attacked in their own homes {place}', '"Stay at home" advice questioned after attacks {place}'],
+  evacuation: ['Government orders evacuation {place}', 'Exodus as families are told to leave their homes'],
+  'stay-home': ['Minister: "Stay indoors, stay safe"', 'City told to stay at home'],
+  'shelter-order': ['Public buildings opened as emergency shelters', 'Residents directed to shelters {place}'],
+  starving: ['Food runs out in emergency shelters', 'Hungry families leave shelters'],
+  breach: ['Infection reported beyond the cordon', 'Cordon breached: neighbouring towns on alert'],
+  'day-secured': ['Cordon holds: inner city declared safe', 'Director praised as outbreak contained'],
+  mutation: ['Scientists alarmed as the virus changes', '"It is learning": experts warn of new strain'],
+  strike: ['Outrage as air strike kills civilians {place}', 'Military action leaves families grieving {place}'],
+  nightfall: ['Night falls on a city holding its breath', 'Curfew in force as darkness falls'],
+  relief: ['Army relief column reaches the city', 'Relief at last: troops arrive in force'],
 };
 
 // Headlines that must not be lost to the rate limit because they mark a turning point.
-const ALWAYS: ReadonlySet<HeadlineKind> = new Set(['day-secured', 'shelter-overrun', 'riot', 'mutation']);
+const ALWAYS: ReadonlySet<HeadlineKind> = new Set(['day-secured', 'shelter-overrun', 'riot', 'mutation', 'strike', 'relief']);
 
-/** Says something the survivors are saying, at most one every PANIC.headlineGap seconds. */
+/** Publishes a newspaper headline, at most one every PANIC.headlineGap seconds. */
+/** Headlines about the government's own orders; the rest only report what the player already sees. */
+const GOVERNMENT = new Set<HeadlineKind>(['evacuation', 'shelter-order', 'stay-home', 'strike', 'relief']);
+
 export function headline(w: World, kind: HeadlineKind, place = ''): void {
   if (!ALWAYS.has(kind) && w.t - w.lastHeadlineAt < PANIC.headlineGap) return;
   w.lastHeadlineAt = w.t;
   const text = w.rng.pick(HEADLINES[kind]).replace('{place}', place).replace(/\s+$/, '');
-  w.say('headline', 'news', text);
+  w.say(GOVERNMENT.has(kind) ? 'news' : 'headline', 'news', text);
 }
 
-export function briefingFor(settlement: string, people: number, cityKm: number): string[] {
+export function briefingFor(places: string[], residents: number, shelters: number, cityKm: number): string[] {
   return [
-    `It has been a week since the city fell. Thirty of you have held ${settlement} since, behind barricaded doors.`,
-    `Outside is ${cityKm.toFixed(1)} km of streets nobody has walked in days. Somewhere out there are others still hiding, food on shelves, buildings worth taking back, and the dead. ${people > 0 ? 'Nobody knows how many of each.' : ''}`,
-    'Send your squad out. Find people and bring them in, clear buildings and make them yours. Somewhere there is a radio mast that could reach the outside, and a hospital that could make a cure.',
+    `Day 1, 06:00. Paramedics report patients turning violent ${listPlaces(places)}.`,
+    `You are the Director of Civil Contingencies for ${cityKm.toFixed(1)} km of city: ${residents.toLocaleString()} residents and ${shelters} public buildings that can be opened as shelters. Outside what your people can see, the city is unknown.`,
+    'The Army can spare help for only a few districts. Earn its confidence with evidence and results, and hold out until its relief column arrives at dawn on day 8.',
   ];
+}
+
+function listPlaces(places: string[]): string {
+  if (places.length <= 1) return places[0] ?? 'nearby';
+  return `${places.slice(0, -1).join(', ')} and ${places[places.length - 1]}`;
 }

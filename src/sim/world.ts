@@ -2,10 +2,11 @@ import type { TrafficCar } from './traffic.ts';
 import type { UnlockId } from './unlocks.ts';
 import type { Grid } from '../map/grid.ts';
 import type { MapData, PoiKind, Pt } from '../map/types.ts';
-import { CIVILIAN, STARTING_STOCK, VIRUS, ZOMBIE, type StructureKind, type VehicleKind } from './config.ts';
+import { CIVILIAN, DEFENCE, STARTING_STOCK, VIRUS, ZOMBIE, type StructureKind, type VehicleKind } from './config.ts';
 import { EventLog, type EventKind, type Severity } from './events.ts';
 import { FlowField } from './flowfield.ts';
-import type { MutationId } from './virus.ts';
+import type { ObjectiveId } from './objectives.ts';
+import type { Branch, MutationId } from './virus.ts';
 import type { PanicBand, PanicSource } from './panic.ts';
 import { PlaceIndex } from './places.ts';
 import { Rng } from './rng.ts';
@@ -33,9 +34,16 @@ export interface Zombie extends Body {
   speed: number;
   cooldown: number;
   hp: number;
+  /** Stalkers: unseen and untargetable unless something that can detect them is close. */
+  camo?: boolean;
+  /** An abomination: big, slow and tough, and bursts into runners when it dies. */
+  boss?: boolean;
+  /** A wave's route to follow, cell by cell, until something closer draws it off. */
+  march?: number[];
+  marchAt?: number;
   /** In view of an observer this tick; only visible zombies are drawn, counted and alerted on. */
   visible: boolean;
-  /** Sighted at least once. */
+  /** Sighted at least once, which counts as evidence toward authority. */
   seen: boolean;
 }
 
@@ -166,7 +174,7 @@ export interface Shelter extends Point {
   guardCooldown: number;
   /** Production waiting to be collected by a supply run. */
   stock: number;
-  /** Fractional people leaving while rations are out. */
+  /** Fractional people leaving while food is out. */
   starvingCarry: number;
   /** Fire crews repair in whole hit points; this accumulates the fraction. */
   crewTimer: number;
@@ -174,13 +182,10 @@ export interface Shelter extends Point {
   sirenReadyAt: number;
   /** Seconds of clearing done so far; at clearSeconds it is secured and unlocks what it can teach. */
   securedFor: number;
-  /** What the building holds (home's is World.stock). */
+  /** What the building holds (the command post's is World.stock). */
   store: Stock;
   /** Out of food: people start leaving. */
   hungry: boolean;
-  /** Something special about this building, beyond its kind. */
-  landmark?: Landmark;
-  landmarkClaimed?: boolean;
   /** Duties for the people sheltering: auto lets the building decide. */
   duties: { auto: boolean; scavenge: number; protect: number };
   /** Scavengers out now and when they're due back. */
@@ -188,6 +193,9 @@ export interface Shelter extends Point {
   /** People posted on the doors right now. */
   protectors: number;
   secured: boolean;
+  /** A facility with something special inside, paid out the first time it is secured. */
+  landmark?: Landmark;
+  landmarkClaimed?: boolean;
   speciality: Speciality | null;
 }
 
@@ -222,8 +230,7 @@ export interface Checkpoint extends Point {
   cells: number[];
 }
 
-export type FindKind = 'cache' | 'survivors' | 'intel' | 'equipment' | 'blueprint' | 'vehicle';
-export type Landmark = 'radio' | 'armoury' | 'depot';
+export type FindKind = 'cache' | 'survivors' | 'intel' | 'equipment' | 'vehicle';
 export type EquipmentId = 'floodlights' | 'radios' | 'vehicles' | 'nightvision' | 'thermal' | 'flares' | 'generators';
 
 export interface Find extends Point {
@@ -235,8 +242,6 @@ export interface Find extends Point {
   cache: Cost;
   survivors: number;
   equipment: EquipmentId | null;
-  /** A plan for a capability: collecting it unlocks it. */
-  blueprint: UnlockId | null;
   /** An abandoned vehicle: collecting it gets it running. */
   vehicle?: VehicleKind;
   discovered: boolean;
@@ -247,6 +252,25 @@ export interface Reveal extends Point {
   radius: number;
   until: number;
 }
+
+export interface Strike extends Point {
+  at: number;
+}
+
+/** A neighbouring council: it asks for help, and repays it with favour. */
+export interface Council {
+  id: number;
+  name: string;
+  side: 'north' | 'east' | 'south' | 'west';
+  favour: number;
+  request: CouncilRequest | null;
+  met: number;
+}
+
+export type CouncilRequest =
+  | { kind: 'supplies'; amount: number; deadline: number }
+  | { kind: 'wards'; count: number; deadline: number }
+  | { kind: 'contain'; count: number; since: number; deadline: number };
 
 /** A firebreak job knocks down the home whose id is in `hp`. */
 export type JobKind = 'barricade' | 'checkpoint' | 'firebreak' | StructureKind;
@@ -296,6 +320,13 @@ export interface Structure extends Point {
   building: number;
   /** What it holds: a gun nest's ammo, a depot's stock. */
   store: Stock;
+  /** Tiers bought on each of its three upgrade paths (defences only). */
+  paths?: [number, number, number];
+  /** Everything spent upgrading it, for the refund when it is sold. */
+  spent: Cost;
+  builtAt: number;
+  /** Its upkeep went unpaid at dawn: it stands idle until paid. */
+  idle?: boolean;
 }
 
 export type VehicleState = 'idle' | 'driving' | 'patrolling' | 'loading' | 'evacuating';
@@ -368,7 +399,7 @@ export interface SupplyJob {
   timer: number;
 }
 
-/** A standing supply route the player drew from one building to another. */
+/** A authority supply route the player drew from one building to another. */
 export interface SupplyRoute {
   id: number;
   from: string;
@@ -392,6 +423,20 @@ export interface Shot {
   age: number;
 }
 
+export type Landmark = 'hospital' | 'armoury' | 'radio' | 'depot';
+
+/** A district of the city: the unit of territory. */
+export interface Ward extends Point {
+  id: number;
+  name: string;
+  cells: number;
+  status: 'unclaimed' | 'claimed' | 'developed';
+  /** Fear from what has happened here, on top of the city's; compliance is what is left. */
+  panic: number;
+  neighbours: number[];
+  fallenAt: number;
+}
+
 export interface Outbreak extends Point {
   t: number;
   place: string;
@@ -405,8 +450,6 @@ export interface Outbreak extends Point {
   /** Where it really is; a report's (x, y) closes in on this as tips come in. */
   trueX: number;
   trueY: number;
-  /** The player knows of it: someone has seen it. Until then it isn't shown anywhere. */
-  known: boolean;
 }
 
 export type Speciality = 'barracks' | 'workshop' | 'quarantine';
@@ -450,7 +493,7 @@ export interface Bash extends Point {
 }
 
 export type Status = 'preparing' | 'running' | 'won' | 'lost';
-export type WinRoute = 'rescue' | 'cure' | 'reclaim';
+export type WinRoute = 'relief' | 'eradicate' | 'cure';
 export type SetPieceKind = 'convoy' | 'horde';
 
 /** A scheduled event, announced hours before it arrives at one side of the city. */
@@ -464,8 +507,14 @@ export interface Forecast extends Point {
   arriveAt: number;
   announced: boolean;
   done: boolean;
+  /** What the wave brings, named in its forecast: runners, stalkers, brutes, abominations. */
+  traits?: string[];
 }
 
+export const AUTHORITY_SOURCES = ['sightings', 'kills', 'quarantines', 'survivors', 'review', 'objectives', 'breaches', 'strikes', 'requests'] as const;
+export type AuthoritySource = (typeof AUTHORITY_SOURCES)[number];
+const emptyLedger = (): Record<AuthoritySource, number> =>
+  Object.fromEntries(AUTHORITY_SOURCES.map((s) => [s, 0])) as Record<AuthoritySource, number>;
 
 export interface Mods {
   barricadeHp: number;
@@ -479,6 +528,16 @@ export interface Mods {
   vision: number;
   panicGain: number;
   fieldHospitals: boolean;
+  research: number;
+  structureCost: number;
+  upkeep: number;
+  orderCost: number;
+  wardCalm: number;
+  earlyWarning: boolean;
+  virusIntel: boolean;
+  eradicateEarlier: number;
+  reliefEarlier: number;
+  samplesSaved: number;
 }
 
 const DEFAULT_MODS: Mods = {
@@ -493,6 +552,16 @@ const DEFAULT_MODS: Mods = {
   vision: 1,
   panicGain: 1,
   fieldHospitals: false,
+  research: 1,
+  structureCost: 1,
+  upkeep: 1,
+  orderCost: 1,
+  wardCalm: 1,
+  earlyWarning: false,
+  virusIntel: false,
+  eradicateEarlier: 0,
+  reliefEarlier: 0,
+  samplesSaved: 0,
 };
 
 export interface DayStats {
@@ -571,12 +640,14 @@ export class World {
   structureVersion = 0;
   finds: Find[] = [];
   reveals: Reveal[] = [];
+  strikes: Strike[] = [];
   readonly equipment = new Set<EquipmentId>();
   shots: Shot[] = [];
   outbreaks: Outbreak[] = [];
   /** Capabilities earned so far (see unlocks.ts). */
   readonly unlocks = new Set<string>();
-  /** Standing ever earned (gains only), which Army tiers are measured against. */
+  /** Authority ever earned (gains only), which Army tiers are measured against. */
+  authorityEarned = 0;
   /** Earned before their day: handed over at the dawn their tier opens, with how they were earned. */
   pendingUnlocks = new Map<UnlockId, string>();
   forecasts: Forecast[] = [];
@@ -607,9 +678,12 @@ export class World {
   exitCells: number[] = [];
   /** Where supply runs deliver: a door of the HQ building. */
   hq: Point = { x: 0, y: 0 };
-  /** The building requisitioned as home. */
+  /** The building requisitioned as the command post. */
   hqBuilding: { kind: 'shelter' | 'home'; id: number } | null = null;
-  /** Standing gained or lost, by where it came from, over the whole run and since the last dawn. */
+  /** Authority gained or lost, by where it came from, over the whole run and since the last dawn. */
+  readonly ledger: Record<AuthoritySource, number> = emptyLedger();
+  ledgerToday: Record<AuthoritySource, number> = emptyLedger();
+  /** Hourly samples of your authority and each rival's, for the liaison chart. */
 
   t = 0;
   ticks = 0;
@@ -620,17 +694,30 @@ export class World {
   /** 0 by day, 1 at full night; refreshed every tick. */
   dark = 0;
   nightfallsSeen = 0;
+  wards: Ward[] = [];
+  /** Ward index per cell; -1 for water. Empty until the campaign starts. */
+  wardOf: Int16Array | null = null;
+  /** Counters as night fell, so dawn can report what the night cost. */
+  nightMark = { kills: 0, turned: 0, homesBreached: 0, sheltersOverrun: 0 };
   visionTimer = 0;
   lureTimer = 0;
   startPopulation = 0;
-  /** The radio mast and contact with the outside: see radio.ts. */
-  readonly radio = { mast: -1, repaired: false, powered: false, contactAt: -1, rescueAt: -1, nextDrop: 0, nextLure: 0 };
+  authority = 0;
+  councils: Council[] = [];
+  /** All the favour councils have ever given: it brings the relief column sooner. */
+  favourEarned = 0;
+  /** Policies adopted in each tree, in order. */
+  policies: Record<'martial' | 'health' | 'engineering' | 'comms', number> = { martial: 0, health: 0, engineering: 0, comms: 0 };
+  readonly requestReadyAt: Record<string, number> = {};
+  medicsUntil = -Infinity;
+  eradicated = false;
   /** How the run was won, once it has been. */
   winRoute: WinRoute | null = null;
   /** Played on past a win: no further win checks, only losses. */
   endless = false;
   mutations: MutationId[] = [];
-  mutationOrder: MutationId[] = [];
+  /** The virus's evolution: points to spend at nightfall, and the branch it favours. */
+  virus: { points: number; favourite: Branch } = { points: 0, favourite: 'aggression' };
   status: Status = 'preparing';
   readonly stock: Stock = { ...STARTING_STOCK };
   zoneDirective: Directive = 'normal';
@@ -642,10 +729,10 @@ export class World {
   starving = false;
 
   briefing: string[] = [];
+  objective: ObjectiveId | null = null;
+  objectivesMet = 0;
 
   readonly stats = {
-    /** Survivors who walked to a settlement and joined you. */
-    joined: 0,
     evacuated: 0,
     quarantined: 0,
     breaches: 0,
@@ -661,6 +748,7 @@ export class World {
     findsCollected: 0,
     survivorsFound: 0,
     strikeCasualties: 0,
+    wardsLost: 0,
     gathered: emptyStock(),
   };
   day: DayStats = emptyDayStats();
@@ -736,6 +824,19 @@ export class World {
     for (const r of RESOURCES) this.stock[r] += cost[r] ?? 0;
   }
 
+  /** Every change to authority goes through here, so the liaison can show where it came from. */
+  gainAuthority(amount: number, source: AuthoritySource): void {
+    // Penalties can take it to nothing, never into debt: a government with no authority left can still act.
+    this.authority = Math.max(0, this.authority + amount);
+    if (amount > 0) this.authorityEarned += amount;
+    this.ledger[source] += amount;
+    this.ledgerToday[source] += amount;
+  }
+
+  startLedgerDay(): void {
+    this.ledgerToday = emptyLedger();
+  }
+
   barricadesChanged(): void {
     this.barricadeVersion++;
     this.routesDirty = true;
@@ -749,6 +850,7 @@ export class World {
       speed: this.rng.range(...ZOMBIE.speed) * (runner ? VIRUS.runnerSpeed : 1),
       cooldown: 0,
       hp: this.mutations.includes('brutes') ? VIRUS.bruteHp : 1,
+      camo: this.mutations.includes('stalkers') && this.rng.next() < DEFENCE.camoShare,
       visible: false,
       seen: false,
     };

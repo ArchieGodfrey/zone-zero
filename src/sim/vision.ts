@@ -1,8 +1,9 @@
-import { announceLandmark } from './landmarks.ts';
 import { CELL } from '../map/grid.ts';
 import { isHealthy } from './civilians.ts';
-import { NIGHT, SUPPORT, VEHICLES, VISION, WATCHTOWER } from './config.ts';
+import { DEFENCE, NIGHT, AUTHORITY, SUPPORT, VEHICLES, VISION } from './config.ts';
 import { discoverFinds } from './exploration.ts';
+import { announceLandmark } from './landmarks.ts';
+import { nestDetects, nestLight, nestRange, towerDetects, towerSpotsCarriers, towerVision } from './defences.ts';
 import { deployStationedSquad, headcount, isOpen } from './shelters.ts';
 import type { World } from './world.ts';
 
@@ -41,10 +42,13 @@ export function computeVision(w: World): void {
   for (const c of w.checkpoints) stamp(c.x, c.y, VISION.checkpoint * night);
   const thermal = w.unlocks.has('thermal');
   for (const s of w.structures) {
-    if (s.dead || s.building === -2) continue;
+    if (s.dead || s.building === -2 || s.idle) continue;
     if (s.kind === 'watchtower') {
-      stamp(s.x, s.y, WATCHTOWER.vision);
-      if (thermal) spotCarriers(w, s.x, s.y, WATCHTOWER.vision);
+      stamp(s.x, s.y, towerVision(s));
+      const spots = Math.max(thermal ? towerVision(s) : 0, towerSpotsCarriers(s));
+      if (spots > 0) spotCarriers(w, s.x, s.y, spots);
+    } else if (s.kind === 'gunNest' && nestLight(s) > 0) {
+      stamp(s.x, s.y, nestLight(s));
     } else if (s.kind === 'generator') {
       stamp(s.x, s.y, SUPPORT.generator.vision);
     } else {
@@ -62,12 +66,16 @@ export function computeVision(w: World): void {
   w.reveals = w.reveals.filter((r) => r.until > w.t);
   for (const r of w.reveals) stampCircle(w, r.x, r.y, r.radius);
 
+  const detectors = stalkerDetectors(w);
   for (const z of w.zombies) {
     const cell = grid.cellAt(z.x, z.y);
     z.visible = cell >= 0 && w.visible[cell] === 1;
+    // Stalkers stay unseen in plain view: only something that can detect them, close enough, does.
+    if (z.visible && z.camo) z.visible = detectors.some((d) => Math.hypot(d.x - z.x, d.y - z.y) <= d.r);
     if (z.visible && !z.seen) {
       z.seen = true;
       w.stats.sighted++;
+      w.gainAuthority(AUTHORITY.sighting, 'sightings');
     }
   }
   for (const s of w.shelters) {
@@ -77,6 +85,18 @@ export function computeVision(w: World): void {
     deployStationedSquad(w, s);
   }
   discoverFinds(w);
+}
+
+/** What can see stalkers, and how far: squads up close, floodlit gun nests, thermal watchtowers. */
+function stalkerDetectors(w: World): { x: number; y: number; r: number }[] {
+  const out: { x: number; y: number; r: number }[] = [];
+  for (const q of w.squads) if (!q.dead) out.push({ x: q.x, y: q.y, r: DEFENCE.squadDetect });
+  for (const s of w.structures) {
+    if (s.dead || s.idle) continue;
+    if (s.kind === 'gunNest' && nestDetects(s)) out.push({ x: s.x, y: s.y, r: nestRange(s) });
+    if (s.kind === 'watchtower' && towerDetects(s) > 0) out.push({ x: s.x, y: s.y, r: towerDetects(s) });
+  }
+  return out;
 }
 
 /** Thermal cameras: homes with a carrier inside, within range, are flagged. */

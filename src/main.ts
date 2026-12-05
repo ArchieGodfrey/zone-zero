@@ -4,6 +4,7 @@ import { Renderer } from './render/renderer.ts';
 import { TICK } from './sim/config.ts';
 import { alerts, type Hotspot } from './sim/hotspots.ts';
 import { Sim } from './sim/sim.ts';
+import { ArmyPanel } from './ui/army.ts';
 import { CapabilitiesPanel } from './ui/capabilities.ts';
 import { Hints } from './ui/hints.ts';
 import { Briefing } from './ui/briefing.ts';
@@ -19,6 +20,9 @@ import { totalCost } from './ui/drafts.ts';
 import { PlanBar } from './ui/plan.ts';
 import { baseList } from './sim/logistics.ts';
 import { Tray } from './ui/tray.ts';
+import { VirusPanel } from './ui/virus.ts';
+import { PoliciesPanel } from './ui/policies.ts';
+import { WardLabels } from './ui/wardlabels.ts';
 import '@fontsource/barlow/400.css';
 import '@fontsource/barlow/500.css';
 import '@fontsource/barlow/600.css';
@@ -61,7 +65,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const loading = el('loading');
   loading.hidden = false;
   const loaded = await loadMap(spec, seedParam, (text) => (loading.textContent = text));
-  loading.textContent = 'Lighting the fires…';
+  loading.textContent = 'Preparing the cordon…';
   await new Promise((r) => requestAnimationFrame(r));
 
   const sim = Sim.replay(loaded.map, loaded.seed, [], 0);
@@ -114,7 +118,11 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const briefing = new Briefing(el('briefing'), sim, (x, y) => controls.flyTo(x, y));
   briefing.onReveal = () => drawer.show('briefing');
   briefing.onAvailable = (available) => drawer.setBriefing(available);
+  const army = new ArmyPanel(el('army'), sim, (id) => controls.targetRequest(id));
+  const virus = new VirusPanel(el('virus'), sim);
+  const policies = new PoliciesPanel(el('policies'), sim);
   const capabilities = new CapabilitiesPanel(el('capabilities'), sim, (x, y) => controls.flyTo(x, y));
+  army.onToggle = (open) => (open ? drawer.show('army') : drawer.collapse(true));
   capabilities.onToggle = (open) => (open ? drawer.show('capabilities') : drawer.collapse(true));
   controls.onToggleCapabilities = () => drawer.toggle('capabilities');
   const modal = new Modal(el('modal'), sim, {
@@ -125,6 +133,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   controls.onChange = () => orders.update(true);
   // Dev builds only: lets scripts and the console poke at the running game.
   if (import.meta.env.DEV) Object.assign(window, { __zoneZero: { sim, renderer, controls, gameMenu } });
+  controls.onToggleArmy = () => drawer.toggle('army');
   controls.onInfo = (subject) => {
     // Before the first day the briefing already covers the reported outbreaks.
     if (w.status === 'preparing' && subject.kind === 'alert' && subject.alert.kind === 'outbreak') briefing.reveal();
@@ -145,9 +154,18 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const chipMenu = cycleMenu(el('cycle-menu'), controls);
   const barMenu = topMenus(el('top-menu'), w, renderer, (x, y) => controls.flyTo(x, y));
   const tray = new Tray(el('tray'), sim, controls);
-  controls.onTray = (kind) => tray.toggle(kind ?? tray.current);
+  const wardLabels = new WardLabels(el('stage'));
+  wardLabels.onPick = (ward) => {
+    inspector.showWard(ward);
+    folder.open(el('inspector'));
+  };
+  controls.onTray = (kind) => {
+    if (kind === 'command' && document.querySelector<HTMLElement>('[data-tray="command"]')?.hidden) return;
+    tray.toggle(kind ?? tray.current);
+  };
   tray.onMore = () => drawer.show('capabilities');
   controls.onAgent = (subject) => inspector.showAgent(subject);
+  el('army-toggle').addEventListener('click', () => drawer.toggle('army'));
   el('mission-mini').addEventListener('click', () => drawer.show('mission'));
 
   // The briefing is a pause: show it as one, and run at 1× once the response begins.
@@ -197,8 +215,13 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     toasts.update(w);
     inspector.update(controls.selection);
     orders.update();
+    wardLabels.update(w, renderer, controls.layer === 'wards');
     briefing.update();
+    army.setOpen(drawer.isOpen('army'));
     capabilities.setOpen(drawer.isOpen('capabilities'));
+    army.update();
+    virus.update(drawer.isOpen('virus'));
+    policies.update(drawer.isOpen('policies'));
     capabilities.update();
     undoBar.update();
     groupStrip.update();

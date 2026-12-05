@@ -35,10 +35,12 @@ export const UNLOCK_ICON: Record<UnlockId, string> = {
 
 export const SOURCE_ICON: Record<UnlockSource['kind'], string> = {
   start: '<circle cx="8" cy="8" r="4"/>',
-  blueprint: '<path d="M2 2h12v12H2z" opacity=".45"/><path d="M4 4h8v1.3H4zm0 3h5v1.3H4zm0 3h8v1.3H4z"/>',
+  policy: '<path d="M3 2h10v12H3z" opacity=".5"/><path d="M5 5h6v1.4H5zm0 3h6v1.4H5z"/>',
+  authority: '<path d="M8 1l2.1 4.6 5 .5-3.8 3.4 1.1 4.9L8 11.9l-4.4 2.5 1.1-4.9L.9 6.1l5-.5z"/>',
   building: '<path d="M2 15V6l6-4 6 4v9h-4v-4H6v4z"/>',
   equipment: '<path d="M2 5l6-3 6 3v7l-6 3-6-3z"/>',
   research: UNLOCK_ICON.research,
+  request: '<circle cx="8" cy="6" r="4.5"/><path d="M5 10l-1.5 5L8 13l4.5 2L11 10z"/>',
 };
 
 export const svgIcon = (paths: string, cls = 'icon') => `<svg class="${cls}" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">${paths}</svg>`;

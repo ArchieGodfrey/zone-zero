@@ -13,10 +13,11 @@ import {
   WebGLRenderer,
 } from 'three';
 import type { Pt } from '../map/types.ts';
-import { approachFrom } from '../sim/setpieces.ts';
+import { approachFrom, waveRoute } from '../sim/setpieces.ts';
+import { nestRange, towerVision } from '../sim/defences.ts';
 import { GUN_NEST, NIGHT as NIGHT_RULES, SETPIECES, SIREN_PREVIEW_M, SUPPORT, SQUAD, VEHICLES, VISION, WATCHTOWER, type StructureKind } from '../sim/config.ts';
 import type { Hotspot } from '../sim/hotspots.ts';
-import type { Find, Home, Shelter, Squad, SupplyRoute, Vehicle, World } from '../sim/world.ts';
+import type { Find, Home, Shelter, Squad, Structure, SupplyRoute, Vehicle, World } from '../sim/world.ts';
 import { Agents } from './agents.ts';
 import { Badges, CRITICAL, FIND_MARKER_Z } from './badges.ts';
 import { Buildings } from './buildings.ts';
@@ -42,10 +43,11 @@ export type Selection =
   /** A lassoed area (ground polygon) and the units inside it, or units picked by clicking. */
   | { kind: 'group'; squads: Squad[]; vehicles: Vehicle[]; area: Pt[] | null }
   | { kind: 'route'; route: SupplyRoute }
+  | { kind: 'structure'; structure: Structure }
   | null;
 
 /** A lens over the map that shows one kind of information and hides the markers of the others. */
-export type MapLayer = 'supplies' | 'threat' | 'vision' | 'plans';
+export type MapLayer = 'supplies' | 'threat' | 'vision' | 'plans' | 'wards';
 
 export interface View {
   debug: DebugOverlay;
@@ -92,8 +94,14 @@ const SUNSET_MIN = 21 * 60;
 const GRADE_STRENGTH = 0.55;
 const ROUTE_ARC_SEGMENTS = 28;
 const ROUTE_DASH_MS = 700;
-/** The UI accent (firelight amber), for things that are the player's to choose. */
-const ACCENT = 0xf2a840;
+/** The UI accent (quarantine yellow), for things that are the player's to choose. */
+/** Dash length along a wave's lane, in cells, and how fast the dashes march. */
+const LANE_DASH = 6;
+const LANE_STEP_MS = 120;
+const LANE_COLOUR = 0xff3b47;
+/** Below this zoom the borders between wards show even off the Wards layer. */
+const WARD_LINES_BELOW_ZOOM = 1.1;
+const ACCENT = 0xe8de34;
 const SEND_TO_COLOUR = 0x4fd1c5;
 const FLING_MIN_PX_PER_MS = 0.25;
 const FLING_STOP_PX_PER_MS = 0.02;
@@ -108,7 +116,7 @@ const SUPPLY_SHORT = 0xff4d4d;
 const VISION_COLOUR = 0x8fd3ff;
 const PICK_ROUTE_PX = 10;
 /** One colour per resource, shared with the HTML icons. */
-export const RESOURCE_COLOUR: Record<Resource, number> = { materials: 0xc8a46e, rations: 0x7fd47f, ammo: 0xf2c94c, medicine: 0xff5c7a, fuel: 0xff9f43 };
+export const RESOURCE_COLOUR: Record<Resource, number> = { supplies: 0xc8a46e + 0x7fd47f + 0xff9f43, ammo: 0xf2c94c, medicine: 0xff5c7a };
 const HORDE_COLOUR = 0xff3b3b;
 const CONVOY_COLOUR = 0x8fd3ff;
 const CORRIDOR_COLOUR = 0x7bd88f;
@@ -125,6 +133,7 @@ const DRAFT_REACH: Record<StructureKind, number> = {
   foodPoint: 6,
   generator: SUPPORT.generator.vision,
   noiseTrap: SIREN_PREVIEW_M / 2,
+  requisition: 6,
 };
 const DAY = { sun: 3.4, sunColour: new Color(0xfff1dc), sky: new Color(0xdfe8ff), groundLight: new Color(0x4a4232), hemi: 1.0 };
 const NIGHT = { sun: 1.3, sunColour: new Color(0x9fb4e6), sky: new Color(0x5a6c9c), groundLight: new Color(0x1a1f2c), hemi: 1.1 };
@@ -349,6 +358,13 @@ export class Renderer {
     this.drawSight(w);
     this.drawDrafts(w, view.drafts);
     this.drawSendTo(w);
+    this.drawWards(w, view.layer === 'wards');
+    if (sel?.kind === 'structure' && !sel.structure.dead) {
+      const st = sel.structure;
+      const reach = st.kind === 'gunNest' ? nestRange(st) : st.kind === 'watchtower' ? towerVision(st) : 6;
+      this.ground.marks.ring(st.x, st.y, 4, 0.3, 3 / this.zoom, ACCENT, 0.95, 24);
+      this.ground.marks.ring(st.x, st.y, reach, 0.3, 2 / this.zoom, ACCENT, 0.45, 64);
+    }
     this.drawPlans(w, view.layer === 'plans');
     if (view.lassoArea) {
       this.overhead.poly(view.lassoArea, 0.3, ACCENT, 0.12);
@@ -697,10 +713,29 @@ export class Renderer {
   }
 
   /**
-   * Standing plans on the ground: sector outlines, evacuation corridors, the rings that trip
+   * Authority plans on the ground: sector outlines, evacuation corridors, the rings that trip
    * contingency plans (with the line a fallback plan would build), and homes marked by the player
    * or the K9 teams.
    */
+  private wardEdges: { x0: number; y0: number; x1: number; y1: number; a: number; b: number }[] | null = null;
+
+  /**
+   * Ward borders: your territory's edge in the accent colour, like a border on a strategy map;
+   * the lines between other wards faint, and only on the Wards layer when zoomed in.
+   */
+  private drawWards(w: World, layer: boolean): void {
+    if (!w.wardOf || w.wards.length === 0) return;
+    this.wardEdges ??= wardEdges(w);
+    const px = 1 / this.zoom;
+    const marks = this.ground.marks;
+    for (const e of this.wardEdges) {
+      const a = w.wards[e.a].status !== 'unclaimed';
+      const b = w.wards[e.b].status !== 'unclaimed';
+      if (a !== b) marks.segment(e.x0, e.y0, e.x1, e.y1, 0.28, Math.max(1.2, 3 * px), ACCENT, 0.85);
+      else if (layer || this.zoom < WARD_LINES_BELOW_ZOOM) marks.segment(e.x0, e.y0, e.x1, e.y1, 0.27, Math.max(0.6, 1.5 * px), 0xffffff, a ? 0.3 : 0.16);
+    }
+  }
+
   private drawPlans(w: World, planning: boolean): void {
     const marks = this.ground.marks;
     const px = 1 / this.zoom;
@@ -742,12 +777,26 @@ export class Renderer {
       const from = approachFrom(w, f);
       this.overhead.arc(from.x, from.y, f.x, f.y, 25, 3 * px, 12 * px, colour, 0.8, ROUTE_ARC_SEGMENTS, phase);
       marks.ring(f.x, f.y, SETPIECES[f.kind].spreadM * 2, 0.3, 3 * px, colour, 0.85, 48);
+      if (f.kind === 'horde') this.drawLane(w, waveRoute(w, f), px);
     }
     for (const h of w.homes) {
       if (!h.active || h.breached) continue;
       if (h.suspected && w.explored[h.cell]) marks.ring(h.x, h.y, 5, 0.3, 2.5 * px, SUSPECT_COLOUR, 0.9, 24);
       if (h.sealed) marks.ring(h.x, h.y, 4, 0.3, 2 * px, SEALED_COLOUR, 0.9, 4);
     }
+  }
+
+  /** A wave's likely route along the streets: dashes marching towards where it is heading. */
+  private drawLane(w: World, route: number[], px: number): void {
+    const { grid } = w;
+    const offset = Math.floor((this.animMs / LANE_STEP_MS) % LANE_DASH);
+    for (let k = offset; k + LANE_DASH / 2 < route.length; k += LANE_DASH) {
+      const a = route[k];
+      const b = route[k + LANE_DASH / 2];
+      this.overhead.segment(grid.centreX(a), grid.centreY(a), grid.centreX(b), grid.centreY(b), 0.32, Math.max(2.5, 7 * px), LANE_COLOUR, 0.9);
+    }
+    const end = route[route.length - 1];
+    if (end !== undefined) this.ground.marks.ring(grid.centreX(end), grid.centreY(end), 9, 0.3, 4 * px, LANE_COLOUR, 0.95, 32);
   }
 
   /**
@@ -800,7 +849,7 @@ export class Renderer {
     const px = 1 / this.zoom;
     for (const c of zombieClusters(w, true)) marks.disc(c.x, c.y, 10 + Math.sqrt(c.count) * 8, 0.2, SUPPLY_SHORT, 0.18 + Math.min(0.3, c.count / 60), 32);
     for (const s of this.agents.lastSeenSpots(w)) marks.disc(s.x, s.y, 8 + Math.sqrt(s.count) * 6, 0.2, SUPPLY_LOW, 0.12, 24);
-    for (const o of w.outbreaks) if (o.known && !o.contained) marks.ring(o.x, o.y, o.radius, 0.22, 2.5 * px, SUPPLY_SHORT, 0.7, 48);
+    for (const o of w.outbreaks) if (!o.contained) marks.ring(o.x, o.y, o.radius, 0.22, 2.5 * px, SUPPLY_SHORT, 0.7, 48);
   }
 
   /** The Vision layer: how far every fixed lookout sees. */
@@ -964,4 +1013,40 @@ function skyAt(minute: number): { azimuth: number; elevation: number; moon: bool
     elevation: Math.max(0.01, Math.sin(Math.PI * phase) * (day ? SUN_MAX_RAD : MOON_MAX_RAD)),
     moon: !day,
   };
+}
+
+/** Every boundary between two wards, merged into straight runs along the grid. */
+function wardEdges(w: World): { x0: number; y0: number; x1: number; y1: number; a: number; b: number }[] {
+  const { grid } = w;
+  const of = w.wardOf as Int16Array;
+  const out: { x0: number; y0: number; x1: number; y1: number; a: number; b: number }[] = [];
+  const size = grid.centreX(1) - grid.centreX(0);
+  // Vertical edges between columns x and x + 1, merged down each column.
+  for (let x = 0; x + 1 < grid.w; x++) {
+    let run: { y0: number; a: number; b: number } | null = null;
+    for (let y = 0; y <= grid.h; y++) {
+      const a = y < grid.h ? of[y * grid.w + x] : -1;
+      const b = y < grid.h ? of[y * grid.w + x + 1] : -1;
+      const edge = a >= 0 && b >= 0 && a !== b;
+      if (run && (!edge || run.a !== a || run.b !== b)) {
+        out.push({ x0: (x + 1) * size, y0: run.y0 * size, x1: (x + 1) * size, y1: y * size, a: run.a, b: run.b });
+        run = null;
+      }
+      if (edge && !run) run = { y0: y, a, b };
+    }
+  }
+  for (let y = 0; y + 1 < grid.h; y++) {
+    let run: { x0: number; a: number; b: number } | null = null;
+    for (let x = 0; x <= grid.w; x++) {
+      const a = x < grid.w ? of[y * grid.w + x] : -1;
+      const b = x < grid.w ? of[(y + 1) * grid.w + x] : -1;
+      const edge = a >= 0 && b >= 0 && a !== b;
+      if (run && (!edge || run.a !== a || run.b !== b)) {
+        out.push({ x0: run.x0 * size, y0: (y + 1) * size, x1: x * size, y1: (y + 1) * size, a: run.a, b: run.b });
+        run = null;
+      }
+      if (edge && !run) run = { x0: x, a, b };
+    }
+  }
+  return out;
 }

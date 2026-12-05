@@ -50,6 +50,18 @@ export class PlaceIndex {
     return road ? `on ${road.name}` : 'in a quiet backstreet';
   }
 
+  /** The name of the nearest named street within `range` metres, for naming areas. */
+  streetNear(x: number, y: number, range: number): string | null {
+    const candidates: Place[] = [];
+    const r = Math.ceil(range / BUCKET_M);
+    const bx = Math.floor(x / BUCKET_M);
+    const by = Math.floor(y / BUCKET_M);
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) candidates.push(...(this.roads.get(key(bx + dx, by + dy)) ?? []));
+    }
+    return nearest(candidates, x, y, range)?.name ?? null;
+  }
+
   private addRoadPoint(p: Place): void {
     const k = key(Math.floor(p.x / BUCKET_M), Math.floor(p.y / BUCKET_M));
     const bucket = this.roads.get(k);

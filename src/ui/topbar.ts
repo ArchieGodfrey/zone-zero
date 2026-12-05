@@ -1,6 +1,7 @@
+import { heldWards } from '../sim/wards.ts';
 import { isHealthy } from '../sim/civilians.ts';
 import { clockText, minuteOfDay, phaseAt } from '../sim/clock.ts';
-import { exploredShare, settlements, yourPeople } from '../sim/director.ts';
+import { atHome, exploredShare, safeInZone, sheltered } from '../sim/director.ts';
 import { panicBand } from '../sim/panic.ts';
 import { shortages } from '../sim/supplies.ts';
 import type { Cost, Resource } from '../sim/types.ts';
@@ -11,11 +12,11 @@ const REFRESH_MS = 150;
 
 const BAND_LABEL = { calm: 'Calm', uneasy: 'Uneasy', panicked: 'Panicked', riot: 'Riot' } as const;
 const SHORTAGE_LIST = 6;
-const RESOURCE_WORD: Record<Resource, string> = { materials: 'materials', rations: 'food', ammo: 'ammo', medicine: 'medicine', fuel: 'fuel' };
+const RESOURCE_WORD: Record<Resource, string> = { supplies: 'supplies', ammo: 'ammo', medicine: 'medicine' };
 
 const PHASE_ICON = { day: '☀', dusk: '◐', night: '☾', dawn: '◑' } as const;
 
-/** The always-visible headline numbers: stock and its trend, people, zombies, panic, breaches. */
+/** The always-visible headline numbers: stock and its trend, people, zombies, panic, wards. */
 export class TopBar {
   private refreshedAt = 0;
   /** Opens the Supplies layer from the shortage chip. */
@@ -33,16 +34,13 @@ export class TopBar {
     this.refreshedAt = now;
     this.shortages(w);
 
-    let found = 0;
-    for (const c of w.civilians) if (isHealthy(c) && w.visible[w.grid.cellAt(c.x, c.y)] === 1) found++;
-    for (const h of w.homes) if (h.active && !h.breached && w.explored[h.cell]) found += h.residents;
-    const held = settlements(w);
-    const inside = held.reduce((n, s) => n + s.occupants, 0);
-    el('t-safe').textContent = yourPeople(w).toLocaleString();
-    el('t-home').textContent = (yourPeople(w) - inside).toLocaleString();
-    el('t-street').textContent = found.toLocaleString();
-    el('t-sheltered').textContent = inside.toLocaleString();
-    el('t-evacuated').textContent = w.stats.joined.toLocaleString();
+    let street = 0;
+    for (const c of w.civilians) if (isHealthy(c)) street++;
+    el('t-safe').textContent = safeInZone(w).toLocaleString();
+    el('t-home').textContent = atHome(w).toLocaleString();
+    el('t-street').textContent = street.toLocaleString();
+    el('t-sheltered').textContent = sheltered(w).toLocaleString();
+    el('t-evacuated').textContent = w.stats.evacuated.toLocaleString();
     let sighted = 0;
     let hidden = 0;
     for (const z of w.zombies) {
@@ -62,11 +60,14 @@ export class TopBar {
     meter.dataset.band = band;
     el('t-panic-band').textContent = BAND_LABEL[band];
 
-    const count = el('t-breaches');
-    count.textContent = String(held.length);
-    count.parentElement?.classList.toggle('danger', held.length <= 1);
+    const breaches = el('t-breaches');
+    const held = heldWards(w).length;
+    breaches.textContent = `${held}/${w.wards.length}`;
+    breaches.parentElement?.classList.toggle('danger', held <= 1);
+
     el('t-explored').textContent = `${Math.round(exploredShare(w) * 100)}%`;
 
+    el('t-authority').textContent = Math.floor(w.authority).toLocaleString();
 
     const phase = phaseAt(minuteOfDay(w));
     el('t-day').textContent = `Day ${w.stage + 1}`;

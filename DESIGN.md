@@ -1,50 +1,81 @@
 # Zone Zero design
 
-The city has already fallen. You lead a handful of survivors holding one building, and the game is
-about growing that into **a collection of settlements** that can last: exploring the dark streets,
-finding people still hiding and bringing them in, clearing buildings and claiming what they hold,
-then feeding, supplying and defending everything you have taken. There is no government and no
-army; only what you have claimed is yours. The plan behind this direction is in `docs/SETTLEMENTS.md`.
+You run a city's response to a violent outbreak: a city builder with tower defence, expansion and
+upgrades. By day you build, expand ward by ward and work the economy; at dusk the night's wave is
+forecast with its route; at night it comes; at dawn your wards pay out, defences cost their upkeep
+and the Minister sets the day's brief. The plan behind this shape, and the games it borrows from
+(Plague Inc, Civilization V, Bloons TD), is in `docs/CITY.md`.
 
-The design rests on one tension: **every way of growing exposes you to something else**. More
-settlements means more hands, more stores and more to teach, but more walls to hold at night. Every
-survivor you invite might be carrying the infection. The way out (the radio) is loud.
+The design rests on one tension: **every way of protecting people exposes them to something else**,
+and **every ward you take is one more to hold** when the waves come.
 
 ---
 
 ## 1. Structure of a run
 
-Almost all of the map starts under **real fog**: buildings, outbreaks and people are unknown until
-someone of yours has seen them. You know the street plan, nothing more. Time runs on a
-**day/night clock** (2 in-game minutes per real second, so a day lasts 12 minutes at 1×), from
-06:00 on day 1.
+The whole map is the city, under **fog**. Time runs on a **day/night clock** (2 in-game minutes per
+real second, a day lasts 12 minutes at 1×), from 06:00 on day 1.
 
-1. **Briefing (paused)**: your settlement, about thirty people, one squad and one work crew
-   inside, and a stock of supplies at home.
-2. **Day**: zombies are sluggish and visibility is good. Scout, invite survivors, clear buildings,
-   collect finds and move supplies.
-3. **Dusk (19:00–21:00)** fades into **night (21:00–05:00)**: zombies are faster, hungrier and roam
-   toward occupied buildings; vision shrinks unless something is lit. **At each nightfall the virus
-   mutates** and new nests break out somewhere in the fog.
-4. **Dawn**: a new day; nothing pauses and nothing is graded.
-5. **Win**, by any of three routes, each with its progress under *Ways to win* in the Mission tab:
-   - **Rescue (defend)**: the radio mast is a landmark on the largest building at least 400 m from
-     home. Find it, clear it, **repair** it (220 materials), **power** it (80 fuel) and
-     **broadcast**. Contact brings a **supply drop** near a settlement every 4 minutes, forecasts of
-     what is coming (see 14), and a rescue flight two in-game days later: the run is won if the mast
-     is still held when it lands. The broadcast is a siren every 150 s, so the dead come to the mast;
-     if it falls, contact is lost and the mast must be retaken and repaired.
-   - **Cure (research)**: clear a hospital, gather **samples** (carriers caught at the door, cured
-     patients, sealed homes that turn, some zombies put down), and let the staffed hospital research
-     them, using medicine. Research can't outrun samples (12 for a cure); at 50% a vaccine unlocks
-     *Vaccinate an area*; at 100% *Release the cure* (40 medicine) wins.
-   - **Reclaim (expand)**: hold 40% of the district's public buildings, with 60% of the map explored
-     and no known outbreak still running.
+| Phase | Time | What happens |
+|---|---|---|
+| Day | 06:00–18:00 | Build and expand: annex wards, work the economy, place and upgrade defences |
+| Dusk | 18:00 | Tonight's **wave** is forecast: size, side, traits, and its likely route drawn on the map |
+| Night | 21:00–05:00 | The wave arrives; zombies are faster; new nests break out; the virus may mutate |
+| Dawn | 06:00 | The night's report; wards pay; upkeep is charged; today's brief is set; no pause |
 
-   **Lose**: every settlement has fallen. After any win the end screen offers **Keep going
-   (endless)**: the same city carries on with no further win checks, until it falls.
+**Win**, by any of three routes (under *Ways to win* in the Mission tab):
 
-Score is 10 per person of yours, 300 per settlement and 200 per day reached, plus 1,000 for a win.
+- **Relief (diplomatic)**: survive until the relief column arrives at dawn on day 8, or sooner:
+  every 60 favour earned with the neighbouring councils brings it a day earlier, never before day 6
+  (and Civil Engineering's finisher one day more).
+- **Eradicate (domination)**: no zombies and no carriers anywhere, from day 4 (day 3 with Martial
+  Law complete).
+- **Cure (science)**: research at a secured hospital, held back by samples (12, or 8 with Public
+  Health complete); release it when ready.
+
+**Lose** when fewer than a quarter of the people are still safe, or when every ward you held has
+fallen. Breaches no longer lose the run. After a win, **Keep going (endless)**.
+
+## 1.1 Waves and lanes
+
+A wave comes every night (12, 18, 40, 28, 65, 45, 100 for days 1–7; nights 3, 5 and 7 are big
+nights), from a side named at dusk. Its route is the cheapest walk from where it arrives to the
+nearest occupied public building in your territory (or the command post), and barricades only
+where there is no way round; it is drawn on the map as marching dashes and redrawn when barricades
+change. The wave's zombies walk that route, turning aside only for prey in reach or a door to
+break, then hunt like any other. With the radio station held, or the Early Warning policy, the
+forecast comes at dawn instead of dusk. Survivor convoys still arrive at noon on days 2, 4 and 6.
+
+**Traits** the wave brings come from what the virus has become (see 1d): **stalkers** are
+camouflaged (only squads within 10 m, floodlit gun nests and thermal watchtowers see or shoot them),
+**brutes** take two hits (one from heavy calibre), **abominations** (one per 40 in a wave once the
+virus has them) are huge, slow and tough and burst into six runners when they die.
+
+## 1.2 Wards and territory
+
+The map is split into **wards** of about 0.2 km² (6–20 of them), grown from seeds spread as far
+apart as they can be, with water as a boundary, and named after a street. Your home ward is held
+from the start. A ward can be **annexed** for authority (25, plus 10 per ward already held) when it
+borders one you hold, one of its public buildings is secured, and no outbreak is running in it.
+**Developing** a held ward (190 supplies) makes it pay half again.
+
+Structures and barricades can only be built in held wards. At dawn each held ward pays supplies
+(20 plus a quarter per person kept safe in it) and 4 authority. A held ward falls when all its
+public buildings are overrun or 60% of its homes are broken into. The Wards layer (and the map
+zoomed out) shows borders, names, whether each is yours or annexable, and its compliance; click a
+name for its panel.
+
+**Compliance** is local: a bite, sighting, break-in or overrun raises fear twice over in its own
+ward and only a third as much across the city, and each ward's people act on their own mood
+(self-sheltering and fleeing). Orders to the public cost authority (3; half with the radio station,
+half again with Radio Appeals).
+
+## 1.3 Facilities
+
+Four public buildings are chosen at the start as **facilities**, marked on the map once seen and
+paid out once, the first time each is secured: the **city hospital** (60 medicine), the
+**armoury** (300 ammo, 60 supplies, sniper plans), the **radio station** (waves forecast at dawn,
+orders at half authority) and the **fuel depot** (250 supplies, a lorry and a car).
 
 ## 1a. Determinism and replays
 
@@ -86,11 +117,12 @@ else sees a circle:
 
 | Observer | Radius (day) |
 |---|---|
-| Home | 60 m |
+| Command post | 60 m |
 | Squad | 45 m |
 | Occupied shelter | 30 m (50 m, and full at night, when floodlit; floodlit shelters watch even when empty) |
 | Checkpoint | 30 m |
 | Person on the street | 10 m |
+| Recon drone (army) | 220 m for 60 s |
 
 People indoors don't count as observers. If they did, thousands of homes would light the whole
 city and there would be no fog. As residents head home, the city goes dark.
@@ -103,63 +135,52 @@ alerted on and shown as threat where they are visible.** When zombies drop out o
 Zombies can therefore build up unseen in empty or unwatched districts, which is why keeping people
 spread (as watchers) and scouting with squads matter.
 
-## 1d. The virus mutates
+## 1d. The virus evolves
 
-At each nightfall one mutation from a seeded shuffle is applied and announced by the lab (log and
-headline):
+The virus is an opponent with a plan. It earns **evolution points** from every bite (1), every
+person who turns (1), every home broken into (3) and every shelter overrun (10); containing an
+outbreak takes 20 back. Its tree has three branches of three traits costing 40, 120 and 240:
 
-| Mutation | Effect |
+| Branch | Traits |
 |---|---|
-| Runners | 35% of new zombies move 50% faster |
-| Pack hunters | Aimless zombies gather into packs of 8+ in the dark before moving on targets together |
-| Stalkers | Zombies route around anything that can see them, approaching through unwatched streets toward unwatched homes |
-| Brutes | Zombies take two hits |
-| Long incubation | Carriers take 60% longer to turn, so they spread further before showing |
-| Nightborn | Night bonuses are doubled |
+| Spread | Long incubation · Nesting (one more nest a night) · Swarming (waves 30% larger) |
+| Aggression | Runners · Pack hunters · Nightborn |
+| Resilience | Brutes · Stalkers · Abominations |
 
-The pack and stalker behaviour run through a **lure map**, a pathfinding map that aimless zombies
-follow. It's seeded from pack gathering points or unwatched occupied homes, and with stalkers it
-adds a cost to every visible cell.
+It favours one branch (seeded) until that is done, then the cheapest left, and buys at most one
+trait each nightfall if it can afford it. The **Virus** tab shows what it has, the branch it is
+investing in and how close it is; the next trait is named once research reaches 10%, the city
+hospital is held, or Lab Briefings is adopted.
 
 ## 1e. Exploration finds
 
-Finds are hidden in buildings, richer further from home. A find is **discovered** only by your own
-eyes (a squad, a vehicle, a settlement, a watchtower), and **collected** when a unit reaches it:
+About one find per 0.08 km² is hidden in buildings, with better rewards further from the command
+post. A find is **discovered** only by scouting (a squad within 45 m, the command post, a drone or intel),
+not by passing civilians. It is **collected** when a squad reaches it (right-click the building with
+squads selected):
 
 | Find | Reward |
 |---|---|
-| Supply cache | A bundle of one or two resources; richer further out |
-| Survivors | A group holed up inside, bigger further out (up to twice the size at the far corner): they become residents of that building, ready to invite |
-| Intel | Reveals the largest unseen horde for 45 s |
-| Equipment (each once) | Floodlights, radios (+30% vision), vehicles, night vision, flares, generators, thermal cameras |
-| Blueprint | Grants one capability; deeper capabilities lie further from home |
-| Abandoned vehicle | A car, van, lorry or bus that still runs: reach it and it is yours |
+| Supply cache (55%) | A bundle of one or two resources; richer further from HQ |
+| Survivors (20%) | A group holed up inside: they become residents of that building, ready for your directives (+authority) |
+| Intel (15%) | Reveals the largest unseen horde for 45 s |
+| Equipment (10%, each once) | Floodlights (shelter upgrade), Radios (+30% vision), Vehicles (squads 40% faster, carry 50% more), Night vision (squads ignore darkness) |
 
-**Landmarks** are buildings with something special inside, chosen at the start and marked on the
-map once seen: the **radio mast** (see the Rescue route), an **armoury** (a police or fire station
-at least 220 m out: 300 ammo, 60 materials and the plans for sniper teams) and a **fuel depot** (a
-fuel station, hardware store or supermarket at least 180 m out: 250 fuel, a lorry and a car). Each
-pays out once, the first time it is cleared. The top bar's **explored** gauge shows how much of the
-city your people have seen.
+## 1f. Authority, councils and the Army
 
-## 1f. Survivors and settlements
+**Authority** is the one political currency. It is earned from evidence and results (sightings,
+kills in view, quarantines, survivors found), at dawn from the share of the city safe and the day's
+brief, 4 per ward held, and from councils. It is spent on annexing wards, orders to the public,
+policies and Army powers. The game starts with 40.
 
-The city has fallen: only about 15% of homes still hold anyone, barricaded in (homes take 30 HP plus
-10 per storey) and keeping quiet, so only the dead close by find them. They rarely slip out. Left
-alone, the city's survivors dwindle over three or four days.
+**Councils.** Three neighbouring councils each have a standing request: send supplies, hold a
+number of wards, or contain an outbreak, with a deadline of a day and a half. Meeting one earns 20
+favour and 6 authority; a lapsed one costs 5 favour. Favour buys a **supply convoy** (20 favour:
+160 supplies and 60 ammo) or a **loaned squad** (30 favour: an elite squad for 5 minutes), and all
+favour ever earned brings the relief column sooner.
 
-People in the city are not yours until they join. **Your people** are those inside your
-settlements plus your squads and crews; the rest are the city's survivors, hiding at home or
-wandering. A survivor joins when a unit of yours is within 60 m and you **invite** them (from their
-house's panel, a person's card, or an area): they walk to the nearest settlement with room, and an
-escort keeps them alive on the way. Carriers come too, unknowingly; a settlement that **screens**
-arrivals catches them at the door.
-
-A **settlement** is a public building you have cleared, still hold, and have people in; a cleared
-building nobody lives in is only *claimed*. Claimed buildings take people in; one that is overrun
-stops being yours until a squad clears it again. The first settlement starts with walls and guards
-at level 1. Settlements are fairly quiet: the dead find them from about 200 m, not across the city.
-Panic only rises from what your people see.
+**Army powers** cost authority and have cooldowns, from day 2: recon drone, supply drop, medical
+team, National Guard, air strike. The **Politics** tab (M) holds all of this.
 
 ## 2. People
 
@@ -172,10 +193,8 @@ population (the part you see moving) reflects your decisions.
 ### Street civilians: intents
 
 Every civilian on the street has one **intent**, shown by colour and, when moving, a chevron in
-their direction of travel. Where several people are moving the same way, the street carries a
-**flow band**: chevrons as wide as the road, drifting in the direction of travel, coloured by where
-they are going and wider the more there are (`render/flow.ts`). Flow is pooled into 14 m buckets and
-smoothed over about a second and a half, so it settles rather than twitching; one walker draws nothing.
+their direction of travel. When zoomed out, groups with the same intent get a single arrow with a
+headcount.
 
 | Intent | Colour | Behaviour |
 |---|---|---|
@@ -217,11 +236,14 @@ walls with a mat outside; that is where people go in and out and where zombies g
 
 ---
 
-## 3. Area orders
+## 3. Directives (the government layer)
 
-Shift+drag (or the Area tool) circles an area. For your units it offers patrol and gather orders;
-for the people inside it offers **Invite everyone here** and the everyday-life choices *Carry on*
-and *Stay home* for residents you have reached.
+The city carries on with everyday life unless told otherwise; there is no city-wide order, because the job is to
+keep calm and contain the threat, not empty the map. **Area directives** are painted by circling an
+area (at most 150 m in radius) or clicking a home, and choosing *Carry on* (everyday life),
+*Stay home*, *Go to shelter*, *Send to …* (a specific shelter) or *Clear*. There is no evacuation
+order: people still leave the city by themselves when panic runs high. Each applies to the homes and street
+civilians inside the area, now and later, and keeps an outline and label on the map.
 
 ## 3a. Outbreak sites
 
@@ -241,13 +263,15 @@ the streets near it at home, and widen the area as the outbreak moves.
 
 | Raises panic | |
 |---|---|
+| Evacuation order | +8 zone-wide; +0.04 per home in an area (max +8) |
 | Shelter order | +2 |
 | A bite | +0.1 |
 | Someone sees a zombie | +0.02 |
 | Home breached | +1.5 |
 | Squad overrun | +3 |
 | Shelter overrun | +8 |
-| Rations run out | +6, then +0.5 per second while starving |
+| Breach of the cordon | +2 |
+| Food runs out | +6, then +0.5 per second while starving |
 
 | Lowers panic | |
 |---|---|
@@ -262,21 +286,22 @@ the streets near it at home, and widen the area as the outbreak moves.
 | Panicked (60–85) | Residents self-evacuate at a rate that rises with panic; screening misses 30% of the infected; fleeing lasts twice as long |
 | Riot (85+) | Self-evacuation surges; production halves (workers stay home) |
 
-What the survivors are saying about panic changes and big events shows as **word of mouth**, at most
-one line every 20 s.
+The press reports panic changes and big events as **headlines**, styled as a newspaper and at most
+one every 20 s.
 
 ---
 
 ## 5. Resources: local stores and lorries
 
-Five resources (materials, rations, ammo, medicine, fuel), held **where they are**. Every public
-building has its own store, sized to its kind and capacity when it opens (`STORES` in config: a
-supermarket is full of food, a hardware store of materials, a police station of ammo, pharmacies and
-hospitals of medicine, a fuel station of fuel; every shelter also keeps a small larder). Nothing is
-produced: stores only run down, apart from a workshop turning salvage into materials. New supplies
-arrive at **home** (HQ) from finds, scavengers and radio supply drops.
+Three resources: **supplies** (building materials, food and fuel together), **ammo** and
+**medicine**, held **where they are**. Every public building has its own store, sized to its kind
+and capacity when it opens (`STORES` in config: supermarkets, hardware stores, fire stations and
+fuel stations hold supplies, police stations ammo, pharmacies and hospitals medicine; every shelter
+also keeps a small larder). Stores run down; new supplies come from ward yields at dawn, the
+**requisition post** (90 supplies to build: 0.3 supplies a second by day, no defence), finds,
+airdrops, convoys and facilities.
 
-- **Orders are paid from the home's store** (`World.stock`), shown in the tray headers. There
+- **Orders are paid from the command post's store** (`World.stock`), shown in the tray headers. There
   is no resource bar; the top bar shows how many buildings are running short.
 - **Each shelter feeds its own people** from its own store. One that runs out goes hungry: people
   leave and panic rises. Treatment uses that building's medicine, its guards its ammo.
@@ -288,7 +313,7 @@ arrive at **home** (HQ) from finds, scavengers and radio supply drops.
 
 **Lorries** (two at the start, more from the Units tray) move supplies by themselves. Each building
 *wants* an amount of each resource: food for half a day of its current headcount, medicine if it
-treats, ammo if it is armed, a working stock at the home and depots. Every couple of seconds
+treats, ammo if it is armed, a working stock at the command post and depots. Every couple of seconds
 each idle lorry takes the best trip from a building with spare to one short of what it wants,
 weighted by urgency, priority and distance. The player steers them from a building's **Supplies
 tab**: per resource **Off** (leave it alone), **Normal** or **High** (want twice as much, served
@@ -308,11 +333,11 @@ shelter. Each has a **capability from the start**, so the map itself shapes your
 |---|---|---|
 | Hospital | **Treatment ward**: infected arrivals are cured (1 medicine each). Capacity ×1.2. Often where the outbreak starts | Medicine 0.08/s |
 | Police station | **Stationed squad** deployed when the zone opens. Armed guards Lv 1 | Ammo 0.5/s |
-| Fire station | **Fire crew**: repairs barricades within 90 m (0.5 HP/s per cell, up to 20 cells) | Materials 0.2/s |
-| Supermarket | Food store | Rations 0.9/s |
-| Hardware store | Building supplies | Materials 1.0/s |
+| Fire station | **Fire crew**: repairs barricades within 90 m (0.5 HP/s per cell, up to 20 cells) | Supplies 0.2/s |
+| Supermarket | Food store | Supplies 0.9/s |
+| Hardware store | Building supplies | Supplies 1.0/s |
 | Pharmacy | Can open a **dispensary** (treatment ward) as an upgrade | Medicine 0.15/s |
-| School | Capacity ×1.6 | Rations 0.15/s (canteen) |
+| School | Capacity ×1.6 | Supplies 0.15/s (canteen) |
 | Community | **Calming**: speeds up panic decay | — |
 
 Every shelter has HP (80 × walls bonus × modifiers), regenerates 0.5 HP/s when it hasn't been
@@ -320,11 +345,11 @@ attacked for 6 s, and can be upgraded:
 
 | Upgrade | Cost | Effect |
 |---|---|---|
-| Walls Lv 1–3 | 60 / 120 / 200 materials | +75% max HP per level |
-| Guards Lv 1–3 | 60 / 100 / 160 materials + 30 ammo | Shoot zombies within 22 m (1 ammo per shot) |
-| Screening | 50 materials | Turn the infected away at the door (misses 30% when panicked) |
-| Dispensary (pharmacy only) | 60 materials + 5 medicine | Treatment ward |
-| Repair / reclaim | 0.5 materials per HP / 75% of max HP | Restore HP / reopen after being overrun |
+| Walls Lv 1–3 | 60 / 120 / 200 supplies | +75% max HP per level |
+| Guards Lv 1–3 | 60 / 100 / 160 supplies + 30 ammo | Shoot zombies within 22 m (1 ammo per shot) |
+| Screening | 50 supplies | Turn the infected away at the door (misses 30% when panicked) |
+| Dispensary (pharmacy only) | 60 supplies + 5 medicine | Treatment ward |
+| Repair / reclaim | 0.5 supplies per HP / 75% of max HP | Restore HP / reopen after being overrun |
 
 Shelters are noisy: zombies sense them from about 270 m. Infected occupants who turn inside start
 an outbreak there: 30% of occupants become zombies. An overrun shelter releases half its occupants
@@ -334,7 +359,7 @@ as zombies and the rest as fleeing survivors.
 
 ## 7. Squads and missions
 
-A squad (four soldiers, drawn as a formation when zoomed in) costs 80 materials and 40 ammo. It has
+A squad (four soldiers, drawn as a formation when zoomed in) costs 80 supplies and 40 ammo. It has
 8 HP, a 30-round magazine topped up from central ammo, a 24 m range with line of sight, and climbs
 barricades.
 
@@ -354,7 +379,7 @@ can't afford it), and a bar above the dock lists everything planned. **Enter** c
 **Backspace** undoes the last one, **Esc** discards them. Confirmed orders are paid for up front and
 then have to get there:
 
-- **Work crews** (2 at the start, 40 materials each) walk out from the nearest **base** (the HQ or
+- **Work crews** (2 at the start, 40 supplies each) walk out from the nearest **base** (the HQ or
   a supply depot) and build orders one at a time, nearest-queued first: 1.2 s per barricade cell,
   12 s for a checkpoint, 5–20 s for a structure. More crews build in parallel. Unbuilt orders show
   as blueprints; demolishing one refunds it in full. Crews climb barricades, have 4 HP, and draw
@@ -373,8 +398,8 @@ Units react on their own by rules the player can change in their panel:
 | Patrol car | On the way | **Stop and fight** (default) · **Press on**, fighting only on arrival. Either way, a moving car runs down any zombie in its path (2.4 m), losing 0.5 HP for each |
 | Patrol car | On arrival | **Patrol** (default) · **Hold** |
 
-Bases are the home, supply depots, and open police and fire stations you've found. New
-units set out from the home; while the Units tray is open (or a squad is being placed) every
+Bases are the command post, supply depots, and open police and fire stations you've found. New
+units set out from the command post; while the Units tray is open (or a squad is being placed) every
 base shows a marker on the map, and clicking one sends new units out from there instead.
 Vehicles drive road routes (open ground costs six times as much), smoothed into straight runs.
 
@@ -385,32 +410,69 @@ moving. Out of fuel, a vehicle stops where it is until fuel comes in.
 
 | Vehicle | Cost | Speed | Role |
 |---|---|---|---|
-| **Patrol car** | 40 materials + 20 fuel | 9 m/s | Drives where you send it, then **patrols** the roads within 90 m of that spot, pausing 4 s at each stop. Its two officers stop the car to shoot any zombie within 18 m (45% accuracy, one round per 1.2 s from central ammo). Scouts with a sight cone (see 1c), collects finds |
-| **Squad van** | 60 materials + 25 fuel, plus a squad | 8 m/s | Comes with a squad aboard: right-click where to take it; the squad gets off and takes up its post there, and the van returns to base. Squads recruited while an empty van is parked at a base ride in it. Right-click a squad with an empty van selected to collect it |
-| **Bus** | 80 materials + 30 fuel | 6.5 m/s | Right-click near homes: loads 2.5 people/s (street first, then the nearest homes within 60 m), up to 30, drives them out through the nearest checkpoint (screened) or the cordon (carriers breach), then returns until nobody is left |
+| **Patrol car** | 60 supplies | 9 m/s | Drives where you send it, then **patrols** the roads within 90 m of that spot, pausing 4 s at each stop. Its two officers stop the car to shoot any zombie within 18 m (45% accuracy, one round per 1.2 s from central ammo). Scouts with a sight cone (see 1c), collects finds |
+| **Squad van** | 85 supplies, plus a squad | 8 m/s | Comes with a squad aboard: right-click where to take it; the squad gets off and takes up its post there, and the van returns to base. Squads recruited while an empty van is parked at a base ride in it. Right-click a squad with an empty van selected to collect it |
+| **Bus** | 110 supplies | 6.5 m/s | Right-click near homes: loads 2.5 people/s (street first, then the nearest homes within 60 m), up to 30, drives them out through the nearest checkpoint (screened) or the cordon (carriers breach), then returns until nobody is left |
 
 A carrier on board who turns damages the bus; an overrun bus scatters its passengers.
 
 ## 8. Barricades, checkpoints and structures
 
-- **Barricades** (3 materials per 3 m cell): block civilians completely. Zombies bash through
+- **Barricades** (3 supplies per 3 m cell): block civilians completely. Zombies bash through
   (30 HP) only when going around would cost more than about 180 m of walking. Fire crews repair them.
-- **Screening** happens at a settlement's door (its door policy): symptomatic arrivals are always
-  caught, incubating ones 60% of the time, and each one caught is a sample for the lab.
+- **Checkpoints** (60 supplies, must be within 25 m of the cordon edge): once you have any,
+  evacuees go to the **nearest checkpoint** instead of any point on the edge. There they are
+  screened: symptomatic people are always caught, incubating ones 60% of the time. Anyone caught is
+  quarantined, which is neither saved nor a breach. Checkpoints turn evacuation from a breach risk
+  into a controlled flow, at the cost of longer walks and crowds at one spot. When the cordon moves
+  out, stranded checkpoints are dismantled for half their supplies.
 
 | Structure | Cost | Effect |
 |---|---|---|
-| **Watchtower** | 50 materials | Sees 70 m all round, unaffected by night |
-| **Gun nest** | 60 materials + 20 ammo | Shoots zombies within 26 m from central ammo; the noise draws zombies a little |
-| **Supply depot** | 80 materials | A forward base for crews, new squads and supply runs |
+| **Watchtower** | 50 supplies | Sees 70 m all round, unaffected by night |
+| **Gun nest** | 60 supplies + 20 ammo | Shoots zombies within 26 m from central ammo; the noise draws zombies a little |
+| **Supply depot** | 80 supplies | A forward base for crews, new squads and supply runs |
 
 Demolishing a structure refunds half its cost.
 
-**Sirens** belong to buildings: any open shelter can *Sound the siren* (25 materials). For 60 s every
+**Sirens** belong to buildings: any open shelter can *Sound the siren* (25 supplies). For 60 s every
 zombie within about 480 m of street walks to its door, ignoring everything but prey in reach; then
 it needs 120 s to recharge. Lure hordes away from people, or into a gun nest.
 
 ---
+
+## 9. Today's brief
+
+One a day, set at dawn: keep calm, lose no shelter, protect homes, keep the city running, or hold
+the line. Meeting it gives supplies, score, 20 authority and often a capability.
+
+## 10. Policies
+
+Four trees, bought with authority in order (20, 35, 55, 80); a tree's second, third and fourth
+policies need 3, 6 and 9 wards held (never more than 60% of the map's wards). Finishing a tree adds
+its own bonus. The **Policies** tab shows them.
+
+| Tree | Leans to | Policies | Finisher |
+|---|---|---|---|
+| Martial law | Eradication | Curfew powers · K9 units · Conscription (squads −30%) · Live-fire drills (+10% aim) | Iron fist: eradication from day 3 |
+| Public health | The cure | Mass testing · Field medicine · Lab funding (research +50%) · Contact tracing | Cure programme: 4 fewer samples |
+| Civil engineering | Holding out | Reinforced barricades · Fortified walls · Prefabrication (structures −25%) · Hardened shelters | Hold the line: upkeep halved, relief a day sooner |
+| Communications | Every route | Public broadcasts (panic −25%) · Early warning · Lab briefings · Radio appeals | Open government: fear fades twice as fast |
+
+## 10a. Defences
+
+Click a **gun nest** or **watchtower** for its panel. Each has three upgrade paths of four tiers;
+one path can go to tier 4, a second to tier 2, the third stays empty.
+
+| Defence | Path 1 | Path 2 | Path 3 |
+|---|---|---|---|
+| Gun nest | Rapid fire (reload ×0.8 → ×0.33) | Heavy calibre (brutes in one hit; +10% aim; pierces at 3; +25% and 3 damage at 4) | Floodlit (+3 → +14 m range; sees stalkers; lights 40 m at 3) |
+| Watchtower | Range (vision ×1.2 → ×2) | Thermal (sees stalkers; spots carriers in homes at 3) | Signal (gun nests within 40 m aim +5% → +25%) |
+
+Every structure costs **upkeep** at dawn (gun nest 6, watchtower 4, depot 3, most others 2;
+requisition posts nothing), paid from the command post, most important first; an unpaid one stands
+idle (no shooting, no vision) until paid from its panel. **Selling** refunds 75% of everything put
+into it within a minute of building, 50% after.
 
 ## 11. Presentation
 
@@ -445,12 +507,12 @@ it needs 120 s to recharge. Lure hordes away from people, or into a gun nest.
 ### HUD
 
 - **Top bar:** the four resources with rates; people (home · street · sheltered · evacuated);
-  zombies; panic meter with band; breaches; day and clock; speed.
+  zombies; panic meter with band; wards held; explored; authority; day and clock; speed.
 - **Left:** the event log with the zone directive selector and today's request with live status.
 - **Right:** the inspector (shelter, squad or home).
 - **Bottom:** tools, plus a contextual **order bar** for the current selection.
-- **Top centre:** incidents only (danger, nightfall) as one card per kind, counting up on repeats, plus The Courier for government orders (evacuation, shelter and stay-home orders, air strikes, the relief column). Each kind of incident has one icon and colour, shared by its card, its map pin (which beats when critical), its screen-edge arrow and the log. A slow red edge pulse runs while anything critical is happening. Feedback on your own orders ("not enough materials") shows briefly above the dock; confirmations, discoveries and other press coverage go to the log. Spotted finds are pins on the map with edge arrows; hover for what's there and how to collect it.
-- Detailed statistics only on the commendation and end-of-run screens.
+- **Top centre:** incidents only (danger, nightfall) as one card per kind, counting up on repeats, plus The Courier for government orders (evacuation, shelter and stay-home orders, air strikes, the relief column). Each kind of incident has one icon and colour, shared by its card, its map pin (which beats when critical), its screen-edge arrow and the log. A slow red edge pulse runs while anything critical is happening. Feedback on your own orders ("not enough supplies") shows briefly above the dock; confirmations, discoveries and other press coverage go to the log. Spotted finds are pins on the map with edge arrows; hover for what's there and how to collect it.
+- Detailed statistics only on the dawn report and end-of-run screens.
 
 ### Controls
 
@@ -497,15 +559,18 @@ Most of the toolkit starts locked and is earned during the run (`sim/unlocks.ts`
 each unlock lists every way to earn it, and the first one met grants it). Capabilities aren't tied
 to days: anything can be earned at any time, once what it builds on is held (`requires`); earned
 early, it waits for its prerequisites and arrives with them. Trays show only what has been earned,
-plus a card pointing to the tree; plans and abilities sit in the Build tray beside structures. *Capabilities* (K) lists
+plus a card pointing to the tree; the Command tray appears with its first unlock. *Capabilities* (K) lists
 everything, with progress towards each way of earning it.
 
 | Source | How |
 |---|---|
 | Securing a building | Select a squad and click the building: it goes in and clears it, taking longer the bigger the building (`clearing.ts`). While inside it finds carriers hiding among the people there; clearing an overrun building reclaims it. Standing beside a building does nothing. Each kind teaches its own: police → K9, curfew, sealing homes; fire station → firebreak, closing bridges, noise traps, fallback lines; hospital → research, field hospital; community centre → radio, tip line, neighbourhood watch, militia; and so on |
-| Blueprints | Found in buildings; deeper capabilities are found further from home |
+| Authority earned | Total authority ever earned: snipers 40, K9 90, thermal cameras 120, armoured carrier 150, helicopter 220 |
+| Policies | Some policies unlock a capability (curfew, K9, testing tents, field hospitals, fortified walls, sealed homes) |
+| Facilities | The armoury brings sniper plans |
 | Equipment finds | Flares → fireworks, generators → floodlit generator, thermal cameras |
 | Research | The vaccine (see the cure route) |
+| Today's brief | Meeting it grants one capability still locked |
 
 What there is to earn:
 
@@ -513,29 +578,29 @@ What there is to earn:
   point, floodlit generator, noise trap.
 - **Units**: militia, sniper team, K9 team (sniffs carriers in crowds and homes), armoured carrier,
   helicopter (flies straight, lifts people off a shelter), decoy car (a moving lure).
-- **Plans and abilities** (in the Build tray): calming broadcast, night curfew, fireworks, firebreak, close a bridge, vaccinate.
+- **Command**: radio broadcast, night curfew, fireworks, firebreak, close a bridge, vaccinate.
 - **Planning**: patrol routes, evacuation corridors (vehicle routing prefers them), contingency plans
   (an area order or a shelter siren that waits for zombies to come near), fallback lines (a
   barricade built, and paid for, only when zombies approach), sectors (named areas whose squads share
   a stance, shown as cleared or not).
-- **Passive**: sealed homes, shelter roles (barracks, workshop, quarantine ward), the public tip
+- **Standing**: sealed homes, shelter roles (barracks, workshop, quarantine ward), the public tip
   line (narrows unconfirmed reports), thermal cameras, neighbourhood watch, vaccine research.
 
 ## 14. Pacing
 
 The run is shaped so the first hour is learnable and the last day is the climax, not a wind-down.
 
-- **The run is open-ended**, shaped by a week of set pieces. Day 1 is small: one settlement, a
-  squad and a crew, a few dozen dead already wandering well away from home, and an outbreak
-  somewhere in the fog. The tutorial is six steps; everything else is taught by one-off **hints**
-  (`ui/hints.ts`) the first time it matters (the plan bar, inviting survivors, clearing buildings,
-  panic, the first unlock, the radio mast, night, forecasts).
-- **Set pieces** (`sim/setpieces.ts`) come on a schedule through the week
-  (`SETPIECE_SCHEDULE`): survivors from outside arrive at noon on days 2, 4 and 6, a few of them
-  carriers (find them, invite them, screen them); hordes arrive at dusk on days 3 and 5, and the
-  largest on the last night, day 7. In endless a larger horde comes every dusk. **Only with radio
-  contact** is each forecast hours ahead and marked on the map and in *Coming up*; otherwise they
-  just arrive.
+- **The run is a week.** Day 1 is small: one reported outbreak, one nest at the first nightfall,
+  police patrols already out, private traffic on the roads that thins as fear spreads. The Army
+  can't be asked for anything until day 2: word of the outbreak takes time to reach them.
+  The tutorial is seven steps; everything else is taught by one-off **hints** (`ui/hints.ts`) the
+  first time it matters (the plan bar, securing, panic, the first unlock, tonight's wave, policies,
+  night, forecasts, politics).
+- **Each dawn** brings the night's report, ward pay, upkeep and a new brief.
+- **Set pieces** (`sim/setpieces.ts`) are announced hours ahead and marked on the map and in *Coming
+  up*, on a schedule through the week (`SETPIECE_SCHEDULE`): survivors reach the cordon at noon on
+  days 2, 4 and 6, a few of them carriers (screen them); a wave every night (see 1.1), with
+  big nights on days 3, 5 and 7. In endless a larger wave comes every night.
 - Nests grow through the week: one more every two nights, a little bigger each night.
 
 ## 14a. Orders for units and buildings
@@ -561,7 +626,7 @@ and protects when threatened. Set by hand, the player chooses how many do each.
 Below 560 px tall or 900 px wide (a phone held sideways) the UI goes **compact**: the top bar keeps
 only numbers, the story panel becomes a drawer with a one-line summary, the log is hidden, the
 trays scroll sideways, right-hand panels fit between the top bar and the dock, and the area card sits
-above the dock. Panels aren't draggable there. Side panels (inspector, capabilities, briefing,
+above the dock. Panels aren't draggable there. Side panels (inspector, Army, capabilities, briefing,
 situation report) **fold to their title bar** when the player touches the map or leaves them alone
 for 12 s, and the story drawer closes; a tap opens a folded panel, and a panel opens by itself
 whenever it is shown again (a new selection, say). On touch: one finger pans, pinch zooms, twisting two
@@ -571,11 +636,11 @@ finger on anything shows its tooltip; route and pending orders have on-screen Fi
 ## 15a. Panels
 
 Two kinds of panel, styled apart. The **story drawer** down the left (yellow) holds the briefing,
-Mission (ways to win, what is coming, how your settlements are holding), the capabilities tree
-and the log, as tabs; it folds to a strip of icons. The **selection panel** on the right (blue)
+Mission (ways to win, today's request, the Army at a glance), the Army liaison, the capabilities
+tree and the log, as tabs; it folds to a strip of icons. The **selection panel** on the right (blue)
 shows whatever is selected: a unit, a building, a route, a person or zombie, or an alert or find's
 report. While units are selected their orders replace the dock at the bottom; the clock and speed
-sit at the top centre, and every gauge (supplies, your people, zombies sighted, panic, settlements) on
+sit at the top centre, and every gauge (supplies, people, zombies, panic, breaches, standing) on
 the right of the top bar.
 
 ## 16. Map layers and controls

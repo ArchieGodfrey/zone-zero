@@ -8,7 +8,7 @@ import { esc, resourceIcon } from './dom.ts';
 
 export type BuildingTab = 'overview' | 'people' | 'supplies' | 'upgrades';
 
-const NAME: Record<Resource, string> = { materials: 'Materials', rations: 'Food', ammo: 'Ammo', medicine: 'Medicine', fuel: 'Fuel' };
+const NAME: Record<Resource, string> = { supplies: 'Supplies', ammo: 'Ammo', medicine: 'Medicine' };
 const PRIORITY = ['Off', 'Normal', 'High'] as const;
 const PRIORITY_TIP = [
   "Lorries won't bring this here or take it away",
@@ -123,6 +123,6 @@ export function storeSummary(sim: Sim, s: Shelter): string {
     .map((r) => `<span class="cost">${resourceIcon(r)}${Math.floor(store[r])}</span>`)
     .join('');
   const people = s.occupants + s.incubating.length;
-  const low = people > 0 && store.rations < people * SHELTER.rationsPerOccupantPerSec * 120;
+  const low = people > 0 && store.supplies < people * SHELTER.rationsPerOccupantPerSec * 120;
   return `${top}${low ? ' <b class="danger">food low</b>' : ''}`;
 }

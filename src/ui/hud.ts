@@ -1,4 +1,5 @@
-import type { RadioStep } from '../sim/radio.ts';
+import { reliefDay } from '../sim/councils.ts';
+import { OBJECTIVES, objectiveStatus } from '../sim/objectives.ts';
 import type { Sim } from '../sim/sim.ts';
 import { dayClock, el, esc } from './dom.ts';
 import { missionHtml, missionMiniHtml } from './mission.ts';
@@ -7,7 +8,7 @@ const REFRESH_MS = 200;
 
 const LOG_LINES = 14;
 
-/** The story panel and the log box. */
+/** The story panel (today's brief, the Army) and the log box. */
 export class Hud {
   private readonly sim: Sim;
   private refreshedAt = 0;
@@ -24,8 +25,6 @@ export class Hud {
     el('mission-body').addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
       if (t.closest('[data-mission="cure"]')) sim.releaseCure();
-      const radio = t.closest<HTMLElement>('[data-radio]');
-      if (radio) sim.radio(radio.dataset.radio as RadioStep);
       const at = t.closest<HTMLElement>('[data-x]');
       if (at) onFocus(Number(at.dataset.x), Number(at.dataset.y));
     });
@@ -50,6 +49,16 @@ export class Hud {
       el('mission-body').innerHTML = mission;
     }
 
+    const favour = w.councils.reduce((n, c) => n + c.favour, 0);
+    el('liaison-summary').innerHTML = `Authority <b>${Math.floor(w.authority).toLocaleString()}</b> · council favour <b>${favour}</b> · relief on day <b>${reliefDay(w)}</b>`;
+
+    // While the briefing is up it shows the request itself.
+    (el('objective').parentElement as HTMLElement).hidden = w.status === 'preparing';
+    const objective = w.objective ? OBJECTIVES[w.objective] : null;
+    const status = objectiveStatus(w);
+    el('objective').innerHTML = objective
+      ? `<b>${esc(objective.title)}</b> <em class="${status}">${status === 'failed' ? 'failed' : 'on track'}</em><br><span>${esc(objective.describe(w))}</span>`
+      : '';
 
     if (w.events.latestSeq !== this.logSeq) {
       this.logSeq = w.events.latestSeq;

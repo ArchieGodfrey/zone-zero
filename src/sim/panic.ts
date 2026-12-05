@@ -1,4 +1,5 @@
-import { NIGHT, PANIC } from './config.ts';
+import { NIGHT, PANIC, AUTHORITY, WARDS } from './config.ts';
+import { wardAt } from './wards.ts';
 import { headline } from './narrative.ts';
 import type { Point, World } from './world.ts';
 
@@ -40,12 +41,16 @@ function record(w: World, source: PanicSource, amount: number): void {
   w.panicFlow[source] = (w.panicFlow[source] ?? 0) + amount;
 }
 
-export function addPanic(w: World, amount: number, source: PanicSource): void {
+export function addPanic(w: World, amount: number, source: PanicSource, at?: Point): void {
   if (amount <= 0) return;
   const before = w.panic;
   // A curfew takes much of the fear out of the night.
   const night = NIGHT.panicGain * w.dark * (w.curfew ? 0.3 : 1);
-  w.panic = Math.min(100, w.panic + amount * w.mods.panicGain * (1 + night));
+  const gain = amount * w.mods.panicGain * (1 + night);
+  // Something that happened somewhere frightens that ward most; the rest of the city hears of it.
+  const ward = at ? wardAt(w, at) : undefined;
+  if (ward) ward.panic = Math.min(100, ward.panic + gain * WARDS.localPanic);
+  w.panic = Math.min(100, w.panic + gain * (ward ? WARDS.cityShareOfLocal : 1));
   record(w, source, w.panic - before);
   w.lastIncidentAt = w.t;
   w.day.peakPanic = Math.max(w.day.peakPanic, w.panic);
@@ -77,6 +82,7 @@ export function updatePanic(w: World, dt: number, calmingBuildings: number): voi
 export function recordBreach(w: World, text: string, at: Point): void {
   w.stats.breaches++;
   w.day.breaches++;
+  w.gainAuthority(AUTHORITY.breach, 'breaches');
   addPanic(w, PANIC.breach, 'breaches');
   w.say('breach', 'danger', text, at);
   headline(w, 'breach');

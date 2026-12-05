@@ -43,11 +43,12 @@ export type UnlockGroup = 'build' | 'units' | 'command' | 'planning' | 'passive'
 /** How an unlock can be earned; anything with several sources unlocks on the first. */
 export type UnlockSource =
   | { kind: 'start' }
-  /** Plans found while exploring, as finds. */
-  | { kind: 'blueprint' }
+  | { kind: 'policy' }
+  | { kind: 'authority'; at: number }
   | { kind: 'building'; poi: PoiKind }
   | { kind: 'equipment'; id: EquipmentId }
-  | { kind: 'research' };
+  | { kind: 'research' }
+  | { kind: 'request' };
 
 export interface Unlock {
   /** Held before this can arrive: what makes the capabilities a tree. */
@@ -63,19 +64,19 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     name: 'Testing tent',
     group: 'build',
     effect: 'Screens everyone who walks past and quarantines carriers it catches',
-    sources: [{ kind: 'building', poi: 'pharmacy' }, { kind: 'blueprint' }],
+    sources: [{ kind: 'policy' }, { kind: 'building', poi: 'pharmacy' }],
   },
   fieldHospital: {
     requires: ['testingTent'],
     name: 'Field hospital',
     group: 'build',
     effect: 'Cures infected people nearby before they turn (1 medicine each)',
-    sources: [{ kind: 'building', poi: 'hospital' }, { kind: 'blueprint' }],
+    sources: [{ kind: 'policy' }, { kind: 'building', poi: 'hospital' }, { kind: 'request' }],
   },
   foodPoint: {
     name: 'Food distribution point',
     group: 'build',
-    effect: 'Calms the city while it has rations to hand out',
+    effect: 'Calms the city while it has supplies to hand out',
     sources: [{ kind: 'building', poi: 'supermarket' }, { kind: 'building', poi: 'school' }],
   },
   generator: {
@@ -88,66 +89,66 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     name: 'Noise trap',
     group: 'build',
     effect: 'A rattle that sounds for 10 s every minute, drawing zombies to it: put it by a gun nest',
-    sources: [{ kind: 'building', poi: 'fire' }, { kind: 'blueprint' }],
+    sources: [{ kind: 'building', poi: 'fire' }],
   },
   fortifiedWall: {
     name: 'Fortified wall',
     group: 'build',
     effect: 'A barricade with twice the strength, for lines that must hold',
-    sources: [{ kind: 'building', poi: 'hardware' }, { kind: 'blueprint' }],
+    sources: [{ kind: 'policy' }, { kind: 'building', poi: 'hardware' }],
   },
   militia: {
     name: 'Volunteer militia',
     group: 'units',
     effect: 'Cheap, half-trained squads: fewer hits to put down, worse shots',
-    sources: [{ kind: 'blueprint' }, { kind: 'building', poi: 'community' }],
+    sources: [{ kind: 'building', poi: 'community' }],
   },
   sniper: {
     requires: ['militia'],
     name: 'Sniper team',
     group: 'units',
     effect: 'Two marksmen: long range, slow fire. They hold their post',
-    sources: [{ kind: 'blueprint' }],
+    sources: [{ kind: 'authority', at: 40 }],
   },
   k9: {
     requires: ['sealHome'],
     name: 'K9 team',
     group: 'units',
     effect: 'Dogs that sniff out carriers in crowds and in homes nearby',
-    sources: [{ kind: 'blueprint' }, { kind: 'building', poi: 'police' }],
+    sources: [{ kind: 'policy' }, { kind: 'authority', at: 90 }, { kind: 'building', poi: 'police' }],
   },
   apc: {
     requires: ['decoy'],
     name: 'Armoured carrier',
     group: 'units',
     effect: 'Carries a squad, shrugs off attacks and ploughs through zombies',
-    sources: [{ kind: 'blueprint' }],
+    sources: [{ kind: 'authority', at: 150 }],
   },
   heli: {
     requires: ['sniper'],
     name: 'Helicopter',
     group: 'units',
     effect: 'Flies straight over everything: drops a squad anywhere, or lifts people off a shelter roof',
-    sources: [{ kind: 'blueprint' }],
+    sources: [{ kind: 'authority', at: 220 }],
   },
   decoy: {
     name: 'Decoy car',
     group: 'units',
     effect: 'A car with its siren on: zombies follow it wherever it drives',
-    sources: [{ kind: 'building', poi: 'fuel' }, { kind: 'blueprint' }],
+    sources: [{ kind: 'building', poi: 'fuel' }],
   },
   radio: {
     name: 'Radio broadcast',
     group: 'command',
     effect: 'A calm word from the authorities: panic drops sharply',
-    sources: [{ kind: 'building', poi: 'community' }, { kind: 'blueprint' }],
+    sources: [{ kind: 'building', poi: 'community' }],
   },
   fireworks: {
     requires: ['noiseTrap'],
     name: 'Fireworks',
     group: 'command',
     effect: 'A short, loud lure anywhere on the map. Frightens people too',
-    sources: [{ kind: 'equipment', id: 'flares' }, { kind: 'blueprint' }],
+    sources: [{ kind: 'equipment', id: 'flares' }],
   },
   firebreak: {
     name: 'Firebreak',
@@ -160,7 +161,7 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     name: 'Close a bridge',
     group: 'command',
     effect: 'Wall off a bridge with fortified barricades in one order',
-    sources: [{ kind: 'building', poi: 'fire' }, { kind: 'blueprint' }],
+    sources: [{ kind: 'building', poi: 'fire' }],
   },
   vaccinate: {
     requires: ['research'],
@@ -174,7 +175,7 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     name: 'Night curfew',
     group: 'command',
     effect: 'After dark everyone goes indoors, and the night frightens people less',
-    sources: [{ kind: 'building', poi: 'police' }, { kind: 'blueprint' }],
+    sources: [{ kind: 'policy' }, { kind: 'building', poi: 'police' }],
   },
   patrols: {
     name: 'Patrol routes',
@@ -186,59 +187,59 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     name: 'Evacuation corridors',
     group: 'planning',
     effect: 'Draw a route that buses and vehicles prefer',
-    sources: [{ kind: 'blueprint' }, { kind: 'building', poi: 'fuel' }],
+    sources: [{ kind: 'building', poi: 'fuel' }],
   },
   contingency: {
     name: 'Contingency plans',
     group: 'planning',
     effect: 'Area orders and sirens that wait until zombies come near',
-    sources: [{ kind: 'blueprint' }],
+    sources: [{ kind: 'request' }],
   },
   fallback: {
     requires: ['fortifiedWall', 'contingency'],
     name: 'Fallback lines',
     group: 'planning',
     effect: 'A barricade line built automatically when zombies approach it',
-    sources: [{ kind: 'blueprint' }, { kind: 'building', poi: 'fire' }],
+    sources: [{ kind: 'building', poi: 'fire' }],
   },
   sectors: {
     requires: ['patrols'],
     name: 'Sector command',
     group: 'planning',
     effect: 'Name parts of the city, set their squads’ stance, and watch each one get cleared',
-    sources: [{ kind: 'blueprint' }],
+    sources: [{ kind: 'request' }],
   },
   sealHome: {
     name: 'Seal homes',
     group: 'passive',
     effect: 'Lock down a home with a suspected carrier: lost if they turn, but nothing gets out',
-    sources: [{ kind: 'blueprint' }, { kind: 'building', poi: 'police' }],
+    sources: [{ kind: 'policy' }, { kind: 'building', poi: 'police' }],
   },
   specialise: {
     name: 'Shelter roles',
     group: 'passive',
     effect: 'Turn a shelter into a barracks, workshop or quarantine ward',
-    sources: [{ kind: 'blueprint' }, { kind: 'building', poi: 'school' }],
+    sources: [{ kind: 'building', poi: 'school' }],
   },
   tipLine: {
     requires: ['watch'],
     name: 'Public tip line',
     group: 'passive',
     effect: 'Calls narrow down unconfirmed reports until they are pinned',
-    sources: [{ kind: 'blueprint' }, { kind: 'building', poi: 'community' }],
+    sources: [{ kind: 'building', poi: 'community' }],
   },
   thermal: {
     requires: ['generator'],
     name: 'Thermal cameras',
     group: 'passive',
     effect: 'Watchtowers spot carriers hiding in homes within their view',
-    sources: [{ kind: 'equipment', id: 'thermal' }, { kind: 'blueprint' }],
+    sources: [{ kind: 'equipment', id: 'thermal' }, { kind: 'authority', at: 120 }],
   },
   watch: {
     name: 'Neighbourhood watch',
     group: 'passive',
     effect: 'Occupied homes keep an eye on their own street',
-    sources: [{ kind: 'blueprint' }, { kind: 'building', poi: 'community' }],
+    sources: [{ kind: 'building', poi: 'community' }],
   },
   research: {
     name: 'Vaccine research',
@@ -253,8 +254,6 @@ export const UNLOCK_IDS = Object.keys(UNLOCKS) as UnlockId[];
 export const isUnlocked = (w: World, id: UnlockId) => w.unlocks.has(id);
 
 export const prerequisitesMet = (w: World, id: UnlockId) => (UNLOCKS[id].requires ?? []).every((r) => w.unlocks.has(r as string));
-
-
 
 /** Grants an unlock, or holds it until what it builds on is held. */
 export function grant(w: World, id: UnlockId, how: string): void {
@@ -288,7 +287,7 @@ function settle(w: World, dawn: boolean): void {
   w.say('unlock', 'good', `${dawn ? 'New at dawn' : 'Now unlocked'}: ${ready.map((id) => UNLOCKS[id].name).join(', ')}`);
 }
 
-/** Anything waiting on prerequisites that are now held (used at dawn, after doctrines). */
+/** Anything waiting on prerequisites that are now held (used at dawn). */
 export function grantPending(w: World): void {
   settle(w, true);
 }
@@ -320,10 +319,18 @@ export function grantForEquipment(w: World, id: EquipmentId): void {
   grantFrom(w, (s) => s.kind === 'equipment' && s.id === id, 'new equipment');
 }
 
-/** A blueprint found while exploring teaches what it is for. */
-export function grantForBlueprint(w: World, id: UnlockId): void {
-  grant(w, id, 'a blueprint');
+/** The Minister rewards a met request with one capability still locked, today's if there is one. */
+export function grantForRequest(w: World): void {
+  const byRequest = UNLOCK_IDS.filter((id) => !w.unlocks.has(id) && !w.pendingUnlocks.has(id) && UNLOCKS[id].sources.some((s) => s.kind === 'request'));
+  const today = byRequest.filter((id) => prerequisitesMet(w, id));
+  const options = today.length > 0 ? today : byRequest;
+  if (options.length > 0) grant(w, w.rng.pick(options), "the Minister's thanks");
 }
 
-/** Capabilities that can be learned from a blueprint, for placing them as finds. */
-export const BLUEPRINT_IDS = (): UnlockId[] => UNLOCK_IDS.filter((id) => UNLOCKS[id].sources.some((s) => s.kind === 'blueprint'));
+export function checkAuthorityTiers(w: World): void {
+  for (const id of UNLOCK_IDS) {
+    if (w.unlocks.has(id) || w.pendingUnlocks.has(id)) continue;
+    const tier = UNLOCKS[id].sources.find((s) => s.kind === 'authority');
+    if (tier && tier.kind === 'authority' && w.authorityEarned >= tier.at) grant(w, id, `${tier.at} authority with the Army`);
+  }
+}

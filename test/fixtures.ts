@@ -13,7 +13,7 @@ const square = (cx: number, cy: number, half: number): Pt[] => [
 /**
  * A street grid with a road every BLOCK metres and one building per block. Around the centre:
  * a hospital, with a supermarket to its east and a police station to its west. `outskirts` adds a
- * fire station and a fuel station in far corners, for landmarks.
+ * fire station and a fuel station in far corners.
  */
 export function gridTown(size = 600, outskirts = false): MapData {
   const roads: Road[] = [];

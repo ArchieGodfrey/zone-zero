@@ -5,6 +5,7 @@ import { ZOMBIE } from './config.ts';
 import { UNREACHED } from './flowfield.ts';
 import { damageHome, occupiedHomeAt } from './homes.ts';
 import { clearLine, distance, moveToward, wander } from './movement.ts';
+import { recordBreach } from './panic.ts';
 import { damageShelter, isOccupied } from './shelters.ts';
 import { damageSquad } from './squads.ts';
 import { damageCrew, indoors } from './logistics.ts';
@@ -29,8 +30,8 @@ function act(w: World, z: Zombie, dt: number): void {
   const speed = z.speed * zombieSpeedFactor(w);
   const cell = grid.cellAt(z.x, z.y);
   if (cell < 0 || grid.isEdge(cell)) {
-    // Wandering off the map is no threat to anyone left here.
     z.dead = true;
+    recordBreach(w, 'A zombie crossed the quarantine line', z);
     return;
   }
 
@@ -89,6 +90,8 @@ function act(w: World, z: Zombie, dt: number): void {
     return;
   }
 
+  if (z.march && march(w, z, speed * dt, cell)) return;
+
   const hunting = w.zombieField.dist[cell] === UNREACHED ? -1 : w.zombieField.next(cell);
   if (hunting >= 0) {
     advance(w, z, hunting, speed * dt, cell);
@@ -100,7 +103,7 @@ function act(w: World, z: Zombie, dt: number): void {
     advance(w, z, lured, speed * ROAM_PACE * dt, cell);
     return;
   }
-  if (w.zombies.length < ZOMBIE.hordePressureAt && nearEdge(w, z)) z.heading = Math.atan2(zoneCentreY(w) - z.y, zoneCentreX(w) - z.x);
+  if (w.zombies.length < ZOMBIE.hordePressureAt && nearCordon(w, z)) z.heading = Math.atan2(zoneCentreY(w) - z.y, zoneCentreX(w) - z.x);
   wander(w, z, speed * (w.dark > 0.3 ? 0.5 : DAY_LOITER) * dt, cell);
 }
 
@@ -123,6 +126,35 @@ function nearestTarget(w: World, z: Zombie): { at: { x: number; y: number }; hit
 }
 
 const ROAM_PACE = 0.7;
+const MARCH_REACHED_M = 2.5;
+const MARCH_LOST_M = 8;
+
+/** A wave walks its route; once it reaches the end (or the route is gone) it hunts like any other. */
+function march(w: World, z: Zombie, step: number, cell: number): boolean {
+  const route = z.march as number[];
+  let at = z.marchAt ?? 0;
+  while (at < route.length && Math.hypot(w.grid.centreX(route[at]) - z.x, w.grid.centreY(route[at]) - z.y) < MARCH_REACHED_M) at++;
+  // Shoved off the route in a crowd: rejoin it at the nearest point ahead.
+  if (at < route.length && Math.hypot(w.grid.centreX(route[at]) - z.x, w.grid.centreY(route[at]) - z.y) > MARCH_LOST_M) {
+    let best = at;
+    let bestD = Infinity;
+    for (let k = Math.max(0, at - 5); k < Math.min(route.length, at + 40); k++) {
+      const d = Math.hypot(w.grid.centreX(route[k]) - z.x, w.grid.centreY(route[k]) - z.y);
+      if (d < bestD) {
+        bestD = d;
+        best = k;
+      }
+    }
+    at = best;
+  }
+  z.marchAt = at;
+  if (at >= route.length) {
+    z.march = undefined;
+    return false;
+  }
+  advance(w, z, route[at], step, cell);
+  return true;
+}
 const DAY_LOITER = 0.2;
 
 function advance(w: World, z: Zombie, next: number, step: number, cell: number): void {
@@ -137,7 +169,7 @@ function advance(w: World, z: Zombie, next: number, step: number, cell: number):
 const zoneCentreX = (w: World) => ((w.grid.zone.x0 + w.grid.zone.x1) / 2) * CELL;
 const zoneCentreY = (w: World) => ((w.grid.zone.y0 + w.grid.zone.y1) / 2) * CELL;
 
-function nearEdge(w: World, z: Zombie): boolean {
+function nearCordon(w: World, z: Zombie): boolean {
   const r = w.grid.zone;
   const d = Math.min(z.x - r.x0 * CELL, r.x1 * CELL - z.x, z.y - r.y0 * CELL, r.y1 * CELL - z.y);
   return d < ZOMBIE.wanderEdgeMetres;

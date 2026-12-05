@@ -1,7 +1,9 @@
+import { scaleCost } from './types.ts';
+import { isDefence, nestAim, nestDamage, nestPierces, nestRange, nestReload, signalBonus } from './defences.ts';
 import { stockStructure } from './supplies.ts';
 import { emptyStock } from './types.ts';
 import { fire } from './combat.ts';
-import { GUN_NEST, NIGHT, SIREN, STRUCTURES, SUPPORT, type StructureKind } from './config.ts';
+import { GUN_NEST, NIGHT, SIREN, AUTHORITY, STRUCTURES, SUPPORT, type StructureKind } from './config.ts';
 import { relievePanic } from './panic.ts';
 import type { Structure, World } from './world.ts';
 
@@ -12,10 +14,16 @@ export const STRUCTURE_TEXT: Record<StructureKind, { name: string; effect: strin
   depot: { name: 'Supply depot', effect: 'A forward base: supply runs unload here and crews set out from here' },
   testingTent: { name: 'Testing tent', effect: 'Screens everyone walking past and quarantines the carriers it catches' },
   fieldHospital: { name: 'Field hospital', effect: 'Cures infected people nearby before they turn (1 medicine each)' },
-  foodPoint: { name: 'Food point', effect: 'Hands out rations, calming the city' },
+  foodPoint: { name: 'Food point', effect: 'Hands out food, calming the city' },
   generator: { name: 'Floodlit generator', effect: `Lights the street: full view ${SUPPORT.generator.vision} m around, night and day` },
+  requisition: { name: 'Requisition post', effect: `Collects supplies from the streets around it by day (${SUPPORT.requisition.suppliesPerSec * 60} a minute), sent to the command post` },
   noiseTrap: { name: 'Noise trap', effect: `Rattles for ${SUPPORT.noiseTrap.sounds} s every minute, drawing zombies in` },
 };
+
+const PIERCE_M = 2.5;
+
+/** What a structure costs now: policies can make building cheaper. */
+export const structureCost = (w: World, kind: StructureKind) => scaleCost(STRUCTURES[kind].cost, w.mods.structureCost);
 
 export function completeStructure(w: World, kind: StructureKind, cell: number): Structure {
   const s: Structure = {
@@ -31,6 +39,9 @@ export function completeStructure(w: World, kind: StructureKind, cell: number): 
     dead: false,
     building: -1,
     store: emptyStock(),
+    paths: isDefence(kind) ? [0, 0, 0] : undefined,
+    spent: {},
+    builtAt: w.t,
   };
   if (kind !== 'siren') stockStructure(s, STRUCTURES[kind].cost);
   w.structures.push(s);
@@ -49,15 +60,22 @@ export function updateStructures(w: World, dt: number): void {
       changed = true;
       continue;
     }
+    if (s.idle) continue;
     support(w, s, dt);
     if (s.kind !== 'gunNest') continue;
     s.cooldown -= dt;
     if (s.cooldown > 0 || s.store.ammo < 1) continue;
-    const target = w.zombieHash.nearest(s.x, s.y, GUN_NEST.range, (z) => !z.dead);
+    // Stalkers are only a target once something has spotted them.
+    const target = w.zombieHash.nearest(s.x, s.y, nestRange(s), (z) => !z.dead && (!z.camo || z.visible));
     if (!target) continue;
     s.store.ammo -= 1;
-    fire(w, s.x, s.y, target, GUN_NEST.accuracy + w.mods.squadAccuracy - NIGHT.squadAccuracy * w.dark);
-    s.cooldown = GUN_NEST.reload;
+    const aim = GUN_NEST.accuracy + w.mods.squadAccuracy - NIGHT.squadAccuracy * w.dark + nestAim(s) + signalBonus(w, s);
+    fire(w, s.x, s.y, target, aim, nestDamage(s));
+    if (nestPierces(s)) {
+      const behind = w.zombieHash.nearest(target.x, target.y, PIERCE_M, (z) => !z.dead && z !== target && (!z.camo || z.visible));
+      if (behind) fire(w, s.x, s.y, behind, aim, nestDamage(s));
+    }
+    s.cooldown = nestReload(s);
   }
   if (changed || w.structures.some((s) => s.dead)) {
     w.structures = w.structures.filter((s) => !s.dead);
@@ -89,6 +107,7 @@ function support(w: World, s: Structure, dt: number): void {
         c.dead = true;
         w.stats.quarantined++;
         w.samples++;
+        w.gainAuthority(AUTHORITY.quarantined, 'quarantines');
       }
       return;
     }
@@ -103,10 +122,13 @@ function support(w: World, s: Structure, dt: number): void {
       s.cooldown = 1 / SUPPORT.fieldHospital.curesPerSec;
       return;
     }
+    case 'requisition':
+      if (w.dark < 0.3) w.gain({ supplies: SUPPORT.requisition.suppliesPerSec * dt });
+      return;
     case 'foodPoint': {
       const need = SUPPORT.foodPoint.rationsPerSec * dt;
-      if (s.store.rations < need) return;
-      s.store.rations -= need;
+      if (s.store.supplies < need) return;
+      s.store.supplies -= need;
       relievePanic(w, SUPPORT.foodPoint.panicReliefPerSec * dt, 'food');
       return;
     }

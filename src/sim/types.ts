@@ -1,9 +1,9 @@
-export const RESOURCES = ['materials', 'rations', 'ammo', 'medicine', 'fuel'] as const;
+export const RESOURCES = ['supplies', 'ammo', 'medicine'] as const;
 export type Resource = (typeof RESOURCES)[number];
 export type Stock = Record<Resource, number>;
 export type Cost = Partial<Stock>;
 
-export const emptyStock = (): Stock => ({ materials: 0, rations: 0, ammo: 0, medicine: 0, fuel: 0 });
+export const emptyStock = (): Stock => ({ supplies: 0, ammo: 0, medicine: 0 });
 
 /** 'normal' is everyday life: people come and go between home and the shops. */
 export const DIRECTIVES = ['stay', 'shelter', 'evacuate', 'normal'] as const;

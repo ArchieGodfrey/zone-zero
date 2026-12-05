@@ -6,20 +6,20 @@ import { addRoute, topUpUnits, updateSupplies } from './supplies.ts';
 import { updateTraffic } from './traffic.ts';
 import { updateDuties } from './duties.ts';
 import { orderClear, updateClearing } from './clearing.ts';
-import { invite } from './recruit.ts';
 import { clearMission, startEscort, startGather, startScout, updateMissions } from './missions.ts';
 import type { Resource } from './types.ts';
 import { updateProgress } from './progress.ts';
 import { pointInPolygon } from '../map/geom.ts';
 import { buildGrid, CELL, type Grid } from '../map/grid.ts';
 import type { MapData, Pt } from '../map/types.ts';
-import { radioStep, updateRadio, type RadioStep } from './radio.ts';
+import { request, type RequestId } from './army.ts';
+import { updateArmy } from './army.ts';
 import { canPlaceCheckpoint, removeCheckpointNear } from './checkpoints.ts';
 import { isHealthy, updateCivilians } from './civilians.ts';
 import { updateDarkness } from './clock.ts';
-import { ABILITY, ALERTS, BARRICADE, CHECKPOINT, COST, CREW, DEMOLISH_RADIUS, SHOT_TTL, SQUAD, SQUAD_ROLES, STRUCTURES, TICK, VEHICLES, type StructureKind, type VehicleKind } from './config.ts';
+import { ABILITY, ALERTS, AUTHORITY, BARRICADE, CHECKPOINT, COST, CREW, DEMOLISH_RADIUS, SHOT_TTL, SQUAD, SQUAD_ROLES, TICK, VEHICLES, type StructureKind, type VehicleKind } from './config.ts';
 import { addJob, baseFor, cancelJobsNear, createCrew, updateCrews } from './logistics.ts';
-import { STRUCTURE_TEXT, updateStructures } from './structures.ts';
+import { STRUCTURE_TEXT, updateStructures, structureCost } from './structures.ts';
 import { board, createVehicle, orderCollect, orderVehicle, updateVehicles, VEHICLE_TEXT } from './vehicles.ts';
 import { restoreArea, setAreaDirective, setZoneDirective, snapshotArea, type AreaSnapshot } from './directives.ts';
 import { beginDay, checkOutcome, goEndless, releaseCure, startCampaign, updateCampaign } from './director.ts';
@@ -27,12 +27,20 @@ import { collectFinds } from './exploration.ts';
 import { updateFields } from './fields.ts';
 import { createHomes, updateHomes } from './homes.ts';
 import { updatePanic } from './panic.ts';
+import { annex, develop, inTerritory, updateWards } from './wards.ts';
+import { holdsFacility } from './landmarks.ts';
+import { callHelp, sendSupplies, updateCouncils, type HelpId } from './councils.ts';
+import { adopt, type TreeId } from './policies.ts';
+import { payUpkeep, refundOf, upgradeDefence, type PathIndex } from './defences.ts';
+
+/** What an order to the public costs: half with the radio station on air. */
+export const orderCost = (w: World) => Math.ceil(AUTHORITY.orderCost * w.mods.orderCost * (holdsFacility(w, 'radio') ? 0.5 : 1));
 import { applyUpgrade, createShelters, KIND_TRAITS, updateShelters, type UpgradeId } from './shelters.ts';
 import { createSquad, orderDefend, orderSupplyRun, updateSquads } from './squads.ts';
 import { scaleCost, type Cost, type Directive } from './types.ts';
 import { updateVision } from './vision.ts';
 import { updateLure } from './virus.ts';
-import { World, type Civilian, type SupplyRoute, type Behaviour, type Home, type PlanAction, type PlanTrigger, type Point, type Shelter, type Speciality, type Squad, type SquadRole, type Stance, type Vehicle } from './world.ts';
+import { World, type SupplyRoute, type Behaviour, type Home, type PlanAction, type PlanTrigger, type Point, type Shelter, type Speciality, type Squad, type SquadRole, type Stance, type Vehicle, type Ward, type Structure, type Council } from './world.ts';
 
 const BUILD_SNAP_CELLS = 2;
 /** The smallest and largest patrol circle. */
@@ -63,7 +71,15 @@ export type Action =
   | { kind: 'zone-directive'; directive: Directive }
   | { kind: 'area-directive'; polygon: Pt[]; directive: Directive | null; target: number }
   | { kind: 'upgrade'; shelter: number; upgrade: UpgradeId }
-  | { kind: 'radio'; step: RadioStep }
+  | { kind: 'policy'; tree: TreeId }
+  | { kind: 'help'; council: number; help: HelpId }
+  | { kind: 'send'; council: number }
+  | { kind: 'annex'; ward: number }
+  | { kind: 'upgrade-defence'; structure: number; path: PathIndex }
+  | { kind: 'sell'; structure: number }
+  | { kind: 'pay-upkeep'; structure: number }
+  | { kind: 'develop'; ward: number }
+  | { kind: 'army'; request: RequestId; x: number; y: number }
   | { kind: 'ability'; ability: AbilityId; x: number; y: number }
   | { kind: 'curfew'; on: boolean }
   | { kind: 'seal'; home: number }
@@ -86,7 +102,6 @@ export type Action =
   | { kind: 'duties'; shelter: number; auto: boolean; scavenge: number; protect: number }
   | { kind: 'clear'; squads: number[]; shelter: number }
   | { kind: 'patrol-area'; squads: number[]; vehicles: number[]; x: number; y: number; radius: number }
-  | { kind: 'invite'; homes: number[]; civilians: number[] }
   | { kind: 'cure' }
   | { kind: 'endless' };
 
@@ -155,8 +170,10 @@ export class Sim {
     updateProgress(w, dt);
     updatePlans(w, dt, (x0, y0, x1, y1, fortified) => this.barricade(x0, y0, x1, y1, fortified));
     collectFinds(w);
-    updateRadio(w);
+    updateArmy(w);
+    updateCouncils(w);
     updatePanic(w, dt, this.calmingBuildings());
+    updateWards(w, dt);
     this.cleanup(dt);
     updateCampaign(w);
     checkOutcome(w);
@@ -277,11 +294,6 @@ export class Sim {
     return this.apply({ kind: 'patrol-area', squads: squads.map((s) => s.id), vehicles: vehicles.map((v) => v.id), x, y, radius }) as number;
   }
 
-  /** Invites survivors in homes and on the street to join you; needs a unit with them. */
-  invite(homes: Home[], civilians: Civilian[]): number {
-    return this.apply({ kind: 'invite', homes: homes.map((h) => h.id), civilians: civilians.map((c) => c.id) }) as number;
-  }
-
   releaseCure(): boolean {
     return this.apply({ kind: 'cure' }) as boolean;
   }
@@ -291,7 +303,7 @@ export class Sim {
   }
 
   barricadeCost(x0: number, y0: number, x1: number, y1: number): number {
-    return this.placeableBarricadeCells(x0, y0, x1, y1).length * COST.barricade.materials;
+    return this.placeableBarricadeCells(x0, y0, x1, y1).length * COST.barricade.supplies;
   }
 
   placeBarricadeLine(x0: number, y0: number, x1: number, y1: number, fortified = false): number {
@@ -324,6 +336,8 @@ export class Sim {
     const { grid } = this.world;
     const cell = grid.nearestOpen(grid.cellAt(x, y), BUILD_SNAP_CELLS);
     if (cell < 0 || !grid.inZone(cell) || grid.isEdge(cell) || this.blueprintCells().has(cell)) return -1;
+    // Structures go up only in wards you hold.
+    if (!inTerritory(this.world, { x: grid.centreX(cell), y: grid.centreY(cell) })) return -1;
     if (this.world.structures.some((s) => s.cell === cell)) return -1;
     return cell;
   }
@@ -336,7 +350,7 @@ export class Sim {
     return this.apply({ kind: 'crew', from }) as boolean;
   }
 
-  /** `from`: a base ref; otherwise the base nearest `near` (or home). */
+  /** `from`: a base ref; otherwise the base nearest `near` (or the command post). */
   commissionVehicle(vehicle: VehicleKind, from?: string, near?: Point): Vehicle | undefined {
     return this.apply({ kind: 'vehicle', vehicle, from, near }) as Vehicle | undefined;
   }
@@ -397,9 +411,40 @@ export class Sim {
     return this.apply({ kind: 'upgrade', shelter: shelter.id, upgrade }) as boolean;
   }
 
-  /** The next step towards radio contact: repair the mast, power it, broadcast. */
-  radio(step: RadioStep): boolean {
-    return this.apply({ kind: 'radio', step }) as boolean;
+  upgradeDefence(s: Structure, path: PathIndex): boolean {
+    return this.apply({ kind: 'upgrade-defence', structure: s.id, path }) as boolean;
+  }
+
+  sell(s: Structure): boolean {
+    return this.apply({ kind: 'sell', structure: s.id }) as boolean;
+  }
+
+  payUpkeep(s: Structure): boolean {
+    return this.apply({ kind: 'pay-upkeep', structure: s.id }) as boolean;
+  }
+
+  annexWard(ward: Ward): boolean {
+    return this.apply({ kind: 'annex', ward: ward.id }) as boolean;
+  }
+
+  developWard(ward: Ward): boolean {
+    return this.apply({ kind: 'develop', ward: ward.id }) as boolean;
+  }
+
+  adoptPolicy(tree: TreeId): boolean {
+    return this.apply({ kind: 'policy', tree }) as boolean;
+  }
+
+  callHelp(council: Council, help: HelpId): boolean {
+    return this.apply({ kind: 'help', council: council.id, help }) as boolean;
+  }
+
+  sendSupplies(council: Council): boolean {
+    return this.apply({ kind: 'send', council: council.id }) as boolean;
+  }
+
+  requestArmy(id: RequestId, x = this.world.hq.x, y = this.world.hq.y): boolean {
+    return this.apply({ kind: 'army', request: id, x, y }) as boolean;
   }
 
   shelterAt(x: number, y: number): Shelter | undefined {
@@ -513,11 +558,45 @@ export class Sim {
       case 'zone-directive':
         return setZoneDirective(w, a.directive);
       case 'area-directive':
+        if (a.directive && a.directive !== 'normal') {
+          const cost = orderCost(w);
+          if (w.authority < cost) {
+            w.say('info', 'warn', `Orders to the public need ${cost} authority`);
+            return false;
+          }
+          w.authority -= cost;
+        }
         return setAreaDirective(w, a.polygon, a.directive, a.target);
       case 'upgrade':
         return applyUpgrade(w, w.shelters[a.shelter], a.upgrade);
-      case 'radio':
-        return radioStep(w, a.step);
+      case 'policy':
+        return adopt(w, a.tree);
+      case 'help':
+        return w.councils[a.council] ? callHelp(w, w.councils[a.council], a.help) : false;
+      case 'send':
+        return w.councils[a.council] ? sendSupplies(w, w.councils[a.council]) : false;
+      case 'upgrade-defence': {
+        const s = w.structures.find((x) => x.id === a.structure);
+        return s ? upgradeDefence(w, s, a.path) : false;
+      }
+      case 'sell': {
+        const s = w.structures.find((x) => x.id === a.structure);
+        if (!s || s.dead) return false;
+        s.dead = true;
+        w.gain(refundOf(w, s));
+        w.structureVersion++;
+        return true;
+      }
+      case 'pay-upkeep': {
+        const s = w.structures.find((x) => x.id === a.structure);
+        return s ? payUpkeep(w, s) : false;
+      }
+      case 'annex':
+        return w.wards[a.ward] ? annex(w, w.wards[a.ward]) : false;
+      case 'develop':
+        return w.wards[a.ward] ? develop(w, w.wards[a.ward]) : false;
+      case 'army':
+        return request(w, a.request, a.x, a.y);
       case 'ability':
         return this.ability(a.ability, a.x, a.y);
       case 'curfew':
@@ -625,12 +704,6 @@ export class Sim {
         }
         return ok;
       }
-      case 'invite':
-        return invite(
-          w,
-          w.homes.filter((h) => a.homes.includes(h.id)),
-          w.civilians.filter((c) => a.civilians.includes(c.id)),
-        );
       case 'cure':
         return releaseCure(w);
       case 'endless':
@@ -662,16 +735,16 @@ export class Sim {
   private barricade(x0: number, y0: number, x1: number, y1: number, fortified = false): number {
     const w = this.world;
     if (!w.canAct || (fortified && !isUnlocked(w, 'fortifiedWall'))) return 0;
-    const perCell = COST.barricade.materials * (fortified ? 2 : 1);
+    const perCell = COST.barricade.supplies * (fortified ? 2 : 1);
     let cells = this.placeableBarricadeCells(x0, y0, x1, y1);
-    const affordable = Math.min(cells.length, Math.floor(w.stock.materials / perCell));
-    if (affordable < cells.length) w.say('info', 'warn', 'Not enough materials for the whole barricade');
+    const affordable = Math.min(cells.length, Math.floor(w.stock.supplies / perCell));
+    if (affordable < cells.length) w.say('info', 'warn', 'Not enough supplies for the whole barricade');
     if (affordable === 0) return 0;
     cells = cells.slice(0, affordable);
     const nearStart = Math.hypot(w.grid.centreX(cells[0]) - w.hq.x, w.grid.centreY(cells[0]) - w.hq.y);
     const nearEnd = Math.hypot(w.grid.centreX(cells[cells.length - 1]) - w.hq.x, w.grid.centreY(cells[cells.length - 1]) - w.hq.y);
     if (nearEnd < nearStart) cells.reverse();
-    w.stock.materials -= affordable * perCell;
+    w.stock.supplies -= affordable * perCell;
     addJob(w, 'barricade', cells, Math.min(255, Math.round(BARRICADE.hp * (fortified ? 2 : 1) * w.mods.barricadeHp)));
     return affordable;
   }
@@ -697,7 +770,7 @@ export class Sim {
       w.say('info', 'warn', 'That needs open ground inside the cordon');
       return false;
     }
-    if (!w.spend(STRUCTURES[kind].cost, STRUCTURE_TEXT[kind].name.toLowerCase())) return false;
+    if (!w.spend(structureCost(w, kind), STRUCTURE_TEXT[kind].name.toLowerCase())) return false;
     addJob(w, kind, [cell]);
     return true;
   }
@@ -727,20 +800,20 @@ export class Sim {
       }
     }
     if (removed > 0) {
-      w.stock.materials += removed;
+      w.stock.supplies += removed;
       w.barricadesChanged();
     }
     if (removeCheckpointNear(w, x, y, DEMOLISH_RADIUS)) removed++;
     removed += cancelJobsNear(w, x, y, DEMOLISH_RADIUS, (job, cells) => {
-      if (job.kind === 'barricade') w.gain({ materials: cells * COST.barricade.materials });
+      if (job.kind === 'barricade') w.gain({ supplies: cells * COST.barricade.supplies });
       else if (job.kind === 'checkpoint') w.gain(COST.checkpoint);
       else if (job.kind === 'firebreak') w.gain(ABILITY.firebreak.cost);
-      else w.gain(STRUCTURES[job.kind].cost);
+      else w.gain(structureCost(w, job.kind));
     });
     for (const s of w.structures) {
       if (s.dead || Math.hypot(s.x - x, s.y - y) > DEMOLISH_RADIUS) continue;
       s.dead = true;
-      w.gain(scaleCost(STRUCTURES[s.kind].cost, 0.5));
+      w.gain(refundOf(w, s));
       w.structureVersion++;
       removed++;
     }
@@ -797,7 +870,9 @@ export class Sim {
     const blocked = new Set(this.world.squads.map((s) => grid.cellAt(s.x, s.y)));
     for (const c of this.world.checkpoints) for (const i of c.cells) blocked.add(i);
     for (const i of this.blueprintCells()) blocked.add(i);
-    return lineCells(grid, x0, y0, x1, y1).filter((i) => !grid.solid(i) && grid.barricade[i] === 0 && !blocked.has(i));
+    return lineCells(grid, x0, y0, x1, y1).filter(
+      (i) => !grid.solid(i) && grid.barricade[i] === 0 && !blocked.has(i) && inTerritory(this.world, { x: grid.centreX(i), y: grid.centreY(i) }),
+    );
   }
 
   private cleanup(dt: number): void {

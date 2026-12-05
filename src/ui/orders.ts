@@ -1,21 +1,25 @@
 import { pointInPolygon } from '../map/geom.ts';
 import type { Pt } from '../map/types.ts';
 import { ABILITY, SQUAD } from '../sim/config.ts';
+import { directiveAtCell } from '../sim/directives.ts';
 import { homeHeadcount } from '../sim/homes.ts';
 import type { Sim } from '../sim/sim.ts';
-import { scaleCost } from '../sim/types.ts';
+import { DIRECTIVES, scaleCost, type Directive } from '../sim/types.ts';
 import type { Controls, PendingOrder, UnitMode } from './controls.ts';
 import { VEHICLE_TEXT } from '../sim/vehicles.ts';
 import type { Squad, Vehicle } from '../sim/world.ts';
 import { costHtml } from './dom.ts';
-import { inContact } from '../sim/recruit.ts';
 import { isCompact } from './compact.ts';
+import { recordUndo } from './undo.ts';
 
 const REFRESH_MS = 300;
+/** A contingency plan on an area trips when zombies come this far beyond its edge. */
+const PLAN_REACH_M = 60;
 const ANCHOR_GAP_PX = 14;
 const EDGE_PX = 12;
 
 const PENDING_HINT: Record<PendingOrder, string> = {
+  army: 'Click where the Army should act',
   defend: 'Click where the squads should hold',
   supply: 'Click a building that produces supplies',
   'send-to': 'Click the shelter to send everyone in the area to',
@@ -23,6 +27,22 @@ const PENDING_HINT: Record<PendingOrder, string> = {
   route: 'Click the building the supplies should go to',
 };
 
+/** The big directive buttons shared by the area card and the home inspector. */
+export const DIRECTIVE_CHOICES: { id: Directive | 'send-to'; icon: string; label: string; effect: string }[] = [
+  { id: 'normal', icon: '☼', label: 'Carry on', effect: 'Everyday life: people run errands to the shops and back' },
+  { id: 'stay', icon: '⌂', label: 'Stay home', effect: 'Nobody goes out; homes are weak if attacked' },
+  { id: 'shelter', icon: '⛨', label: 'Go to shelter', effect: 'Walk to the nearest open shelter' },
+  { id: 'send-to', icon: '➜', label: 'Send to…', effect: 'Then click one shelter for them all' },
+];
+
+export function directiveButtons(current: Directive | null, attribute: string, withSendTo: boolean): string {
+  return `<div class="directive-grid">${DIRECTIVE_CHOICES.filter((c) => withSendTo || c.id !== 'send-to')
+    .map((c) => {
+      const data = c.id === 'send-to' ? 'data-order="send-to"' : `${attribute}="${c.id}"`;
+      return `<button ${data} class="d-${c.id}${c.id === current ? ' current' : ''}"><i>${c.icon}</i><b>${c.label}</b><span>${c.effect}</span></button>`;
+    })
+    .join('')}</div>`;
+}
 
 /**
  * The orders card for a selection. For an area it floats just under the circled ground with big
@@ -105,14 +125,22 @@ export class OrderBar {
 
     if (sel.area) {
       const area = sel.area;
-      // Only what someone has seen: the rest of the area is still fog.
-      const street = w.civilians.filter((c) => !c.dead && pointInPolygon(c.x, c.y, area) && w.visible[w.grid.cellAt(c.x, c.y)] === 1);
-      const homes = w.homes.filter((h) => h.active && !h.breached && w.explored[h.cell] && homeHeadcount(h) > 0 && pointInPolygon(h.x, h.y, area));
-      const residents = homes.reduce((n, h) => n + homeHeadcount(h), 0);
-      const reachable = homes.filter((h) => inContact(w, h)).length + street.filter((c) => inContact(w, c)).length;
-      sections.push(`<header class="summary"><b>This area</b> ${residents} survivors in ${homes.length} homes · ${street.length} on the street
+      const people = w.civilians.filter((c) => pointInPolygon(c.x, c.y, area)).length;
+      let homes = 0;
+      let residents = 0;
+      const votes = new Map<Directive, number>();
+      for (const h of w.homes) {
+        if (!h.active || h.breached || !pointInPolygon(h.x, h.y, area)) continue;
+        homes++;
+        residents += homeHeadcount(h);
+        const d = directiveAtCell(w, h.cell);
+        votes.set(d, (votes.get(d) ?? 0) + 1);
+      }
+      const current = homes > 0 ? DIRECTIVES.reduce((a, b) => ((votes.get(a) ?? 0) >= (votes.get(b) ?? 0) ? a : b)) : null;
+      sections.push(`<header class="summary"><b>This area</b> ${homes} homes · ${residents} residents · ${people} on the street
         <button class="link close" data-order="close" aria-label="Close">✕</button></header>
-        <div class="actions"><button class="primary" data-order="invite" ${reachable ? '' : 'disabled'} data-tip="${reachable ? 'Everyone your units can reach here sets out for your nearest settlement' : 'Send units into the area first: someone has to reach them'}">Invite everyone here to join you</button></div>
+        ${directiveButtons(current, 'data-directive', true)}
+        <button class="link clear" data-directive="clear" data-tip="Lift this area's order: residents go back to staying at home.">Clear the area order</button>
         ${this.planning()}`);
     }
     const vehicles = sel.vehicles.filter((v) => !v.dead);
@@ -157,6 +185,12 @@ export class OrderBar {
   private planning(): string {
     const sim = this.sim;
     const buttons: string[] = [];
+    if (sim.unlocked('contingency')) {
+      buttons.push(
+        `<button data-order="plan-shelter" data-tip="A plan that waits: the moment zombies come within ${PLAN_REACH_M} m of this area, everyone in it goes to shelter.">Shelter when zombies near</button>`,
+        `<button data-order="plan-stay" data-tip="A plan that waits: the moment zombies come within ${PLAN_REACH_M} m of this area, everyone in it goes indoors and stays there.">Stay home when zombies near</button>`,
+      );
+    }
     if (sim.unlocked('sectors')) buttons.push(`<button data-order="sector" data-tip="Name this area as a sector: set its squads' stance together and watch it get cleared.">Make it a sector</button>`);
     if (sim.unlocked('vaccinate')) buttons.push(`<button data-order="vaccinate" data-tip="Everyone within ${ABILITY.vaccinate.radius} m of the middle becomes immune.">Vaccinate ${costHtml(ABILITY.vaccinate.cost)}</button>`);
     return buttons.length ? `<div class="planning"><span class="label">Plans</span>${buttons.join('')}</div>` : '';
@@ -169,6 +203,8 @@ export class OrderBar {
     if (order === 'finish') return this.controls.finishRoute();
     if (order === 'cancel') return this.controls.cancel();
     if (!button || sel?.kind !== 'group') return;
+    const directive = button.dataset.directive;
+    const units = sel.squads.some((s) => !s.dead) || sel.vehicles.some((v) => !v.dead);
     if (order === 'close') {
       this.controls.select(null);
     } else if (order === 'disband') {
@@ -176,20 +212,29 @@ export class OrderBar {
       this.controls.select(sel.area || sel.vehicles.length ? { ...sel, squads: [] } : null);
     } else if (button.dataset.mode) {
       this.controls.setUnitMode(button.dataset.mode as UnitMode);
-    } else if (order === 'invite' && sel.area) {
-      const area = sel.area;
-      const w = this.sim.world;
-      this.sim.invite(
-        w.homes.filter((h) => h.active && w.explored[h.cell] && pointInPolygon(h.x, h.y, area)),
-        w.civilians.filter((c) => !c.dead && pointInPolygon(c.x, c.y, area)),
-      );
     } else if (order === 'sector' && sel.area) {
       if (this.sim.addSector(sel.area, 'hunt')) this.controls.select(null);
     } else if (order === 'vaccinate' && sel.area) {
       const c = centre(sel.area);
       if (this.sim.use('vaccinate', c.x, c.y)) this.controls.select(null);
+    } else if ((order === 'plan-shelter' || order === 'plan-stay') && sel.area) {
+      const c = centre(sel.area);
+      const r = Math.max(...sel.area.map(([x, y]) => Math.hypot(x - c.x, y - c.y))) + PLAN_REACH_M;
+      const directive: Directive = order === 'plan-shelter' ? 'shelter' : 'stay';
+      const label = `${directive === 'shelter' ? 'Shelter' : 'Stay home'} ${this.sim.world.places.describe(c.x, c.y)} when zombies come near`;
+      if (this.sim.addPlan({ kind: 'threat', x: c.x, y: c.y, radius: r }, { kind: 'directive', polygon: sel.area, directive, target: -1 }, label)) {
+        this.sim.world.say('info', 'good', `Planned: ${label}`, c);
+        this.controls.select(null);
+      }
     } else if (order === 'defend' || order === 'supply' || order === 'send-to' || order === 'drive') {
       this.controls.beginPending(order);
+    } else if (directive && sel.area) {
+      const area = sel.area;
+      const before = this.sim.snapshotArea(area);
+      this.sim.setAreaDirective(area, directive === 'clear' ? null : (directive as Directive));
+      recordUndo('area order', () => this.sim.restoreArea(before));
+      // The order is given; with nobody else selected there is nothing left to do here.
+      this.controls.select(units ? { ...sel, area: null } : null);
     }
     this.update(true);
   }

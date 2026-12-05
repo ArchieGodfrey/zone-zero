@@ -17,14 +17,14 @@ const POI_NAME: Record<PoiKind, string> = {
 };
 
 /** One way to earn an unlock, with how far along it is when that can be measured (0–1). */
-export function sourceText(w: World, s: UnlockSource, id?: UnlockId): { text: string; progress?: number } {
+export function sourceText(w: World, s: UnlockSource): { text: string; progress?: number } {
   switch (s.kind) {
     case 'start':
       return { text: 'Available from the start' };
-    case 'blueprint': {
-      const plans = w.finds.find((f) => f.kind === 'blueprint' && f.blueprint === id && !f.collected);
-      return { text: plans?.discovered ? `Collect the plans ${w.places.describe(plans.x, plans.y)}` : 'Find its plans somewhere in the city' };
-    }
+    case 'policy':
+      return { text: 'Adopt the policy that brings it (Politics)' };
+    case 'authority':
+      return { text: `Earn ${s.at} authority with the Army (${Math.floor(w.authorityEarned)} so far)`, progress: Math.min(1, w.authorityEarned / s.at) };
     case 'building': {
       const holding = w.shelters.filter((x) => x.kind === s.poi && x.active && !x.secured);
       const best = holding.reduce((m, x) => Math.max(m, x.securedFor), 0);
@@ -35,10 +35,12 @@ export function sourceText(w: World, s: UnlockSource, id?: UnlockId): { text: st
       return { text: `Find ${EQUIPMENT_TEXT[s.id].name.toLowerCase()} in a building` };
     case 'research':
       return { text: `Hospital research (${Math.round(w.vaccineResearch * 100)}%, ready at 50%)`, progress: Math.min(1, w.vaccineResearch / 0.5) };
+    case 'request':
+      return { text: "Meet one of the day's briefs" };
   }
 }
 
 /** Every way to earn an unlock, joined as one line. */
 export function howToUnlock(w: World, id: UnlockId): string {
-  return UNLOCKS[id].sources.map((s) => sourceText(w, s, id).text).join(' · or ');
+  return UNLOCKS[id].sources.map((s) => sourceText(w, s).text).join(' · or ');
 }

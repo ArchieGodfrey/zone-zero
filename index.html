@@ -29,14 +29,14 @@
       <div class="cluster status">
         <div id="resources" aria-label="Supplies"></div>
         <div class="dropdown" id="population">
-          <button class="stat" data-tip="Your people: everyone in your settlements and out with your units.">
-            <b id="t-safe">0</b><span>people ▾</span>
+          <button class="stat" data-tip="Healthy people plus everyone evacuated. Below a quarter of the starting population, the city falls.">
+            <b id="t-safe">0</b><span>safe ▾</span>
           </button>
           <div class="menu">
-            <div data-tip="People living in your settlements."><span>In settlements</span><b id="t-sheltered">0</b></div>
-            <div data-tip="Squads and crews out working."><span>With your units</span><b id="t-home">0</b></div>
-            <div data-tip="Survivors you have found but not yet brought in: in homes your units have seen, and on the streets in view."><span>Survivors found</span><b id="t-street">0</b></div>
-            <div data-tip="People who walked to one of your settlements and joined you."><span>Joined you</span><b id="t-evacuated">0</b></div>
+            <div data-tip="Residents indoors. Homes are quiet but weak."><span>At home</span><b id="t-home">0</b></div>
+            <div data-tip="Healthy people out on the streets: they also act as your eyes."><span>On the streets</span><b id="t-street">0</b></div>
+            <div data-tip="People in shelters. They staff production but eat supplies."><span>In shelters</span><b id="t-sheltered">0</b></div>
+            <div data-tip="People who left through the cordon or a checkpoint."><span>Evacuated</span><b id="t-evacuated">0</b></div>
           </div>
         </div>
         <button class="stat zombies" id="sighted-toggle"><b id="t-zombies">0</b><span>sighted</span></button>
@@ -44,8 +44,11 @@
           <span>Panic</span><em id="t-panic-band">Calm</em>
           <div class="meter" id="t-panic"><i></i></div>
         </div>
-        <div class="stat" data-tip="Settlements you hold. Lose them all and the run is over."><b id="t-breaches">0</b><span>settlements</span></div>
-        <div class="stat explored" data-tip="How much of the city your people have seen. Finds are richer, and survivor groups bigger, further from home."><b id="t-explored">0%</b><span>explored</span></div>
+        <div class="stat" data-tip="Wards you hold, of the city's wards. Lose them all and the run is over."><b id="t-breaches">1</b><span>wards</span></div>
+        <div class="stat explored" data-tip="How much of the city someone of yours has seen. Finds are richer further from the command post."><b id="t-explored">0%</b><span>explored</span></div>
+        <button class="stat authority" id="army-toggle" data-tip="Authority: spent on annexing wards, orders, policies and Army powers (M)">
+          <b><span id="t-authority">0</span></b><span>authority</span>
+        </button>
       </div>
 
       <div class="cluster burger">
@@ -56,7 +59,10 @@
     <aside id="panel" class="game-ui story">
       <nav class="story-tabs">
         <button data-story="briefing" data-tip="Today's briefing" hidden><i>✉</i><span>Briefing</span></button>
-        <button data-story="mission" data-tip="How you can win, and how your settlements are holding"><i>◎</i><span>Mission</span></button>
+        <button data-story="mission" data-tip="Ways to win, today's request and the Army at a glance"><i>◎</i><span>Mission</span></button>
+        <button data-story="army" data-tip="Politics: councils, the Army and the relief column (M)"><i>★</i><span>Politics</span></button>
+        <button data-story="policies" data-tip="Policy trees, bought with authority"><i>⚖</i><span>Policies</span></button>
+        <button data-story="virus" data-tip="The virus: what it has, and what it is becoming"><i>☣</i><span>Virus</span></button>
         <button data-story="capabilities" data-tip="Capabilities and plans (K)"><i>⌬</i><span>Capabilities</span></button>
         <button data-story="log" data-tip="Everything that has happened"><i>≡</i><span>Log</span></button>
         <button class="collapse" data-story-collapse data-tip="Fold the story panel">«</button>
@@ -66,10 +72,21 @@
       <div class="story-body" data-body="mission">
         <header class="brand"><h1>ZONE ZERO</h1><span id="title"></span></header>
       <section id="mission">
-        <h3 data-tip="Any one of these wins. Each asks for a different way of playing. Below them, how your settlements are holding.">Ways to win</h3>
+        <h3 data-tip="Any one of these wins the scenario. Below them, how close you are to losing.">Ways to win</h3>
         <div id="mission-body"></div>
       </section>
+      <section>
+        <h3 data-tip="The Minister's main goal for today, judged at dawn. Meeting it earns supplies, score and authority.">Today's brief</h3>
+        <div id="objective"></div>
+      </section>
+      <section id="liaison">
+        <h3 data-tip="The Army can spare help for only a few districts. Your authority decides your place in the queue.">The Army</h3>
+        <div id="liaison-summary"></div>
+      </section>
       </div>
+      <div class="story-body" data-body="army" id="army"></div>
+      <div class="story-body" data-body="policies" id="policies"></div>
+      <div class="story-body" data-body="virus" id="virus"></div>
       <div class="story-body" data-body="capabilities" id="capabilities"></div>
       <div class="story-body" data-body="log"><ol id="log"></ol></div>
     </aside>
@@ -106,6 +123,7 @@
         <button data-tool="area" data-tip="Area (R): drag a circle to give everyone in it an order, and select the units inside"><span class="key">R</span>Area</button>
         <button class="tray-button" data-tray="build" data-tip="Build (B)"><span class="key">B</span><span class="tray-label">Build</span><i aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></i></button>
         <button class="tray-button" data-tray="units" data-tip="Units (U)"><span class="key">U</span><span class="tray-label">Units</span><i aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></i></button>
+        <button class="tray-button" data-tray="command" data-tip="Command (C): abilities and plans"><span class="key">C</span><span class="tray-label">Command</span><i aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></i></button>
         <button data-tool="demolish" data-tip="Demolish (5): refunds part of the cost, unbuilt orders in full"><span class="key">5</span>Demolish</button>
       </div>
     </nav>
@@ -115,6 +133,7 @@
       <button data-layer="supplies" data-tip="Supplies: how well stocked every building is, routes and lorries. Click a route to manage it">Supplies</button>
       <button data-layer="threat" data-tip="Threat: known hordes, where zombies were last seen, outbreaks">Threat</button>
       <button data-layer="vision" data-tip="Vision: how far watchtowers, lights and floodlit buildings see">Vision</button>
+      <button data-layer="wards" data-tip="Wards: the city's districts, which are yours, and which you could annex. Click a ward's name for its panel">Wards</button>
       <button data-layer="plans" data-tip="Plans: sectors, corridors, contingency rings and fallback lines">Plans</button>
     </nav>
     <nav id="camera" class="game-ui" aria-label="Camera">

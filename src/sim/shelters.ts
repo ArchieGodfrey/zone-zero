@@ -1,3 +1,4 @@
+import { evolve } from './virus.ts';
 import { effectiveGuards, protectorShield } from './duties.ts';
 import { stockShelter, storeOf } from './supplies.ts';
 import { emptyStock } from './types.ts';
@@ -7,7 +8,7 @@ import { polygonArea, polygonCentroid } from '../map/geom.ts';
 import { CELL, entranceCells } from '../map/grid.ts';
 import type { PoiKind } from '../map/types.ts';
 import { fire } from './combat.ts';
-import { BARRICADE, NIGHT, PANIC, PRODUCTION, SHELTER, SQUAD, UNSTAFFED_OUTPUT, SIREN, SIREN_PREVIEW_M, STRUCTURES } from './config.ts';
+import { BARRICADE, NIGHT, PANIC, PRODUCTION, SHELTER, SQUAD, UNSTAFFED_OUTPUT, SIREN, SIREN_PREVIEW_M, AUTHORITY, STRUCTURES, VIRUS } from './config.ts';
 import { openDoor } from './homes.ts';
 import { headline } from './narrative.ts';
 import { addPanic } from './panic.ts';
@@ -144,7 +145,7 @@ export function deployStationedSquad(w: World, s: Shelter): void {
   const door = openDoor(w, s.doors);
   if (door < 0) return;
   createSquad(w, w.grid.centreX(door), w.grid.centreY(door));
-  w.say('squad-deployed', 'good', `Officers from ${s.name} are standing by`, s);
+  w.say('squad-deployed', 'good', `Officers from ${s.name} are authority by`, s);
 }
 
 export function admit(w: World, s: Shelter, c: Civilian): boolean {
@@ -152,7 +153,7 @@ export function admit(w: World, s: Shelter, c: Civilian): boolean {
   if (c.incubation >= 0) {
     const miss = w.panic >= PANIC.bands.panicked ? PANIC.screeningMissWhenPanicked : 0;
     const store = storeOf(w, s);
-    if (s.treatment && store.medicine >= 1) {
+    if ((s.treatment || w.t < w.medicsUntil) && store.medicine >= 1) {
       store.medicine -= 1;
       w.stats.cured++;
       s.occupants++;
@@ -161,6 +162,7 @@ export function admit(w: World, s: Shelter, c: Civilian): boolean {
       c.dead = true;
       w.stats.quarantined++;
       w.samples++;
+      w.gainAuthority(AUTHORITY.quarantined, 'quarantines');
       return false;
     } else {
       s.incubating.push(c.incubation);
@@ -168,7 +170,6 @@ export function admit(w: World, s: Shelter, c: Civilian): boolean {
   } else {
     s.occupants++;
   }
-  w.stats.joined++;
   refreshAccepting(w, s);
   return true;
 }
@@ -214,15 +215,23 @@ export function takeStock(s: Shelter, max: number): number {
 
 export function upgradeOptions(w: World, s: Shelter): UpgradeOption[] {
   const max = maxHp(w, s);
-  // An overrun building is taken back by clearing it with a squad.
-  if (s.overrun) return [];
+  if (s.overrun) {
+    return [
+      {
+        id: 'repair',
+        label: 'Reclaim',
+        detail: 'Clear it out and reopen the doors',
+        cost: { supplies: Math.ceil(max * SHELTER.reclaimShare) },
+      },
+    ];
+  }
   const traits = KIND_TRAITS[s.kind];
   const options: UpgradeOption[] = [
     {
       id: 'repair',
       label: 'Repair',
       detail: `Restore ${Math.ceil(max - s.hp)} HP`,
-      cost: s.hp < max - 0.5 ? { materials: Math.max(5, Math.ceil((max - s.hp) * SHELTER.repairPerHp)) } : null,
+      cost: s.hp < max - 0.5 ? { supplies: Math.max(5, Math.ceil((max - s.hp) * SHELTER.repairPerHp)) } : null,
     },
     {
       id: 'walls',
@@ -300,8 +309,7 @@ export function applyUpgrade(w: World, s: Shelter, id: UpgradeId): boolean {
 }
 
 export function refreshAccepting(w: World, s: Shelter): void {
-  // Only a settlement takes people in: an unclaimed building is just a building.
-  const accepting = isOpen(s) && s.secured && headcount(s) < s.capacity;
+  const accepting = isOpen(s) && headcount(s) < s.capacity;
   if (accepting === s.accepting) return;
   s.accepting = accepting;
   w.sheltersDirty = true;
@@ -310,7 +318,7 @@ export function refreshAccepting(w: World, s: Shelter): void {
 }
 
 /**
- * Each shelter feeds its own people from its own store; squads are fed by home. A
+ * Each shelter feeds its own people from its own store; squads are fed by the command post. A
  * shelter that runs out goes hungry, and its people start to leave.
  */
 function consumeRations(w: World, dt: number): void {
@@ -323,27 +331,27 @@ function consumeRations(w: World, dt: number): void {
     const store = storeOf(w, s);
     const need = headcount(s) * SHELTER.rationsPerOccupantPerSec * dt;
     const wasHungry = s.hungry;
-    s.hungry = need > 0 && store.rations < need;
-    store.rations = Math.max(0, store.rations - need);
+    s.hungry = need > 0 && store.supplies < need;
+    store.supplies = Math.max(0, store.supplies - need);
     if (s.hungry) hungry++;
     if (s.hungry && !wasHungry) {
       w.say('starving', 'danger', `${s.name} has run out of food: people are leaving`, s);
       addPanic(w, PANIC.starving / 4, 'hunger');
     }
   }
-  w.stock.rations = Math.max(0, w.stock.rations - w.squads.length * SQUAD.rationsPerSec * dt);
+  w.stock.supplies = Math.max(0, w.stock.supplies - w.squads.length * SQUAD.rationsPerSec * dt);
   if (hungry > 0 && !w.starving) headline(w, 'starving');
   if (hungry > 0) addPanic(w, PANIC.starvingPerSec * Math.min(1, hungry / 3) * dt, 'hunger');
   w.starving = hungry > 0;
 }
 
-/** Stores only run down; the one exception is a workshop, which turns salvage into materials. */
+/** Stores only run down; the one exception is a workshop, which turns salvage into supplies. */
 function produce(w: World, s: Shelter, dt: number): void {
   if (s.speciality !== 'workshop') return;
   const staffing = Math.min(1, headcount(s) / SHELTER.fullStaff);
   const amount = WORKSHOP_MATERIALS_PER_SEC * staffing * dt;
-  storeOf(w, s).materials += amount;
-  w.stats.gathered.materials += amount;
+  storeOf(w, s).supplies += amount;
+  w.stats.gathered.supplies += amount;
 }
 
 const WORKSHOP_MATERIALS_PER_SEC = 0.4;
@@ -366,7 +374,7 @@ function guard(w: World, s: Shelter, dt: number): void {
   s.guardCooldown -= dt;
   const store = storeOf(w, s);
   if (s.guardCooldown > 0 || store.ammo < 1) return;
-  const target = w.zombieHash.nearest(s.x, s.y, SHELTER.guardRange, (z) => !z.dead);
+  const target = w.zombieHash.nearest(s.x, s.y, SHELTER.guardRange, (z) => !z.dead && (!z.camo || z.visible));
   if (!target) return;
   store.ammo -= 1;
   const lit = s.floodlights ? 0 : NIGHT.squadAccuracy * w.dark;
@@ -413,16 +421,15 @@ function overrun(w: World, s: Shelter): void {
   s.occupants = 0;
   s.incubating = [];
   s.overrun = true;
-  s.secured = false;
-  s.securedFor = 0;
   s.hp = 0;
   s.stock = 0;
   w.stats.turned += turned;
   w.stats.sheltersOverrun++;
+  evolve(w, VIRUS.points.shelterOverrun);
   w.day.sheltersOverrun++;
   spawnAtDoors(w, s, Math.min(SHELTER.maxSpawnOnOverrun, turned), (x, y) => w.spawnZombie(x, y));
   spawnAtDoors(w, s, Math.min(SHELTER.maxSurvivorsOnOverrun, people - turned), (x, y) => w.spawnCivilian(x, y, 'flee'));
-  addPanic(w, PANIC.shelterOverrun, 'shelters');
+  addPanic(w, PANIC.shelterOverrun, 'shelters', s);
   w.say('shelter-overrun', 'danger', `${s.name} has been overrun`, s);
   headline(w, 'shelter-overrun', `at ${s.name}`);
   refreshAccepting(w, s);

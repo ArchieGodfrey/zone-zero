@@ -22,7 +22,7 @@ const GROUPS: { id: UnlockGroup; title: string }[] = [
   { id: 'units', title: 'Units' },
   { id: 'command', title: 'Command' },
   { id: 'planning', title: 'Planning' },
-  { id: 'passive', title: 'Standing' },
+  { id: 'passive', title: 'Authority' },
 ];
 
 /**
@@ -130,7 +130,7 @@ export class CapabilitiesPanel {
   private tile(id: UnlockId): string {
     const w = this.sim.world;
     const state = this.state(id);
-    const progress = Math.max(0, ...UNLOCKS[id].sources.map((s) => sourceText(w, s, id).progress ?? 0));
+    const progress = Math.max(0, ...UNLOCKS[id].sources.map((s) => sourceText(w, s).progress ?? 0));
     const ways = [...new Set(UNLOCKS[id].sources.map((s) => s.kind))]
       .slice(0, 3)
       .map((k) => svgIcon(SOURCE_ICON[k], 'src'))
@@ -150,7 +150,7 @@ export class CapabilitiesPanel {
     const needs = (u.requires ?? []).map((r) => `<li class="${w.unlocks.has(r) ? 'met' : ''}">${svgIcon(UNLOCK_ICON[r])} ${esc(UNLOCKS[r].name)}</li>`).join('');
     const ways = u.sources
       .map((src) => {
-        const t = sourceText(w, src, id);
+        const t = sourceText(w, src);
         return `<li>${svgIcon(SOURCE_ICON[src.kind], 'src')} ${esc(t.text)}${t.progress !== undefined ? `<span class="progress"><i style="width:${Math.round(t.progress * 100)}%"></i></span>` : ''}</li>`;
       })
       .join('');

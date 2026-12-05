@@ -38,6 +38,7 @@ const BLUEPRINT_SIZE: Record<JobKind, [number, number, number]> = {
   testingTent: [4, 2.6, 4],
   fieldHospital: [6, 3, 5],
   foodPoint: [4, 2.2, 3],
+  requisition: [4.5, 2.6, 3.5],
   generator: [2, 5, 2],
   noiseTrap: [1.2, 1.2, 1.2],
   firebreak: [CELL, 0.5, CELL],
@@ -99,6 +100,11 @@ export function buildStructure(kind: StructureKind): Group {
     case 'foodPoint':
       g.add(part(new BoxGeometry(4, 1, 2.4), CRATE, 0, 0.5, 0));
       g.add(part(new BoxGeometry(4.4, 0.15, 3), accent, 0, 2.2, 0), part(new BoxGeometry(0.15, 2.2, 0.15), WOOD, 2, 1.1, 1.3), part(new BoxGeometry(0.15, 2.2, 0.15), WOOD, -2, 1.1, 1.3));
+      break;
+    case 'requisition':
+      g.add(part(new BoxGeometry(4.5, 2.2, 3.5), lambert(0x7d8a6e), 0, 1.1, 0));
+      g.add(part(new BoxGeometry(1, 1, 1), CRATE, 2.8, 0.5, 1), part(new BoxGeometry(1, 1, 1), CRATE, 2.8, 0.5, -0.2), part(new BoxGeometry(1, 1, 1), CRATE, 2.8, 1.5, 0.4));
+      g.add(part(new BoxGeometry(4.8, 0.2, 3.8), accent, 0, 2.3, 0));
       break;
     case 'generator':
       g.add(part(new BoxGeometry(1.8, 1.2, 1.2), METAL, 0, 0.6, 0));

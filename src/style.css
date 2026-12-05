@@ -2,34 +2,34 @@
   --font: 'Barlow', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-display: 'Barlow Condensed', 'Barlow', ui-sans-serif, system-ui, sans-serif;
   /*
-   * Survivors' camp: soot-dark charcoal with a warm undertone, parchment text, and firelight amber
-   * for everything that is yours to act on. Red is reserved for the infection and danger.
+   * Field command: graphite with a green undertone, bone-white text, and quarantine yellow for
+   * everything that is yours to act on. Red is reserved for the infection and danger.
    */
-  --ink-rgb: 16, 14, 12;
-  --line-rgb: 232, 220, 200;
-  --accent-rgb: 242, 168, 64;
+  --ink-rgb: 14, 16, 15;
+  --line-rgb: 220, 228, 205;
+  --accent-rgb: 232, 222, 52;
   --info-rgb: 111, 183, 255;
-  --panel: rgba(23, 20, 17, 0.93);
-  --panel-solid: #181512;
+  --panel: rgba(18, 21, 19, 0.92);
+  --panel-solid: #141714;
   --raised: rgba(var(--line-rgb), 0.06);
   --raised-hover: rgba(var(--line-rgb), 0.12);
   --border: rgba(var(--line-rgb), 0.1);
   --border-strong: rgba(var(--line-rgb), 0.24);
-  --text: #efe6d6;
-  --muted: #b1a796;
-  --faint: #7a7062;
+  --text: #ecebe1;
+  --muted: #a9ab9c;
+  --faint: #727667;
   --accent: rgb(var(--accent-rgb));
   --accent-soft: rgba(var(--accent-rgb), 0.14);
-  --accent-ink: #1c1206;
+  --accent-ink: #151400;
   --good: #7fd39a;
-  --warn: #e9cf5a;
+  --warn: #f0a04b;
   --danger: #ff4b55;
   --info: rgb(var(--info-rgb));
   --zombie: #ff4058;
   --radius: 4px;
   --notch: 10px;
   --shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
-  --hazard: linear-gradient(90deg, transparent, var(--accent) 20%, #ffd28a 50%, var(--accent) 80%, transparent);
+  --hazard: repeating-linear-gradient(-45deg, var(--accent) 0 5px, var(--accent-ink) 5px 10px);
   --top: 72px;
   font-family: var(--font);
   font-size: 13.5px;
@@ -636,7 +636,7 @@ button.stat {
   color: var(--danger);
 }
 
-.stat.standing small {
+.stat.authority small {
   font-size: 11px;
   color: var(--accent);
 }
@@ -1961,7 +1961,7 @@ button.stat {
   display: none;
 }
 
-#army .standing {
+#army .authority {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -1971,7 +1971,7 @@ button.stat {
   margin: 8px 0;
 }
 
-#army .standing b {
+#army .authority b {
   font-size: 20px;
   color: var(--accent);
 }
@@ -2776,24 +2776,24 @@ button kbd {
   padding-top: 12px;
 }
 
-.standing-row {
+.authority-row {
   display: flex;
   gap: 22px;
   margin: 10px 0 8px;
 }
 
-.standing-row > div {
+.authority-row > div {
   display: flex;
   flex-direction: column;
 }
 
-.standing-row b.big {
+.authority-row b.big {
   font-size: 30px;
   line-height: 1;
   color: var(--accent);
 }
 
-.standing-row span {
+.authority-row span {
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -3470,7 +3470,7 @@ html.compact #panel:not(.open) #mission-mini {
   color: var(--danger);
 }
 
-html.compact #topbar .standing small {
+html.compact #topbar .authority small {
   display: none;
 }
 
@@ -4645,4 +4645,197 @@ html.compact #hint {
 
 html.compact .directive-grid .d-normal {
   border-bottom-color: #7fd39a;
+}
+
+/* --- Wards: a label at the middle of each district --- */
+.ward-labels {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.ward-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: rgba(var(--ink-rgb), 0.72);
+  color: var(--muted);
+  font: 600 11px/1.15 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ward-label small {
+  font: 500 10px var(--font);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--faint);
+}
+.ward-label[data-status='claimed'],
+.ward-label[data-status='developed'] {
+  color: var(--accent);
+  border-color: rgba(var(--accent-rgb), 0.6);
+}
+.ward-label[data-status='open'] {
+  color: var(--text);
+  border-color: var(--good);
+}
+.ward-label[data-status='open'] small {
+  color: var(--good);
+}
+.ward-label:hover {
+  background: rgba(var(--ink-rgb), 0.92);
+}
+
+/* --- Defence upgrade paths --- */
+.actions.paths .path-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pips {
+  display: inline-flex;
+  gap: 3px;
+}
+.pips i {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--border-strong);
+  transform: rotate(45deg);
+}
+.pips i.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* --- The virus tab: three branches of three traits --- */
+#virus .branches {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+#virus .branch h4 {
+  margin: 0 0 6px;
+  font: 600 12px var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+#virus .branch.favoured h4 {
+  color: var(--danger);
+}
+#virus .branch h4 em {
+  font-style: normal;
+  font-size: 10px;
+  margin-left: 4px;
+}
+#virus .branch ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+#virus .branch li {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--faint);
+}
+#virus .branch li.owned {
+  border-color: var(--danger);
+  color: var(--text);
+  background: rgba(255, 75, 85, 0.12);
+}
+#virus .branch li.next {
+  border-style: dashed;
+  border-color: var(--danger);
+  color: var(--muted);
+}
+#virus .bar.virus i {
+  background: var(--danger);
+}
+
+/* --- Policies: four trees --- */
+#policies .trees {
+  display: grid;
+  gap: 12px;
+}
+#policies .tree h4 {
+  margin: 0 0 6px;
+  font: 600 13px var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+#policies .tree h4 small {
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--faint);
+  font: 500 11px var(--font);
+  margin-left: 6px;
+}
+#policies .tree ol {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+#policies .tree li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--faint);
+}
+#policies .tree li span {
+  grid-column: 1 / -1;
+  font-size: 11.5px;
+}
+#policies .tree li.adopted {
+  border-color: rgba(var(--accent-rgb), 0.6);
+  color: var(--text);
+}
+#policies .tree li.next {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  color: var(--muted);
+}
+#policies .finisher {
+  font-size: 12px;
+  color: var(--faint);
+  margin: 4px 0 6px;
+}
+#policies .finisher.done {
+  color: var(--accent);
+}
+#army .council {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+#army .council h4 {
+  margin: 0 0 4px;
+}
+#army .council h4 small {
+  color: var(--faint);
+  font-weight: 500;
+  margin-left: 6px;
+}
+
+/* Seven tabs don't fit by name: only the open one shows its name; the rest are icons with tooltips. */
+#panel:not(.collapsed) .story-tabs button:not(.active):not(.collapse) span {
+  display: none;
 }

@@ -75,7 +75,7 @@ const TWILIGHT_GROUND = new Color(0xe0a080);
 /**
  * Everything on the ground: the map itself (unlit, tinted for the time of day), a shadow catcher,
  * the per-cell overlay for fog, directives and threat, the cordon line, then barricades and
- * checkpoints standing on it.
+ * checkpoints authority on it.
  */
 export class Ground {
   readonly marks = new Sketch({ renderOrder: 4 });

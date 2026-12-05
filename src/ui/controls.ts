@@ -1,10 +1,13 @@
+import { structureCost } from '../sim/structures.ts';
 import { pointInPolygon } from '../map/geom.ts';
 import type { Pt } from '../map/types.ts';
 import type { DebugOverlay, MapLayer, Renderer, Selection } from '../render/renderer.ts';
 import { isHqShelter, nodes } from '../sim/supplies.ts';
 import { PATROL_RADIUS } from '../sim/sim.ts';
 import type { Resource } from '../sim/types.ts';
+import type { RequestId } from '../sim/army.ts';
 import {
+  ARMY,
   COST,
   CREW,
   SUPPORT,
@@ -12,7 +15,6 @@ import {
   GUN_NEST,
   SIREN_PREVIEW_M,
   SQUAD,
-  STRUCTURES,
   WATCHTOWER,
   type StructureKind,
   type VehicleKind,
@@ -23,7 +25,7 @@ import { ABILITY as ABILITY_SPEC } from '../sim/config.ts';
 import type { AbilityId } from '../sim/abilities.ts';
 import { zombieClusters, type Hotspot } from '../sim/hotspots.ts';
 import type { Sim } from '../sim/sim.ts';
-import type { Find, Squad, Vehicle } from '../sim/world.ts';
+import type { Find, Squad, Structure, Vehicle } from '../sim/world.ts';
 import type { AgentSubject } from './agentcard.ts';
 import { baseFor, baseList } from '../sim/logistics.ts';
 import { settings } from './settings.ts';
@@ -37,7 +39,7 @@ import type { TrayKind } from './tray.ts';
 /** Tools from the Command tray: a click (or a drawn line or route) on the map. */
 export type CommandTool = 'fireworks' | 'firebreak' | 'closeBridge' | 'vaccinate' | 'fallback' | 'corridor' | 'patrol';
 export type Tool = 'select' | 'area' | 'barricade' | 'wall' | 'checkpoint' | 'squad' | 'demolish' | StructureKind | VehicleKind | RoleTool | CommandTool;
-export type PendingOrder = 'defend' | 'supply' | 'send-to' | 'drive' | 'route';
+export type PendingOrder = 'defend' | 'supply' | 'send-to' | 'army' | 'drive' | 'route';
 /** What a click on the map does for the selected units. */
 export type UnitMode = 'move' | 'escort' | 'patrol' | 'gather' | 'scout';
 export type CycleKind = 'alerts' | 'zombies' | 'squads' | 'shelters' | 'finds';
@@ -46,13 +48,14 @@ export type InfoSubject = { kind: 'alert'; alert: Hotspot } | { kind: 'find'; fi
 const TOOL_KEYS: Record<string, Tool> = {
   '1': 'select',
   '2': 'barricade',
+  '3': 'checkpoint',
   '4': 'squad',
   '5': 'demolish',
   '6': 'watchtower',
   '7': 'gunNest',
   '9': 'depot',
 };
-const STRUCTURE_TOOLS: ReadonlySet<Tool> = new Set(['watchtower', 'gunNest', 'depot', 'testingTent', 'fieldHospital', 'foodPoint', 'generator', 'noiseTrap']);
+const STRUCTURE_TOOLS: ReadonlySet<Tool> = new Set(['watchtower', 'gunNest', 'depot', 'testingTent', 'fieldHospital', 'foodPoint', 'generator', 'noiseTrap', 'requisition']);
 const BUILD_TOOLS: ReadonlySet<Tool> = new Set(['barricade', 'wall', 'checkpoint', 'demolish', ...STRUCTURE_TOOLS]);
 const ROLE_TOOLS: ReadonlySet<Tool> = new Set(['militia', 'sniper', 'k9']);
 const COMMAND_TOOLS: ReadonlySet<Tool> = new Set(['fireworks', 'firebreak', 'closeBridge', 'vaccinate', 'fallback', 'corridor', 'patrol']);
@@ -87,6 +90,7 @@ const TOOL_LABEL: Record<Tool, string> = {
   foodPoint: 'Food point',
   generator: 'Generator',
   noiseTrap: 'Noise trap',
+  requisition: 'Requisition post',
   car: 'Patrol car',
   van: 'Squad van',
   bus: 'Bus',
@@ -106,6 +110,7 @@ const STRUCTURE_PREVIEW: Record<StructureKind, { radius: number; color: number }
   foodPoint: { radius: 6, color: 0x7fd47f },
   generator: { radius: SUPPORT.generator.vision, color: 0xffe27a },
   noiseTrap: { radius: SIREN_PREVIEW_M / 2, color: 0xffa040 },
+  requisition: { radius: 6, color: 0xc9a26b },
 };
 const DEBUG_OVERLAYS: DebugOverlay[] = ['off', 'terrain', 'zombies', 'routes'];
 const ZOOM_PER_PIXEL = 0.0015;
@@ -153,12 +158,13 @@ const PAN_DIRECTION: Record<string, [number, number]> = {
 const TRAY_LABEL: Record<TrayKind, string> = {
   build: 'Build',
   units: 'Units',
+  command: 'Command',
 };
 
 function trayOf(tool: Tool): TrayKind | null {
   if (tool === 'demolish' || tool === 'select' || tool === 'area') return null;
   if (BUILD_TOOLS.has(tool)) return 'build';
-  if (COMMAND_TOOLS.has(tool)) return 'build';
+  if (COMMAND_TOOLS.has(tool)) return 'command';
   return 'units';
 }
 
@@ -199,7 +205,7 @@ const PATROL_COLOUR = 0x4ea8ff;
 const svgCursor = (svg: string, x: number, y: number, fallback: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${x} ${y}, ${fallback}`;
 const CURSOR = {
   move: svgCursor(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="M3 3l20 8-8.5 2.5L12 22z" fill="#f2a840" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="M3 3l20 8-8.5 2.5L12 22z" fill="#e8de34" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>',
     3,
     3,
     'crosshair',
@@ -284,12 +290,15 @@ export class Controls {
   debug: DebugOverlay = 'off';
   selection: Selection = null;
   pending: PendingOrder | null = null;
+  /** The Army request waiting for a target, when `pending` is 'army'. */
+  pendingRequest: RequestId | null = null;
   lasso: { x: number; y: number }[] | null = null;
   /** The circle being drawn, on the ground. */
   lassoArea: Pt[] | null = null;
   cycleKind: CycleKind = 'alerts';
   /** Called whenever tool, selection or pending order changes, so panels can re-render. */
   onChange: () => void = () => {};
+  onToggleArmy: () => void = () => {};
   onToggleCapabilities: () => void = () => {};
   /** Opens the situation report for an alert or find the player clicked. */
   onInfo: (subject: InfoSubject) => void = () => {};
@@ -307,7 +316,7 @@ export class Controls {
   layer: MapLayer | null = null;
   /** A supply route waiting for the player to pick its destination. */
   routeDraft: { from: string; resource: Resource } | null = null;
-  /** Base ref new units set out from: home unless the player picks another on the map. */
+  /** Base ref new units set out from: the command post unless the player picks another on the map. */
   spawnFrom = 'hq';
   /** Placements drawn but not yet confirmed (with the confirm setting on). */
   drafts: Draft[] = [];
@@ -443,6 +452,12 @@ export class Controls {
     this.routeDraft = { from, resource };
     if (this.layer !== 'supplies') this.toggleLayer('supplies');
     this.beginPending('route');
+  }
+
+  targetRequest(id: RequestId): void {
+    this.beginPending('army');
+    this.pendingRequest = id;
+    this.onChange();
   }
 
   flyTo(x: number, y: number): void {
@@ -844,8 +859,8 @@ export class Controls {
     }
     if (p?.mode === 'barricade') {
       const cost = this.sim.barricadeCost(p.x, p.y, g.x, g.y) * (p.fortified ? 2 : 1);
-      this.hoverCost = p.plan ? null : { materials: cost };
-      this.renderer.previewLine(p.x, p.y, g.x, g.y, p.plan || cost <= this.sim.world.stock.materials);
+      this.hoverCost = p.plan ? null : { supplies: cost };
+      this.renderer.previewLine(p.x, p.y, g.x, g.y, p.plan || cost <= this.sim.world.stock.supplies);
       return;
     }
     if (this.tool === 'corridor' || this.tool === 'patrol') {
@@ -876,7 +891,10 @@ export class Controls {
       const look = STRUCTURE_PREVIEW[this.tool as StructureKind];
       this.renderer.previewRadius(g.x, g.y, look.radius, look.color, this.sim.canBuild(g.x, g.y));
     } else if (this.pending === 'defend') this.renderer.previewRadius(g.x, g.y, SQUAD.leash, 0x4ea8ff);
-
+    else if (this.pending === 'army' && this.pendingRequest) {
+      const radius = this.pendingRequest === 'strike' ? ARMY.strike.radius : this.pendingRequest === 'drone' ? ARMY.drone.radius : 30;
+      this.renderer.previewRadius(g.x, g.y, radius, this.pendingRequest === 'strike' ? 0xff3030 : 0x8fd3ff);
+    }
   }
 
   private onUp(e: PointerEvent): void {
@@ -920,7 +938,7 @@ export class Controls {
           y0: p.y,
           x1: g.x,
           y1: g.y,
-          cost: { materials },
+          cost: { supplies: materials },
           fortified: p.fortified,
         });
       this.hoverCost = null;
@@ -971,6 +989,8 @@ export class Controls {
     if (alert) return this.onInfo({ kind: 'alert', alert });
     const find = this.renderer.findAtScreen(px, py);
     if (find) return this.onInfo({ kind: 'find', find });
+    const structure = this.structureAtScreen(px, py);
+    if (structure) return this.select({ kind: 'structure', structure });
     const shelter = this.renderer.shelterAtScreen(px, py);
     if (shelter) return this.select({ kind: 'shelter', shelter });
     const home = this.renderer.homeAtScreen(px, py);
@@ -1262,7 +1282,7 @@ export class Controls {
     this.select(null);
   }
 
-  /** The supply node under the pointer: a shelter, home's building, or a stocked structure. */
+  /** The supply node under the pointer: a shelter, the command post's building, or a stocked structure. */
   private nodeAtScreen(px: number, py: number, g: { x: number; y: number }): string | null {
     const w = this.sim.world;
     const shelter = this.renderer.shelterAtScreen(px, py) ?? this.sim.shelterAt(g.x, g.y);
@@ -1287,13 +1307,20 @@ export class Controls {
       const draft = this.routeDraft;
       this.routeDraft = null;
       if (!to) {
-        this.sim.world.say('info', 'warn', 'Click a building that holds supplies: a shelter, home or a depot');
+        this.sim.world.say('info', 'warn', 'Click a building that holds supplies: a shelter, the command post or a depot');
         return this.onChange();
       }
       const route = this.sim.addRoute(draft.from, to, draft.resource);
       if (route) this.select({ kind: 'route', route });
       else this.sim.world.say('info', 'warn', "A route can't start and end at the same place");
       return this.onChange();
+    }
+    if (order === 'army' && this.pendingRequest) {
+      const g = this.renderer.screenToGround(px, py);
+      this.sim.requestArmy(this.pendingRequest, g.x, g.y);
+      this.pendingRequest = null;
+      this.onChange();
+      return;
     }
     if (sel?.kind !== 'group') return this.onChange();
     const g = this.renderer.screenToGround(px, py);
@@ -1403,6 +1430,7 @@ export class Controls {
   /** Drops whatever is in progress: a pending order, a route, the current tool. */
   cancel(): void {
     this.pending = null;
+    this.pendingRequest = null;
     this.route = [];
     this.routePreview = null;
     this.renderer.clearPreview();
@@ -1440,7 +1468,7 @@ export class Controls {
       return;
     }
     if (draft.kind === 'point' && !this.canPlace(draft)) {
-      this.sim.world.say('info', 'warn', draft.tool === 'checkpoint' ? 'Checkpoints go on open ground near the cordon' : 'That needs open ground');
+      this.sim.world.say('info', 'warn', draft.tool === 'checkpoint' ? 'Checkpoints go on open ground near the cordon' : 'That needs open ground inside the cordon');
       return;
     }
     this.drafts.push(draft);
@@ -1499,7 +1527,7 @@ export class Controls {
     if (tool === 'squad') return this.sim.squadCost;
     if (tool === 'militia' || tool === 'sniper' || tool === 'k9') return this.sim.roleCost(tool);
     if (tool === 'checkpoint') return COST.checkpoint;
-    return STRUCTURES[tool].cost;
+    return structureCost(this.sim.world, tool);
   }
 
   get spawnRef(): string | undefined {
@@ -1510,7 +1538,7 @@ export class Controls {
   pickBase(ref: string): void {
     this.spawnFrom = ref;
     const b = baseList(this.sim.world).find((x) => x.ref === ref);
-    if (b) this.sim.world.say('info', 'info', `New units will set out from ${b.ref === 'hq' ? 'home' : b.name}`);
+    if (b) this.sim.world.say('info', 'info', `New units will set out from ${b.ref === 'hq' ? 'the command post' : b.name}`);
   }
 
   /**
@@ -1577,6 +1605,14 @@ export class Controls {
     for (const c of w.civilians) if (!c.dead && w.visible[w.grid.cellAt(c.x, c.y)] === 1) consider({ kind: 'civilian', who: c });
     for (const c of w.crews) if (!c.dead) consider({ kind: 'crew', who: c });
     return best;
+  }
+
+  private structureAtScreen(px: number, py: number): Structure | undefined {
+    return this.nearestOnScreen(
+      this.sim.world.structures.filter((s) => !s.dead && s.kind !== 'siren'),
+      px,
+      py,
+    );
   }
 
   private vehicleAtScreen(px: number, py: number): Vehicle | undefined {
@@ -1668,11 +1704,14 @@ export class Controls {
       case 'f':
         this.renderer.fit();
         break;
+      case 'm':
+        this.onToggleArmy();
+        break;
       case 'k':
         this.onToggleCapabilities();
         break;
       case 'l': {
-        const order: (MapLayer | null)[] = [null, 'supplies', 'threat', 'vision', 'plans'];
+        const order: (MapLayer | null)[] = [null, 'wards', 'supplies', 'threat', 'vision', 'plans'];
         this.toggleLayer(order[(order.indexOf(this.layer) + 1) % order.length] ?? null);
         break;
       }
@@ -1684,6 +1723,9 @@ export class Controls {
         break;
       case 'r':
         this.setTool(this.tool === 'area' ? 'select' : 'area');
+        break;
+      case 'c':
+        this.onTray('command');
         break;
       case 'o':
         this.debug = DEBUG_OVERLAYS[(DEBUG_OVERLAYS.indexOf(this.debug) + 1) % DEBUG_OVERLAYS.length];

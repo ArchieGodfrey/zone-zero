@@ -30,7 +30,7 @@ export const directiveAt = (w: World, x: number, y: number) => directiveAtCell(w
 
 export const intentFor = (d: Directive): Intent => (d === 'stay' || d === 'normal' ? 'home' : d);
 
-/** Makes a street civilian act on whatever directive covers where they're standing. */
+/** Makes a street civilian act on whatever directive covers where they're authority. */
 export function redirect(w: World, c: Civilian): void {
   // On an ordinary day, anyone done with the street (or shaken by a scare) heads home; errands
   // start only from home.

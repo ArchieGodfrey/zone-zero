@@ -1,17 +1,17 @@
 import { RESOURCES } from '../sim/types.ts';
 import { Previews, type PreviewKind } from '../render/previews.ts';
-import { ABILITY, BARRICADE, COST, CREW, GUN_NEST, SQUAD_ROLES, STRUCTURES, VEHICLES, WATCHTOWER, type VehicleKind } from '../sim/config.ts';
+import { ABILITY, BARRICADE, COST, CREW, GUN_NEST, SQUAD_ROLES, VEHICLES, WATCHTOWER, type VehicleKind } from '../sim/config.ts';
 import { UNLOCKS, type UnlockId } from '../sim/unlocks.ts';
 import { howToUnlock } from './unlocktext.ts';
 import type { Sim } from '../sim/sim.ts';
-import { STRUCTURE_TEXT } from '../sim/structures.ts';
+import { STRUCTURE_TEXT, structureCost } from '../sim/structures.ts';
 import type { Cost } from '../sim/types.ts';
 import { VEHICLE_TEXT } from '../sim/vehicles.ts';
 import type { Controls, Tool } from './controls.ts';
 import { costHtml, esc } from './dom.ts';
 import { affordable } from './drafts.ts';
 
-export type TrayKind = 'build' | 'units';
+export type TrayKind = 'build' | 'units' | 'command';
 
 interface Item {
   id: string;
@@ -40,9 +40,19 @@ const BUILD: Item[] = [
     name: 'Barricade',
     key: '2',
     blurb: 'Drag across a street',
-    tip: `Blocks people; zombies bash through (${BARRICADE.hp} HP a cell) only when going round is too far. ${COST.barricade.materials} materials per 3 m.`,
+    tip: `Blocks people; zombies bash through (${BARRICADE.hp} HP a cell) only when going round is too far. ${COST.barricade.supplies} supplies per 3 m.`,
     cost: () => COST.barricade,
     action: { tool: 'barricade' },
+  },
+  {
+    id: 'checkpoint',
+    preview: 'checkpoint',
+    name: 'Checkpoint',
+    key: '3',
+    blurb: 'Screens evacuees',
+    tip: 'Within 24 m of the cordon. Evacuees leave through it and carriers among them are caught.',
+    cost: () => COST.checkpoint,
+    action: { tool: 'checkpoint' },
   },
   {
     id: 'watchtower',
@@ -51,7 +61,7 @@ const BUILD: Item[] = [
     key: '6',
     blurb: `Sees ${WATCHTOWER.vision} m, day and night`,
     tip: STRUCTURE_TEXT.watchtower.effect,
-    cost: () => STRUCTURES.watchtower.cost,
+    cost: (sim) => structureCost(sim.world, 'watchtower'),
     action: { tool: 'watchtower' },
   },
   {
@@ -61,8 +71,17 @@ const BUILD: Item[] = [
     key: '7',
     blurb: `Shoots within ${GUN_NEST.range} m`,
     tip: `${STRUCTURE_TEXT.gunNest.effect}. Its gunfire draws zombies a little.`,
-    cost: () => STRUCTURES.gunNest.cost,
+    cost: (sim) => structureCost(sim.world, 'gunNest'),
     action: { tool: 'gunNest' },
+  },
+  {
+    id: 'requisition',
+    preview: 'requisition',
+    name: STRUCTURE_TEXT.requisition.name,
+    blurb: 'Earns supplies by day',
+    tip: `${STRUCTURE_TEXT.requisition.effect}. No defence of its own: earn more, or defend more tonight.`,
+    cost: (sim) => structureCost(sim.world, 'requisition'),
+    action: { tool: 'requisition' },
   },
   {
     id: 'depot',
@@ -71,7 +90,7 @@ const BUILD: Item[] = [
     key: '9',
     blurb: 'A forward base',
     tip: STRUCTURE_TEXT.depot.effect,
-    cost: () => STRUCTURES.depot.cost,
+    cost: (sim) => structureCost(sim.world, 'depot'),
     action: { tool: 'depot' },
   },
   {
@@ -79,8 +98,8 @@ const BUILD: Item[] = [
     preview: 'barricade',
     name: 'Fortified wall',
     blurb: 'A barricade twice as strong',
-    tip: `Drag across a street. Holds twice as long as a barricade. ${COST.barricade.materials * 2} materials per 3 m.`,
-    cost: () => ({ materials: COST.barricade.materials * 2 }),
+    tip: `Drag across a street. Holds twice as long as a barricade. ${COST.barricade.supplies * 2} supplies per 3 m.`,
+    cost: () => ({ supplies: COST.barricade.supplies * 2 }),
     unlock: 'fortifiedWall',
     action: { tool: 'wall' },
   },
@@ -91,7 +110,7 @@ const BUILD: Item[] = [
       name: STRUCTURE_TEXT[k].name,
       blurb: UNLOCKS[k].effect.split(':')[0],
       tip: STRUCTURE_TEXT[k].effect,
-      cost: () => STRUCTURES[k].cost,
+      cost: (sim) => structureCost(sim.world, k),
       unlock: k,
       action: { tool: k },
     }),
@@ -180,7 +199,6 @@ const UNITS: Item[] = [
   ),
 ];
 
-/** Plans and tools that need no building of their own. */
 const COMMAND: Item[] = [
   {
     id: 'radio',
@@ -266,8 +284,8 @@ const COMMAND: Item[] = [
   },
 ];
 
-const ITEMS: Record<TrayKind, Item[]> = { build: [...BUILD, ...COMMAND], units: UNITS };
-const TITLE: Record<TrayKind, string> = { build: 'Build', units: 'Units' };
+const ITEMS: Record<TrayKind, Item[]> = { build: BUILD, units: UNITS, command: COMMAND };
+const TITLE: Record<TrayKind, string> = { build: 'Build', units: 'Units', command: 'Command' };
 
 /**
  * The card tray above the dock for building and recruiting: each card has a spinning model,
@@ -327,6 +345,19 @@ export class Tray {
     return !i.unlock || this.sim.unlocked(i.unlock);
   }
 
+  /** The Command tray only appears once there is something in it. */
+  syncDock(): void {
+    const button = document.querySelector<HTMLElement>('[data-tray="command"]');
+    if (!button) return;
+    const any = COMMAND.some((i) => i.unlock && this.sim.unlocked(i.unlock));
+    if (button.hidden === !any) return;
+    button.hidden = !any;
+    if (any) {
+      button.classList.add('fresh');
+      setTimeout(() => button.classList.remove('fresh'), 6000);
+    }
+  }
+
   get current(): TrayKind | null {
     return this.open;
   }
@@ -336,7 +367,7 @@ export class Tray {
     for (const b of document.querySelectorAll<HTMLElement>('[data-tray]')) b.classList.toggle('open', b.dataset.tray === this.open);
     this.root.hidden = this.open === null;
     if (!this.open) return;
-    // Each time recruiting starts, units default to leaving from home.
+    // Each time recruiting starts, units default to leaving from the command post.
     if (this.open === 'units') this.controls.spawnFrom = 'hq';
     // Anything not yet earned stays out of the tray.
     const later = ITEMS[this.open].filter((i) => !this.inReach(i));
@@ -345,7 +376,7 @@ export class Tray {
       ? `<button class="tray-card more" data-more data-tip="See what is still to earn, and how (K)"><span class="card-glyph">+${later.length}</span>
           <b>To earn</b><span class="blurb">${later.length} more in the capabilities tree</span></button>`
       : '';
-    this.root.innerHTML = `<header><h3>${TITLE[this.open]}</h3><span class="hq-stock" data-tip="Every order is paid from your home settlement's store. Lorries keep it topped up from the others"></span></header>
+    this.root.innerHTML = `<header><h3>${TITLE[this.open]}</h3><span class="hq-stock" data-tip="Every order is paid from the command post's store. Lorries keep it topped up from other buildings"></span></header>
       <div class="cards">${items
         .map(
           (i) => `<button class="tray-card" data-item="${i.id}">
@@ -361,9 +392,10 @@ export class Tray {
   }
 
   update(): void {
+    this.syncDock();
     if (!this.open) return;
     const stock = this.root.querySelector('.hq-stock');
-    const html = `Home ${costHtml(Object.fromEntries(RESOURCES.map((r) => [r, Math.floor(this.sim.world.stock[r])])))}`;
+    const html = `Command post ${costHtml(Object.fromEntries(RESOURCES.map((r) => [r, Math.floor(this.sim.world.stock[r])])))}`;
     if (stock && stock.innerHTML !== html) stock.innerHTML = html;
     this.previews ??= new Previews(PREVIEW_W, PREVIEW_H);
     const seconds = performance.now() / 1000;

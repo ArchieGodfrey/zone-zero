@@ -4,7 +4,7 @@ import { RESOURCES, emptyStock, type Resource, type Stock } from './types.ts';
 import type { Shelter, Structure, SupplyJob, SupplyRoute, Vehicle, World } from './world.ts';
 
 /**
- * Local supplies. Every building holds its own store (home's is `World.stock`, which
+ * Local supplies. Every building holds its own store (the command post's is `World.stock`, which
  * pays for orders); stores only run down. Lorries move surplus to wherever is short by themselves,
  * and the player can steer them with per-building priorities and standing routes.
  *
@@ -25,21 +25,20 @@ const STOCKED_STRUCTURES = new Set(['depot', 'gunNest', 'fieldHospital', 'foodPo
 
 export const isHqShelter = (w: World, s: Shelter) => w.hqBuilding?.kind === 'shelter' && w.hqBuilding.id === s.id;
 
-/** The store a shelter draws on: its own, or home's if it is home. */
+/** The store a shelter draws on: its own, or the command post's if it is the command post. */
 export const storeOf = (w: World, s: Shelter): Stock => (isHqShelter(w, s) ? w.stock : s.store);
 
 /** Fills a shelter's store for its kind and size, once it opens. */
 export function stockShelter(w: World, s: Shelter): void {
   const into = storeOf(w, s);
-  into.rations += Math.round(s.capacity * LARDER_RATIONS);
+  into.supplies += Math.round(s.capacity * LARDER_RATIONS);
   for (const [r, perPlace] of Object.entries(STORES[s.kind] ?? {}) as [Resource, number][]) into[r] += Math.round(s.capacity * perPlace);
 }
 
 export function nodes(w: World): SupplyNode[] {
-  const out: SupplyNode[] = [{ ref: 'hq', name: 'Home', x: w.hq.x, y: w.hq.y, store: w.stock, cell: w.grid.nearestOpen(w.grid.cellAt(w.hq.x, w.hq.y), 8) }];
+  const out: SupplyNode[] = [{ ref: 'hq', name: 'Command post', x: w.hq.x, y: w.hq.y, store: w.stock, cell: w.grid.nearestOpen(w.grid.cellAt(w.hq.x, w.hq.y), 8) }];
   for (const s of w.shelters) {
-    // Only buildings you hold: an unclaimed shop's shelves are its own until a squad clears it.
-    if (!s.active || !s.secured || s.overrun || isHqShelter(w, s)) continue;
+    if (!s.active || !s.discovered || s.overrun || isHqShelter(w, s)) continue;
     const door = s.doors.find((d) => w.grid.open(d)) ?? s.doors[0];
     out.push({ ref: `s:${s.id}`, name: s.name, x: s.x, y: s.y, store: s.store, cell: w.grid.nearestOpen(door, 6) });
   }
@@ -69,7 +68,7 @@ function baseWant(w: World, ref: string, r: Resource): number {
   if (kind === 's') {
     const s = w.shelters[id];
     if (!s) return 0;
-    if (r === 'rations') return Math.ceil((s.occupants + s.incubating.length) * SHELTER.rationsPerOccupantPerSec * SUPPLY.rationHorizon);
+    if (r === 'supplies') return Math.ceil((s.occupants + s.incubating.length) * SHELTER.rationsPerOccupantPerSec * SUPPLY.rationHorizon);
     if (r === 'medicine') return s.treatment ? SUPPLY.shelterMedicine : 0;
     if (r === 'ammo') return s.guards > 0 ? SUPPLY.shelterAmmo : 0;
     return 0;
@@ -80,7 +79,7 @@ function baseWant(w: World, ref: string, r: Resource): number {
     if (d.kind === 'depot') return SUPPLY.depot[r];
     return SUPPLY.structure[d.kind]?.[r] ?? 0;
   }
-  if (kind === 'v') return r === 'fuel' ? SUPPLY.strandedFuel : 0;
+  if (kind === 'v') return r === 'supplies' ? SUPPLY.strandedFuel : 0;
   return 0;
 }
 
@@ -89,7 +88,7 @@ export const wantOf = (w: World, ref: string, r: Resource) => baseWant(w, ref, r
 /** How long a shelter's food lasts at its current headcount, in seconds (Infinity if nobody eats). */
 export function foodLasts(w: World, s: Shelter): number {
   const people = s.occupants + s.incubating.length;
-  return people === 0 ? Infinity : storeOf(w, s).rations / (people * SHELTER.rationsPerOccupantPerSec);
+  return people === 0 ? Infinity : storeOf(w, s).supplies / (people * SHELTER.rationsPerOccupantPerSec);
 }
 
 /** Buildings short of something they want, worst first, for the top bar and the Supplies layer. */
@@ -297,19 +296,22 @@ export function topUpUnits(w: World): void {
   }
   for (const v of w.vehicles) {
     if (v.dead) continue;
-    const want = [{ r: 'fuel' as Resource, missing: FUEL_TANK - v.fuel }];
+    const want = [{ r: 'supplies' as Resource, missing: FUEL_TANK - v.fuel }];
     if (v.kind === 'car') want.push({ r: 'ammo', missing: CAR_AMMO - v.ammo });
     if (want.every((x) => x.missing < 1)) continue;
     const got = resupply(w, v, want);
-    v.fuel += got.fuel ?? 0;
+    v.fuel += got.supplies ?? 0;
     v.ammo += got.ammo ?? 0;
     if (v.fuel > 0) v.stranded = false;
   }
 }
 
+const STRUCTURE_RUNNING_SUPPLIES = 20;
+
 /** Starting stock for a structure: whatever of its consumable went into building it. */
 export function stockStructure(s: Structure, cost: Partial<Stock>): void {
   const keep = STOCKED_STRUCTURES.has(s.kind) && s.kind !== 'depot';
   if (!keep) return;
-  for (const r of RESOURCES) if (r !== 'materials') s.store[r] += cost[r] ?? 0;
+  // Ammo and medicine go into it whole; of the supplies, only enough to run on (a generator's fuel).
+  for (const r of RESOURCES) s.store[r] += r === 'supplies' ? Math.min(cost[r] ?? 0, STRUCTURE_RUNNING_SUPPLIES) : (cost[r] ?? 0);
 }

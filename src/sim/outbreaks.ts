@@ -1,3 +1,5 @@
+import { VIRUS } from './config.ts';
+import { evolve } from './virus.ts';
 import type { Point, World } from './world.ts';
 
 /** An exact site covers the spot itself; reports from the fog cover a search area around it. */
@@ -29,7 +31,7 @@ export function reportOutbreak(w: World, at: Point, seen: boolean): void {
   const off = seen ? 0 : REPORT_JITTER_M * Math.sqrt(w.rng.next());
   const x = at.x + Math.cos(a) * off;
   const y = at.y + Math.sin(a) * off;
-  w.outbreaks.push({ x, y, t: w.t, place: w.places.describe(x, y), radius, precise: seen, contained: false, quietSince: w.t, trueX: at.x, trueY: at.y, known: seen });
+  w.outbreaks.push({ x, y, t: w.t, place: w.places.describe(x, y), radius, precise: seen, contained: false, quietSince: w.t, trueX: at.x, trueY: at.y });
 }
 
 /** Whether anything at a point is in view right now. */
@@ -41,7 +43,6 @@ export function updateOutbreaks(w: World, dt: number): void {
   w.outbreakTimer = CHECK_EVERY_S;
   for (const o of w.outbreaks) {
     if (o.contained) continue;
-    if (!o.known) discover(w, o);
     let active = false;
     w.zombieHash.forEachWithin(o.x, o.y, o.radius + SITE_MARGIN_M, (z) => {
       if (!z.dead) active = true;
@@ -52,23 +53,9 @@ export function updateOutbreaks(w: World, dt: number): void {
     }
     if (w.t - o.quietSince < CONTAIN_S) continue;
     o.contained = true;
-    if (o.known) w.say('outbreak', 'good', `Outbreak ${o.place} contained`, o);
+    evolve(w, VIRUS.points.contained);
+    w.say('outbreak', 'good', `Outbreak ${o.place} contained`, o);
   }
 }
 
-/** Outbreaks the player knows of and that are still running: the only ones shown anywhere. */
-export const activeOutbreaks = (w: World) => w.outbreaks.filter((o) => o.known && !o.contained);
-export const knownOutbreaks = (w: World) => w.outbreaks.filter((o) => o.known);
-
-/** Found when its spot comes into view, or one of its zombies is seen. */
-function discover(w: World, o: World['outbreaks'][number]): void {
-  let seen = seenAt(w, { x: o.trueX, y: o.trueY });
-  if (!seen) {
-    w.zombieHash.forEachWithin(o.trueX, o.trueY, o.radius + SITE_MARGIN_M, (z) => {
-      if (!z.dead && z.visible) seen = true;
-    });
-  }
-  if (!seen) return;
-  Object.assign(o, { known: true, precise: true, x: o.trueX, y: o.trueY, radius: EXACT_RADIUS_M, place: w.places.describe(o.trueX, o.trueY) });
-  w.say('outbreak', 'danger', `Outbreak found ${o.place}`, o);
-}
+export const activeOutbreaks = (w: World) => w.outbreaks.filter((o) => !o.contained);

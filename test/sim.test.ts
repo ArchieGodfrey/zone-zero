@@ -2,24 +2,30 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { buildGrid } from '../src/map/grid.ts';
 import type { Pt } from '../src/map/types.ts';
-import { CAMPAIGN, CLOCK, CURE, FUEL_TANK, HOME, SQUAD, TICK, VEHICLES } from '../src/sim/config.ts';
+import { ARMY, CAMPAIGN, CLOCK, CURE, DEFENCE, FUEL_TANK, GUN_NEST, HOME, SQUAD, TICK, VEHICLES, VIRUS, WARDS } from '../src/sim/config.ts';
 import { isHqShelter, storeOf } from '../src/sim/supplies.ts';
 import { researchBlocker } from '../src/sim/progress.ts';
+import { completeStructure, updateStructures } from '../src/sim/structures.ts';
+import { chargeUpkeep, nestReload, refundOf } from '../src/sim/defences.ts';
 import { clearSeconds } from '../src/sim/clearing.ts';
 import { createSquad } from '../src/sim/squads.ts';
-import { grantForBlueprint, grantForBuilding, grantPending } from '../src/sim/unlocks.ts';
-import { mastOf } from '../src/sim/radio.ts';
-import { updateSetPieces } from '../src/sim/setpieces.ts';
-import { fire } from '../src/sim/combat.ts';
+import { grantForBuilding, grantPending } from '../src/sim/unlocks.ts';
+import { updateSetPieces, waveRoute } from '../src/sim/setpieces.ts';
+import { fire, killZombie } from '../src/sim/combat.ts';
+import { evolve, investing, mutate } from '../src/sim/virus.ts';
+import { infect } from '../src/sim/civilians.ts';
 import { baseList } from '../src/sim/logistics.ts';
 import { reportOutbreak } from '../src/sim/outbreaks.ts';
 import { alerts } from '../src/sim/hotspots.ts';
 import { atHome } from '../src/sim/director.ts';
 import { computeVision } from '../src/sim/vision.ts';
-import { damageShelter, maxHp, refreshAccepting } from '../src/sim/shelters.ts';
-import { createVehicle } from '../src/sim/vehicles.ts';
-import { Sim } from '../src/sim/sim.ts';
-import type { Civilian, Find, Home, Shelter } from '../src/sim/world.ts';
+import { compliance, heldWards, wardAt } from '../src/sim/wards.ts';
+import { wardsNeeded } from '../src/sim/policies.ts';
+import { reliefDay } from '../src/sim/councils.ts';
+import { addPanic } from '../src/sim/panic.ts';
+import { damageShelter, maxHp } from '../src/sim/shelters.ts';
+import { orderCost, Sim } from '../src/sim/sim.ts';
+import type { Civilian, Find, Home, Shelter, Ward } from '../src/sim/world.ts';
 
 const DAY_SECONDS = (24 * 60) / CLOCK.minutesPerSecond;
 import { BLOCK, gridTown } from './fixtures.ts';
@@ -50,14 +56,6 @@ function clearOutbreak(sim: Sim): void {
   for (const h of w.homes) h.incubating = [];
 }
 
-/** Every building held, the whole map seen and every outbreak contained. */
-function reclaimAll(sim: Sim): void {
-  const w = sim.world;
-  for (const s of w.shelters) if (s.active) s.secured = true;
-  w.explored.fill(1);
-  for (const o of w.outbreaks) o.contained = true;
-}
-
 /** Clears the outbreak but hides one long-term carrier indoors, so the day stays open. */
 function keepDayOpen(sim: Sim): void {
   const w = sim.world;
@@ -80,14 +78,6 @@ const square = (x: number, y: number, r: number): Pt[] => [
   [x - r, y + r],
 ];
 
-/** Makes a building one of your settlements, as clearing it would. */
-const claim = (sim: Sim, s: Shelter) => {
-  s.secured = true;
-  s.discovered = true;
-  refreshAccepting(sim.world, s);
-  return s;
-};
-
 /** A squad standing on the street outside one of a building's doors. */
 const squadAtDoor = (sim: Sim, s: Shelter) => {
   const w = sim.world;
@@ -107,12 +97,11 @@ describe('campaign', () => {
     const w = sim.world;
     assert.equal(w.status, 'preparing');
     assert.ok(atHome(w) > 0);
-    assert.ok(w.zombies.length >= CAMPAIGN.visibleZombies, 'the outbreak, and the dead already walking the city');
-    assert.ok(w.outbreaks.every((o) => !o.known), 'nobody has seen the outbreak yet');
-    assert.ok(w.shelters.some((s) => s.secured && s.occupants > 0), 'the survivors start in their settlement');
+    assert.equal(w.zombies.length, CAMPAIGN.visibleZombies);
     const carriers = w.homes.reduce((n, h) => n + h.incubating.length, 0);
     const dormant = Math.round(w.startPopulation * CAMPAIGN.dormantShare);
     assert.ok(carriers > 0 && carriers <= CAMPAIGN.hiddenCarriers + dormant, 'carriers near the outbreak, and some scattered across the city');
+    assert.ok(w.briefing.join(' ').includes(w.outbreaks[0].place));
     const explored = w.explored.reduce((n, v) => n + v, 0);
     assert.ok(explored > 0 && explored < w.explored.length / 2, 'most of the map starts unexplored');
 
@@ -124,11 +113,12 @@ describe('campaign', () => {
     assert.equal(w.status, 'running');
   });
 
-  it('falls dark at night, when the virus mutates and new nests break out', () => {
+  it('falls dark at night, when the virus mutates (if it has earned it) and new nests break out', () => {
     const sim = newSim();
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
+    evolve(w, 100);
     assert.equal(w.dark, 0);
     const toNightfall = (CLOCK.nightfall - CLOCK.startMinute) / CLOCK.minutesPerSecond;
     run(sim, toNightfall + 1);
@@ -138,89 +128,78 @@ describe('campaign', () => {
     assert.ok(w.events.entries.some((e) => e.kind === 'nightfall'));
   });
 
-  it('starts a new day at dawn, without pausing', () => {
+  it('reviews the day at dawn: authority, upkeep and ward pay, without pausing', () => {
     const sim = newSim();
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
     w.t = DAY_SECONDS - TICK / 2;
     w.nightfallsSeen = 1;
+    const authority = w.authority;
     sim.step(TICK);
     assert.equal(w.stage, 1);
+    assert.notEqual(w.authority, authority);
     assert.equal(w.dayStartTick, w.ticks);
-    assert.equal(w.status, 'running');
+    assert.equal(w.status, 'running', 'dawn never pauses the game');
   });
 
-  it('is won by rescue once the mast has made contact and is held until the flight lands', () => {
+  it('is won when the relief column arrives', () => {
     const sim = newSim();
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
-    const mast = mastOf(w);
-    assert.ok(mast && mast.landmark === 'radio', 'a mast is chosen at the start');
-    assert.equal(sim.radio('repair'), false, 'not before it is claimed');
-    claim(sim, mast);
-    w.stock.materials = 1000;
-    w.stock.fuel = 1000;
-    assert.equal(sim.radio('broadcast'), false, 'steps go in order');
-    assert.ok(sim.radio('repair'));
-    assert.ok(sim.radio('power'));
-    assert.ok(sim.radio('broadcast'));
-    w.t = w.radio.rescueAt - TICK / 2;
-    run(sim, 1);
+    w.stage = CAMPAIGN.reliefDay - 2;
+    w.nightfallsSeen = CAMPAIGN.reliefDay - 1;
+    w.t = (CAMPAIGN.reliefDay - 1) * DAY_SECONDS - TICK / 2;
+    sim.step(TICK);
     assert.equal(w.status, 'won');
-    assert.equal(w.winRoute, 'rescue');
+    assert.equal(w.eradicated, false);
   });
 
-  it('loses contact when the mast falls', () => {
-    const sim = newSim();
-    const w = sim.world;
-    sim.begin();
-    keepDayOpen(sim);
-    const mast = mastOf(w) as Shelter;
-    claim(sim, mast);
-    w.stock.materials = 1000;
-    w.stock.fuel = 1000;
-    sim.radio('repair');
-    sim.radio('power');
-    sim.radio('broadcast');
-    mast.secured = false;
-    run(sim, 1);
-    assert.equal(w.radio.contactAt, -1);
-    assert.equal(w.radio.repaired, false);
-  });
-
-  it('is won by reclaiming enough of the district', () => {
+  it('is won early by eradicating the infection, but not on day 1', () => {
     const sim = newSim();
     const w = sim.world;
     sim.begin();
     clearOutbreak(sim);
     run(sim, 1.1);
     assert.equal(w.status, 'running');
-    reclaimAll(sim);
+    w.stage = CAMPAIGN.eradicationFromDay - 1;
     run(sim, 1.1);
     assert.equal(w.status, 'won');
-    assert.equal(w.winRoute, 'reclaim');
+    assert.ok(w.eradicated);
   });
 
-  it('is lost when the last settlement falls', () => {
+  it('is not lost to breaches, but is lost when every ward you held has fallen', () => {
     const sim = newSim();
     const w = sim.world;
     sim.begin();
+    keepDayOpen(sim);
+    w.day.breaches = 100;
     run(sim, 1.1);
     assert.equal(w.status, 'running');
-    for (const s of w.shelters) if (s.secured) damageShelter(w, s, maxHp(w, s) * 10);
+    for (const ward of w.wards) ward.status = 'unclaimed';
+    run(sim, 1.1);
+    assert.equal(w.status, 'lost');
+  });
+
+  it('is lost when too few people are left to save', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    for (const h of w.homes) h.residents = 0;
+    w.civilians = [];
     run(sim, 1.1);
     assert.equal(w.status, 'lost');
   });
 });
 
 describe('vision', () => {
-  it('only shows zombies something can see', () => {
+  it('only shows zombies something can see; a recon drone reveals them and counts as evidence', () => {
     const sim = newSim();
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
+    w.stage = 1;
     const far = w.homes.filter((h) => h.active).reduce((a, b) => (Math.hypot(a.x - w.hq.x, a.y - w.hq.y) > Math.hypot(b.x - w.hq.x, b.y - w.hq.y) ? a : b));
     for (const h of w.homes) h.residents = 0;
     w.civilians = [];
@@ -229,12 +208,11 @@ describe('vision', () => {
     z.speed = 0;
     computeVision(w);
     assert.equal(z.visible, false);
-    const squad = sim.placeSquad(w.hq.x, w.hq.y) ?? w.squads[0];
-    squad.inside = false;
-    squad.x = z.x + 10;
-    squad.y = z.y;
+    w.authority = 100;
+    assert.ok(sim.requestArmy('drone', z.x, z.y));
     computeVision(w);
     assert.ok(z.visible && z.seen);
+    assert.ok(w.authority > 100 - ARMY.drone.cost, 'the sighting earned authority back');
   });
 
   it('shrinks at night', () => {
@@ -251,8 +229,27 @@ describe('vision', () => {
 });
 
 describe('virus', () => {
-  it('mutates in a seeded order', () => {
-    assert.deepEqual(newSim(7).world.mutationOrder, newSim(7).world.mutationOrder);
+  it('favours one branch, seeded, and buys its next trait at nightfall once it has the points', () => {
+    assert.equal(newSim(7).world.virus.favourite, newSim(7).world.virus.favourite);
+    const sim = newSim();
+    const w = sim.world;
+    const plan = investing(w);
+    assert.ok(plan && plan.branch === w.virus.favourite);
+    mutate(w);
+    assert.equal(w.mutations.length, 0, 'not without the points');
+    evolve(w, plan.next.cost);
+    mutate(w);
+    assert.deepEqual(w.mutations, [plan.next.id]);
+    assert.equal(w.virus.points, 0);
+  });
+
+  it('feeds on failures and is starved by containment', () => {
+    const w = newSim().world;
+    const c = w.spawnCivilian(w.hq.x, w.hq.y, 'idle');
+    infect(w, c);
+    assert.ok(w.virus.points > 0);
+    evolve(w, VIRUS.points.contained * 10);
+    assert.equal(w.virus.points, 0, 'never below nothing');
   });
 
   it('brutes take two hits', () => {
@@ -281,74 +278,56 @@ describe('exploration', () => {
       y: w.hq.y,
       cell: w.grid.cellAt(w.hq.x, w.hq.y),
       homeId: 0,
-      cache: { materials: 77 },
+      cache: { supplies: 77 },
       survivors: 0,
       equipment: null,
-      blueprint: null,
       discovered: false,
       collected: false,
     };
     w.finds = [cache];
     computeVision(w);
     assert.ok(cache.discovered);
-    const materials = w.stock.materials;
     if (w.squads.length === 0) sim.placeSquad(w.hq.x, w.hq.y);
     w.squads[0].x = w.hq.x;
     w.squads[0].y = w.hq.y;
     sim.step(TICK);
     assert.ok(cache.collected);
-    assert.ok(w.stock.materials >= materials + 77);
+    assert.equal(w.stats.gathered.supplies, 77);
   });
 
   it('hides finds across the map from the start', () => {
     assert.ok(newSim().world.finds.length > 0);
   });
+});
 
-  it('gets an abandoned vehicle running when a squad reaches it', () => {
+describe('army', () => {
+  it('refuses requests you lack the authority or priority for', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    w.authority = 0;
+    assert.equal(sim.requestArmy('airdrop'), false);
+  });
+
+  it('air strikes destroy everything in the blast, people included, after a warning', () => {
     const sim = newSim();
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
-    const cell = w.grid.nearestOpen(w.grid.cellAt(w.hq.x, w.hq.y), 10);
-    w.finds = [
-      { id: 998, kind: 'vehicle', vehicle: 'van', x: w.grid.centreX(cell), y: w.grid.centreY(cell), cell, homeId: -1, cache: {}, survivors: 0, equipment: null, blueprint: null, discovered: true, collected: false },
-    ];
-    const vans = w.vehicles.filter((v) => v.kind === 'van').length;
-    createSquad(w, w.grid.centreX(cell), w.grid.centreY(cell));
-    sim.step(TICK);
-    assert.equal(w.vehicles.filter((v) => v.kind === 'van').length, vans + 1);
-  });
-
-  it('chooses an armoury and a fuel depot away from home, and pays each out once when cleared', () => {
-    const map = gridTown(600, true);
-    const sim = new Sim(map, buildGrid(map), 1);
-    sim.world.vehicles = sim.world.vehicles.filter((v) => v.kind === 'lorry');
-    sim.world.traffic = [];
-    const w = sim.world;
-    sim.begin();
-    keepDayOpen(sim);
-    const armoury = w.shelters.find((s) => s.landmark === 'armoury');
-    const depot = w.shelters.find((s) => s.landmark === 'depot');
-    assert.ok(armoury && depot, 'both are placed');
-    assert.notEqual(armoury, depot);
-    for (const s of [armoury, depot]) assert.ok(Math.hypot(s.x - w.hq.x, s.y - w.hq.y) >= Math.min(180, w.map.size * 0.25));
-
-    armoury.occupants = 0;
-    armoury.incubating = [];
-    sim.clearBuilding([squadAtDoor(sim, armoury)], armoury);
-    run(sim, clearSeconds(armoury) + 40);
-    assert.ok(armoury.secured);
-    assert.ok(armoury.store.ammo >= 300, `ammo ${armoury.store.ammo}`);
-    assert.ok(sim.unlocked('sniper') || w.pendingUnlocks.has('sniper'));
-
-    const vehicles = w.vehicles.length;
-    depot.occupants = 0;
-    depot.incubating = [];
-    sim.clearBuilding([squadAtDoor(sim, depot)], depot);
-    run(sim, clearSeconds(depot) + 40);
-    assert.ok(depot.secured);
-    assert.equal(w.vehicles.length, vehicles + 2);
-    assert.ok(depot.landmarkClaimed);
+    w.stage = 1;
+    w.authority = 1000;
+    w.squads = [];
+    for (const s of w.shelters) s.guards = 0;
+    const z = w.spawnZombie(w.hq.x + 5, w.hq.y);
+    z.speed = 0;
+    const c = w.spawnCivilian(w.hq.x - 5, w.hq.y, 'home');
+    c.speed = 0;
+    assert.ok(sim.requestArmy('strike', w.hq.x, w.hq.y));
+    run(sim, ARMY.strike.delay - 1);
+    assert.equal(z.dead, false);
+    run(sim, 2);
+    assert.ok(z.dead);
+    assert.ok(w.stats.strikeCasualties > 0);
   });
 });
 
@@ -372,6 +351,7 @@ describe('determinism', () => {
       civilians: sum(w.civilians.map((c) => c.x * 3 + c.y)),
       residents: w.homes.reduce((n, h) => n + h.residents, 0),
       stock: w.stock,
+      authority: w.authority.toFixed(6),
     });
   };
 
@@ -422,7 +402,7 @@ describe('homes and directives', () => {
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
-    const market = claim(sim, shelter(sim, 'supermarket'));
+    const market = shelter(sim, 'supermarket');
     const home = w.homes
       .filter((h) => h.active && h.residents > 3)
       .reduce((a, b) => (Math.hypot(a.x - market.x, a.y - market.y + 120) < Math.hypot(b.x - market.x, b.y - market.y + 120) ? a : b));
@@ -443,7 +423,8 @@ describe('homes and directives', () => {
     w.civilians = [];
     w.vehicles = [];
     const door = home.doors.find((d) => w.grid.open(d) && w.homeDoorOf[d] === home.id) ?? home.doors[0];
-    for (let i = 0; i < 3; i++) w.spawnZombie(w.grid.centreX(door), w.grid.centreY(door));
+    // Rooted to the door, so nothing louder elsewhere draws them off.
+    for (let i = 0; i < 3; i++) w.spawnZombie(w.grid.centreX(door), w.grid.centreY(door)).speed = 0;
     run(sim, HOME.maxHp / 3 + 2);
     assert.ok(home.breached);
     assert.ok(w.stats.homesBreached >= 1);
@@ -469,9 +450,9 @@ describe('shelters', () => {
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
-    const hospital = claim(sim, shelter(sim, 'hospital'));
+    const hospital = shelter(sim, 'hospital');
     assert.ok(hospital.treatment, 'hospitals treat from the start');
-    const market = claim(sim, shelter(sim, 'supermarket'));
+    const market = shelter(sim, 'supermarket');
     const civ = (incubation: number): Civilian => {
       const c = w.spawnCivilian(0, 0, 'shelter');
       c.incubation = incubation;
@@ -494,9 +475,10 @@ describe('shelters', () => {
     assert.equal(w.samples, samples + 1, 'and isolating them gives the lab a sample');
   });
 
-  it('starts with a squad of its own', () => {
+  it('deploys the stationed squad when a police station opens', () => {
     const sim = newSim();
-    assert.ok(sim.world.squads.length >= 1, 'the settlement has its own squad');
+    assert.ok(sim.world.squads.length >= 1);
+    assert.ok(sim.world.events.entries.some((e) => e.kind === 'squad-deployed'));
   });
 
   it('feeds each shelter from its own store, which runs down and then goes hungry', () => {
@@ -506,14 +488,14 @@ describe('shelters', () => {
     keepDayOpen(sim);
     w.vehicles = [];
     const market = shelter(sim, 'supermarket');
-    assert.ok(market.store.rations > market.capacity, 'a supermarket starts well stocked');
+    assert.ok(market.store.supplies > market.capacity, 'a supermarket starts well stocked');
     const school = w.shelters.find((s) => s.kind !== 'supermarket' && s.active && !isHqShelter(w, s));
     assert.ok(school);
     school.occupants = 50;
-    school.store.rations = 1;
-    const before = market.store.rations;
+    school.store.supplies = 1;
+    const before = market.store.supplies;
     run(sim, 15);
-    assert.equal(market.store.rations, before, 'nobody in the supermarket eats its food');
+    assert.equal(market.store.supplies, before, 'nobody in the supermarket eats its food');
     assert.ok(school.hungry, 'the empty shelter goes hungry');
     run(sim, 30);
     assert.ok(school.occupants < 50, 'and its people start to leave');
@@ -524,20 +506,20 @@ describe('shelters', () => {
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
-    createVehicle(w, 'lorry', w.hq);
-    claim(sim, shelter(sim, 'supermarket'));
+    const market = shelter(sim, 'supermarket');
+    market.discovered = true;
     const hungry = w.shelters.find((s) => s.kind !== 'supermarket' && s.active && !isHqShelter(w, s));
     assert.ok(hungry);
-    claim(sim, hungry);
+    hungry.discovered = true;
     hungry.occupants = 60;
-    hungry.store.rations = 0;
-    w.stock.rations = 0;
+    hungry.store.supplies = 0;
+    w.stock.supplies = 0;
     run(sim, 3);
     const lorry = w.vehicles.find((v) => v.kind === 'lorry' && v.job);
     assert.ok(lorry, 'a lorry takes the job');
     assert.equal(lorry.job?.to, `s:${hungry.id}`);
     run(sim, 150);
-    assert.ok(hungry.store.rations > 0 || hungry.occupants < 60, 'food arrived');
+    assert.ok(hungry.store.supplies > 0 || hungry.occupants < 60, 'food arrived');
   });
 
   it('keeps a standing route stocked, and blocks it when there is no road', () => {
@@ -545,10 +527,10 @@ describe('shelters', () => {
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
-    createVehicle(w, 'lorry', w.hq);
-    const market = claim(sim, shelter(sim, 'supermarket'));
-    w.stock.rations = 0;
-    const route = sim.addRoute(`s:${market.id}`, 'hq', 'rations');
+    const market = shelter(sim, 'supermarket');
+    market.discovered = true;
+    w.stock.supplies = 0;
+    const route = sim.addRoute(`s:${market.id}`, 'hq', 'supplies');
     assert.ok(route);
     run(sim, 3);
     assert.ok(route.path && route.path.length > 0, 'routed by road');
@@ -577,18 +559,15 @@ describe('shelters', () => {
     const sim = newSim();
     const w = sim.world;
     sim.begin();
-    clearOutbreak(sim);
-    const market = claim(sim, shelter(sim, 'supermarket'));
+    const market = shelter(sim, 'supermarket');
     market.occupants = 20;
     const zombies = w.zombies.length;
     damageShelter(w, market, maxHp(w, market));
     assert.ok(market.overrun);
-    assert.equal(market.secured, false, 'an overrun building is lost');
     assert.equal(w.zombies.length, zombies + 10);
-    w.zombies = [];
-    sim.clearBuilding([squadAtDoor(sim, market)], market);
-    run(sim, clearSeconds(market) + 30);
-    assert.equal(market.overrun, false, 'clearing it takes it back');
+    w.stock.supplies = 1000;
+    assert.ok(sim.upgradeShelter(market, 'repair'));
+    assert.equal(market.overrun, false);
     assert.ok(market.accepting);
   });
 });
@@ -680,7 +659,7 @@ describe('squads', () => {
     const squad = w.squads[0];
     assert.equal(sim.orderSupplyRun([squad], market), 1);
     run(sim, 120);
-    assert.ok(w.stats.gathered.rations >= 40, `gathered ${w.stats.gathered.rations}`);
+    assert.ok(w.stats.gathered.supplies >= 40, `gathered ${w.stats.gathered.supplies}`);
     assert.ok(w.events.entries.some((e) => e.kind === 'supply' && e.text.includes('delivered')));
   });
 });
@@ -730,7 +709,7 @@ describe('logistics', () => {
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
-    w.stock.materials = 500;
+    w.stock.supplies = 500;
     const y = w.grid.centreY(w.grid.nearestOpen(w.grid.cellAt(w.hq.x, w.hq.y + 120), 10));
     const x = w.hq.x + 90;
     const placed = sim.placeBarricadeLine(x - 6, y, x + 6, y);
@@ -748,12 +727,12 @@ describe('logistics', () => {
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
-    w.stock.materials = 500;
+    w.stock.supplies = 500;
     const cell = w.grid.nearestOpen(w.grid.cellAt(w.hq.x + 120, w.hq.y + 120), 10);
     assert.ok(sim.build('watchtower', w.grid.centreX(cell), w.grid.centreY(cell)));
-    assert.equal(w.stock.materials, 450);
+    assert.equal(w.stock.supplies, 450);
     assert.ok(sim.demolish(w.grid.centreX(cell), w.grid.centreY(cell)) > 0);
-    assert.equal(w.stock.materials, 500);
+    assert.equal(w.stock.supplies, 500);
     assert.equal(w.jobs.length, 0);
   });
 
@@ -762,7 +741,7 @@ describe('logistics', () => {
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
-    w.stock.materials = 500;
+    w.stock.supplies = 500;
     w.stock.ammo = 500;
     const goal = w.grid.nearestOpen(w.grid.cellAt(w.hq.x + 150, w.hq.y + 150), 10);
     const squad = sim.placeSquad(w.grid.centreX(goal), w.grid.centreY(goal));
@@ -777,7 +756,7 @@ describe('logistics', () => {
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
-    w.stock.materials = 1000;
+    w.stock.supplies = 1000;
     w.stock.ammo = 500;
     const police = baseList(w).find((b) => b.ref.startsWith('s:'));
     assert.ok(police, 'the open police station counts as a base');
@@ -794,7 +773,7 @@ describe('logistics', () => {
     sim.begin();
     clearOutbreak(sim);
     w.squads = [];
-    w.stock.materials = 500;
+    w.stock.supplies = 500;
     w.stock.ammo = 100;
     const cell = w.grid.nearestOpen(w.grid.cellAt(w.hq.x + 60, w.hq.y + 60), 10);
     assert.ok(sim.build('gunNest', w.grid.centreX(cell), w.grid.centreY(cell)));
@@ -814,7 +793,7 @@ describe('logistics', () => {
     sim.begin();
     clearOutbreak(sim);
     w.squads = [];
-    w.stock.materials = 500;
+    w.stock.supplies = 500;
     const school = w.shelters.find((s) => s.active && s.kind !== 'police');
     assert.ok(school);
     assert.ok(sim.upgradeShelter(school, 'siren'), 'sounded from a building straight away');
@@ -823,10 +802,8 @@ describe('logistics', () => {
     assert.ok(siren);
     // Nobody else nearby: a zombie with prey in reach would chase that instead.
     w.civilians = [];
-    for (const h of w.homes) h.residents = 0;
     for (const sh of w.shelters) {
-      // One person stays at home so the run isn't lost.
-      sh.occupants = isHqShelter(w, sh) ? 1 : 0;
+      if (sh !== school) sh.occupants = 0;
       sh.guards = 0;
     }
     const road = (v: number) => Math.round((v - BLOCK / 2) / BLOCK) * BLOCK + BLOCK / 2;
@@ -846,11 +823,7 @@ describe('outbreak sites', () => {
     keepDayOpen(sim);
     w.squads = [];
     const site = w.outbreaks[0];
-    assert.ok(site && !site.known && !site.contained, 'unseen at first');
-    createSquad(w, site.trueX, site.trueY);
-    run(sim, 2);
-    assert.ok(site.known && site.precise, 'found once a squad sees it');
-    w.squads = [];
+    assert.ok(site && site.precise && !site.contained);
     const hidden = w.spawnZombie(site.x + 10, site.y);
     hidden.speed = 0;
     run(sim, 40);
@@ -865,12 +838,260 @@ describe('outbreak sites', () => {
     const sim = newSim();
     const w = sim.world;
     sim.begin();
-    const far = w.homes.find((h) => h.active && !w.visible[h.cell]);
+    const far = w.homes.find((h) => h.active && !w.visible[h.cell] && w.outbreaks.every((o) => Math.hypot(o.x - h.x, o.y - h.y) > 200));
     assert.ok(far);
     reportOutbreak(w, far, false);
     const site = w.outbreaks[w.outbreaks.length - 1];
     assert.equal(site.precise, false);
     assert.ok(Math.hypot(site.x - far.x, site.y - far.y) <= site.radius, 'the real spot is inside the search area');
+  });
+});
+
+describe('wards', () => {
+  it('splits the city into wards, the command post\'s already yours', () => {
+    const w = newSim().world;
+    assert.ok(w.wards.length >= WARDS.min && w.wards.length <= WARDS.max);
+    const home = wardAt(w, w.hq);
+    assert.ok(home && home.status === 'claimed');
+    assert.equal(heldWards(w).length, 1);
+    for (const s of w.shelters) assert.ok(wardAt(w, s), `${s.name} lies in a ward`);
+    assert.ok(home.neighbours.length > 0);
+  });
+
+  it('annexes a neighbouring ward once one of its public buildings is secured, for authority', () => {
+    const map = gridTown(600, true);
+    const sim = new Sim(map, buildGrid(map), 1);
+    const w = sim.world;
+    sim.begin();
+    clearOutbreak(sim);
+    for (const o of w.outbreaks) o.contained = true;
+    const target = w.wards.find((k) => k.status === 'unclaimed' && w.shelters.some((s) => s.active && wardAt(w, s) === k));
+    assert.ok(target, 'a ward with a public building');
+    // Hold everything between home and it, so it borders your territory.
+    for (const n of target.neighbours) if (n !== target.id) w.wards[n].status = 'claimed';
+    w.authority = 500;
+    for (const s of w.shelters) if (wardAt(w, s) === target) s.secured = false;
+    assert.equal(sim.annexWard(target), false, 'not before a building is secured');
+    const building = w.shelters.find((s) => s.active && wardAt(w, s) === target) as Shelter;
+    building.secured = true;
+    const before = w.authority;
+    assert.ok(sim.annexWard(target));
+    assert.equal(target.status, 'claimed');
+    assert.ok(w.authority < before);
+    const far = w.wards.find((k) => k.status === 'unclaimed' && !k.neighbours.some((n) => w.wards[n].status !== 'unclaimed'));
+    if (far) assert.equal(sim.annexWard(far), false, 'only wards that border yours');
+  });
+
+  it('only lets you build inside your territory', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    assert.ok(sim.canBuild(w.hq.x + 10, w.hq.y + 10) || sim.canBuild(w.hq.x - 10, w.hq.y - 10), 'at home');
+    const outside = w.wards.find((k) => k.status === 'unclaimed') as Ward;
+    assert.equal(sim.canBuild(outside.x, outside.y), false);
+  });
+
+  it('frightens the ward where something happens more than the rest of the city', () => {
+    const sim = newSim();
+    const w = sim.world;
+    const ward = w.wards[w.wards.length - 1];
+    const panic = w.panic;
+    addPanic(w, 10, 'bites', ward);
+    assert.ok(ward.panic > w.panic - panic, 'mostly local');
+    assert.ok(compliance(w, ward) < compliance(w, w.wards[0]));
+  });
+
+  it('pays the wards you hold at dawn', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    keepDayOpen(sim);
+    const materials = w.stock.supplies;
+    w.t = DAY_SECONDS - TICK / 2;
+    w.nightfallsSeen = 1;
+    sim.step(TICK);
+    assert.equal(w.stage, 1);
+    assert.ok(w.stock.supplies > materials);
+    assert.ok(w.events.entries.some((e) => e.text.includes('ward') && e.text.includes('paid')));
+  });
+});
+
+describe('economy and facilities', () => {
+  it('earns supplies from a requisition post by day, not by night', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    keepDayOpen(sim);
+    completeStructure(w, 'requisition', w.grid.nearestOpen(w.grid.cellAt(w.hq.x, w.hq.y), 8));
+    w.dark = 0;
+    const day = w.stock.supplies;
+    updateStructures(w, 10);
+    assert.ok(w.stock.supplies > day);
+    w.dark = 1;
+    const night = w.stock.supplies;
+    updateStructures(w, 10);
+    assert.equal(w.stock.supplies, night);
+  });
+
+  it('places facilities and pays each out once, the first time it is secured', () => {
+    const map = gridTown(600, true);
+    const sim = new Sim(map, buildGrid(map), 1);
+    const w = sim.world;
+    sim.begin();
+    clearOutbreak(sim);
+    const facilities = w.shelters.filter((s) => s.landmark);
+    assert.ok(facilities.length >= 2, facilities.map((s) => s.landmark).join());
+    const depot = w.shelters.find((s) => s.landmark === 'depot') ?? facilities[0];
+    depot.occupants = 0;
+    depot.incubating = [];
+    const vehicles = w.vehicles.length;
+    sim.clearBuilding([squadAtDoor(sim, depot)], depot);
+    run(sim, clearSeconds(depot) + 40);
+    assert.ok(depot.secured && depot.landmarkClaimed);
+    if (depot.landmark === 'depot') assert.equal(w.vehicles.length, vehicles + 2);
+  });
+
+  it('with the radio station held, orders cost half and the wave is forecast at dawn', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    const full = orderCost(w);
+    const station = w.shelters.find((s) => s.active) as Shelter;
+    station.landmark = 'radio';
+    station.secured = true;
+    assert.ok(orderCost(w) < full);
+    run(sim, 1);
+    const wave = w.forecasts.find((f) => f.kind === 'horde');
+    assert.ok(wave);
+    w.t = (wave.arriveAt - 13 * 60) / CLOCK.minutesPerSecond;
+    updateSetPieces(w);
+    assert.ok(wave.announced, 'hours before dusk');
+  });
+});
+
+describe('defences', () => {
+  const nestAtHome = (sim: Sim) => {
+    const w = sim.world;
+    return completeStructure(w, 'gunNest', w.grid.nearestOpen(w.grid.cellAt(w.hq.x, w.hq.y), 8));
+  };
+
+  it('upgrades along two paths, only one past tier 2', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    w.stock.supplies = 5000;
+    w.stock.ammo = 5000;
+    const nest = nestAtHome(sim);
+    for (let i = 0; i < 4; i++) assert.ok(sim.upgradeDefence(nest, 0), `rapid fire ${i + 1}`);
+    assert.equal(sim.upgradeDefence(nest, 0), false, 'tier 4 is the top');
+    assert.ok(sim.upgradeDefence(nest, 1));
+    assert.ok(sim.upgradeDefence(nest, 1));
+    assert.equal(sim.upgradeDefence(nest, 1), false, 'only one path past tier 2');
+    assert.equal(sim.upgradeDefence(nest, 2), false, 'only two paths');
+    assert.ok(nestReload(nest) < GUN_NEST.reload / 2);
+  });
+
+  it('kills a brute in one shot with heavy calibre', () => {
+    const sim = newSim();
+    const w = sim.world;
+    w.mutations.push('brutes');
+    const z = w.spawnZombie(w.hq.x, w.hq.y);
+    w.rng.next = () => 0;
+    fire(w, w.hq.x, w.hq.y, z, 1, 2);
+    assert.equal(z.dead, true);
+  });
+
+  it('cannot see or shoot a stalker until something detects it', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    clearOutbreak(sim);
+    w.squads = [];
+    w.stock.supplies = 5000;
+    const nest = nestAtHome(sim);
+    nest.store.ammo = 50;
+    const z = w.spawnZombie(nest.x + 8, nest.y);
+    z.camo = true;
+    z.speed = 0;
+    computeVision(w);
+    assert.equal(z.visible, false, 'unseen in plain view');
+    updateStructures(w, 1);
+    assert.equal(nest.store.ammo, 50, 'nothing to shoot at');
+    assert.ok(sim.upgradeDefence(nest, 2), 'floodlit');
+    computeVision(w);
+    assert.ok(z.visible, 'the floodlights show it');
+  });
+
+  it('stands a defence idle when its upkeep goes unpaid, and refunds more when sold early', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    const nest = nestAtHome(sim);
+    w.stock.supplies = 0;
+    chargeUpkeep(w);
+    assert.ok(nest.idle);
+    w.stock.supplies = 100;
+    assert.ok(sim.payUpkeep(nest));
+    assert.equal(nest.idle, false);
+    const early = refundOf(w, nest).supplies ?? 0;
+    w.t += 120;
+    assert.ok((refundOf(w, nest).supplies ?? 0) < early);
+    const before = w.stock.supplies;
+    assert.ok(sim.sell(nest));
+    assert.ok(w.stock.supplies > before);
+  });
+
+  it('brings abominations on the later nights, which burst into runners', () => {
+    const sim = newSim();
+    const w = sim.world;
+    const z = w.spawnZombie(w.hq.x, w.hq.y);
+    z.boss = true;
+    const zombies = w.zombies.length;
+    killZombie(w, z);
+    assert.equal(w.zombies.length - zombies, DEFENCE.boss.runners);
+  });
+});
+
+describe('policies and councils', () => {
+  it("adopts a tree's policies in order, for authority, with later ones needing more wards", () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    w.authority = 1000;
+    assert.ok(sim.adoptPolicy('health'));
+    assert.ok(sim.unlocked('testingTent'), 'mass testing unlocks testing tents');
+    assert.equal(w.policies.health, 1);
+    const needed = wardsNeeded(w, 1);
+    if (heldWards(w).length < needed) {
+      assert.equal(sim.adoptPolicy('health'), false, 'not enough wards yet');
+      for (const k of w.wards.slice(0, needed)) k.status = 'claimed';
+    }
+    assert.ok(sim.adoptPolicy('health'));
+    for (const k of w.wards) k.status = 'claimed';
+    assert.ok(sim.adoptPolicy('health'));
+    assert.ok(sim.adoptPolicy('health'));
+    assert.equal(w.mods.samplesSaved, 4, 'the finisher lands with the fourth');
+    assert.equal(sim.adoptPolicy('health'), false);
+  });
+
+  it('meets a council request, earns favour and brings the relief column sooner', () => {
+    const sim = newSim();
+    const w = sim.world;
+    sim.begin();
+    assert.equal(w.councils.length, 3);
+    const day = reliefDay(w);
+    const c = w.councils[0];
+    c.request = { kind: 'supplies', amount: 50, deadline: w.t + 600 };
+    w.stock.supplies = 500;
+    assert.ok(sim.sendSupplies(c));
+    assert.ok(c.favour > 0);
+    w.favourEarned = 1000;
+    assert.ok(reliefDay(w) < day);
+    assert.equal(reliefDay(w), CAMPAIGN.reliefEarliest, 'never before the earliest day');
+    c.favour = 100;
+    const supplies = w.stock.supplies;
+    assert.ok(sim.callHelp(c, 'convoy'));
+    assert.ok(w.stock.supplies > supplies);
   });
 });
 
@@ -880,7 +1101,7 @@ describe('vehicles', () => {
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
-    w.stock.materials = 500;
+    w.stock.supplies = 500;
     const car = sim.commissionVehicle('car');
     assert.ok(car);
     const goal = w.grid.nearestOpen(w.grid.cellAt(w.hq.x + 180, w.hq.y - 120), 10);
@@ -905,7 +1126,7 @@ describe('vehicles', () => {
     sim.begin();
     clearOutbreak(sim);
     w.squads = [];
-    w.stock.materials = 500;
+    w.stock.supplies = 500;
     const car = sim.commissionVehicle('car');
     assert.ok(car);
     const z = w.spawnZombie(car.x + 10, car.y);
@@ -921,7 +1142,7 @@ describe('vehicles', () => {
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
-    w.stock.materials = 500;
+    w.stock.supplies = 500;
     w.stock.ammo = 500;
     const squads = w.squads.length;
     const van = sim.commissionVehicle('van');
@@ -941,7 +1162,7 @@ describe('vehicles', () => {
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
-    w.stock.materials = 1000;
+    w.stock.supplies = 1000;
     w.stock.ammo = 500;
     const van = sim.commissionVehicle('van');
     assert.ok(van?.cargo);
@@ -963,7 +1184,7 @@ describe('vehicles', () => {
     sim.begin();
     clearOutbreak(sim);
     w.squads = [];
-    w.stock.materials = 500;
+    w.stock.supplies = 500;
     const car = sim.commissionVehicle('car');
     assert.ok(car);
     sim.setBehaviour([], [car], { engage: false });
@@ -972,9 +1193,9 @@ describe('vehicles', () => {
     const goal = w.grid.nearestOpen(w.grid.cellAt(w.hq.x + 180, w.hq.y), 10);
     sim.drive([car], w.grid.centreX(goal), w.grid.centreY(goal));
     w.spawnZombie(car.x + 8, car.y).speed = 0;
-    const ammo = car.ammo;
+    const ammo = w.stock.ammo;
     run(sim, 3);
-    assert.equal(car.ammo, ammo, 'no shots while driving');
+    assert.equal(w.stock.ammo, ammo, 'no shots while driving');
     assert.ok(Math.hypot(car.vx, car.vy) > 1, 'still moving');
   });
 
@@ -985,7 +1206,7 @@ describe('vehicles', () => {
     clearOutbreak(sim);
     w.squads = [];
     for (const sh of w.shelters) sh.guards = 0;
-    w.stock.materials = 500;
+    w.stock.supplies = 500;
     const car = sim.commissionVehicle('car');
     assert.ok(car);
     sim.setBehaviour([], [car], { engage: false });
@@ -1004,11 +1225,11 @@ describe('vehicles', () => {
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
-    w.stock.materials = 500;
+    w.stock.supplies = 500;
     const car = sim.commissionVehicle('car');
     assert.ok(car);
     car.fuel = 0;
-    w.stock.fuel = 0;
+    w.stock.supplies = 0;
     w.vehicles = w.vehicles.filter((v) => v.kind !== 'lorry');
     const goal = w.grid.nearestOpen(w.grid.cellAt(w.hq.x + 180, w.hq.y), 10);
     sim.drive([car], w.grid.centreX(goal), w.grid.centreY(goal));
@@ -1023,8 +1244,8 @@ describe('vehicles', () => {
     const w = sim.world;
     sim.begin();
     keepDayOpen(sim);
-    w.stock.materials = 500;
-    w.stock.fuel = 500;
+    w.stock.supplies = 500;
+    w.stock.supplies = 500;
     const bus = sim.commissionVehicle('bus');
     assert.ok(bus);
     const home = w.homes.find((h) => h.active && h.residents > 5 && Math.hypot(h.x - w.hq.x, h.y - w.hq.y) > 100);
@@ -1044,8 +1265,8 @@ describe('unlocks and progress', () => {
     const w = sim.world;
     const hq = w.hq;
     assert.equal(sim.placeSquad(hq.x, hq.y, undefined, 'sniper'), undefined, 'snipers start locked');
-    w.unlocks.delete('militia');
-    grantForBlueprint(w, 'sniper');
+    w.authorityEarned = 40;
+    run(sim, 2);
     assert.equal(sim.unlocked('sniper'), false, 'earned, but snipers build on militia');
     assert.ok(w.pendingUnlocks.has('sniper'));
     w.unlocks.add('militia');
@@ -1123,14 +1344,14 @@ describe('unlocks and progress', () => {
     sim.begin();
     const w = sim.world;
     clearOutbreak(sim);
-    reclaimAll(sim);
+    w.stage = CAMPAIGN.eradicationFromDay - 1;
     run(sim, 2);
     assert.equal(w.status, 'won');
-    assert.equal(w.winRoute, 'reclaim');
+    assert.equal(w.winRoute, 'eradicate');
     assert.ok(sim.goEndless());
     assert.equal(w.status, 'running');
     run(sim, 2);
-    assert.equal(w.status, 'running', 'stays running though the district is still reclaimed');
+    assert.equal(w.status, 'running', 'stays running despite still being eradicated');
   });
 
   it('fires a contingency plan when zombies come near', () => {
@@ -1187,55 +1408,64 @@ describe('unlocks and progress', () => {
 });
 
 describe('set pieces', () => {
-  it('forecasts a convoy for day 2 and a horde for day 3 over the radio, and delivers each on time', () => {
+  it('sends a wave every night, forecast at dusk, and delivers a convoy on day 2', () => {
     const sim = newSim();
     sim.begin();
     const w = sim.world;
     run(sim, 1);
-    w.radio.contactAt = w.t;
+    const waves = w.forecasts.filter((f) => f.kind === 'horde');
+    assert.equal(waves.length, 7, 'one a night for the week');
+    const first = waves.reduce((a, b) => (a.arriveAt < b.arriveAt ? a : b));
     const convoy = w.forecasts.find((f) => f.kind === 'convoy');
-    const horde = w.forecasts.find((f) => f.kind === 'horde');
-    assert.ok(convoy && horde);
-    assert.ok(convoy.arriveAt < horde.arriveAt);
-    assert.equal(convoy.announced, false, 'nothing is said on day 1');
+    assert.ok(convoy && first.arriveAt < convoy.arriveAt, 'the first wave comes on night 1');
+    assert.equal(first.announced, false, 'nothing is said before dusk');
 
-    const people = w.civilians.length;
-    w.t += convoy.arriveAt / CLOCK.minutesPerSecond;
+    w.t += first.announceAt / CLOCK.minutesPerSecond;
     updateSetPieces(w);
-    assert.ok(convoy.announced && convoy.done);
-    assert.equal(w.civilians.length - people, convoy.size);
-    assert.ok(w.civilians.slice(-convoy.size).some((c) => c.incubation >= 0), 'some survivors are carriers');
+    assert.ok(first.announced);
+    assert.ok(waveRoute(w, first).length > 1, 'its route is known at dusk');
 
     const zombies = w.zombies.length;
-    w.t += (horde.arriveAt - convoy.arriveAt) / CLOCK.minutesPerSecond;
+    w.t += (first.arriveAt - first.announceAt) / CLOCK.minutesPerSecond;
     updateSetPieces(w);
-    assert.ok(horde.done);
-    assert.equal(w.zombies.length - zombies, horde.size);
+    assert.ok(first.done);
+    const wave = w.zombies.slice(zombies);
+    assert.equal(wave.length, first.size);
+    assert.ok(wave.every((z) => z.march && z.march.length > 1), 'the wave marches its route');
+
+    const people = w.civilians.length;
+    w.t += (convoy.arriveAt - first.arriveAt) / CLOCK.minutesPerSecond;
+    updateSetPieces(w);
+    assert.ok(convoy.done);
+    assert.equal(w.civilians.length - people, convoy.size);
+    assert.ok(w.civilians.slice(-convoy.size).some((c) => c.incubation >= 0), 'some survivors are carriers');
   });
 
-  it('comes unannounced without radio contact', () => {
+  it("turns a wave's route with a barricade", () => {
     const sim = newSim();
     sim.begin();
     const w = sim.world;
     run(sim, 1);
-    const convoy = w.forecasts.find((f) => f.kind === 'convoy');
-    assert.ok(convoy);
-    w.t += convoy.arriveAt / CLOCK.minutesPerSecond;
-    updateSetPieces(w);
-    assert.ok(convoy.done);
-    assert.equal(convoy.announced, false);
+    const wave = w.forecasts.find((f) => f.kind === 'horde');
+    assert.ok(wave);
+    const before = waveRoute(w, wave);
+    const blocked = before[Math.floor(before.length / 2)];
+    w.grid.barricade[blocked] = 30;
+    w.barricadeVersion++;
+    const after = waveRoute(w, wave);
+    assert.ok(after.length > 1);
+    assert.ok(!after.includes(blocked), 'it goes round');
   });
 });
 
 describe('a lived-in start', () => {
-  it('opens with one settlement, a squad, a crew and traffic, the same every time', () => {
+  it('opens with patrol cars, a squad van and traffic, the same every time', () => {
     const a = startingSim(3);
     const b = startingSim(3);
-    const held = a.world.shelters.filter((s) => s.secured);
-    assert.equal(held.length, 1);
-    assert.ok(held[0].occupants > 0);
-    assert.equal(a.world.squads.length, b.world.squads.length);
-    assert.ok(a.world.squads.length >= 1 && a.world.crews.length >= 1);
+    const kinds = (sim: Sim) => sim.world.vehicles.map((v) => v.kind).sort();
+    assert.deepEqual(kinds(a), kinds(b));
+    assert.equal(a.world.vehicles.filter((v) => v.kind === 'car').length, 2);
+    assert.equal(a.world.vehicles.filter((v) => v.kind === 'van' && v.cargo).length, 1);
     assert.ok(a.world.traffic.length > 0);
     assert.deepEqual(
       a.world.traffic.map((c) => [Math.round(c.x), Math.round(c.y)]),
@@ -1277,6 +1507,7 @@ describe('unit orders', () => {
     clearOutbreak(sim);
     const s = w.squads[0];
     const post = { x: s.postX, y: s.postY };
+    for (const f of w.finds) f.discovered = false;
     const finds = w.finds.slice(0, 2);
     for (const f of finds) f.discovered = true;
     assert.equal(sim.gather([s], []), 2);
@@ -1307,13 +1538,13 @@ describe('building duties', () => {
     const s = w.shelters.find((x) => x.active && !isHqShelter(w, x) && x.capacity >= 40);
     assert.ok(s);
     s.occupants = 40;
-    s.store.rations = 5;
+    s.store.supplies = 5;
     run(sim, 2);
     assert.ok(s.scavenging.out > 0, 'hungry and quiet: they go out');
-    const gathered = w.stats.gathered.rations;
+    const gathered = w.stats.gathered.supplies;
     w.t = s.scavenging.back;
     run(sim, 2);
-    assert.ok(w.stats.gathered.rations > gathered, 'they bring back food');
+    assert.ok(w.stats.gathered.supplies > gathered, 'they bring back food');
   });
 
   it('keeps people in when set by hand to no duties', () => {
@@ -1324,7 +1555,7 @@ describe('building duties', () => {
     const s = w.shelters.find((x) => x.active && !isHqShelter(w, x) && x.capacity >= 40);
     assert.ok(s);
     s.occupants = 40;
-    s.store.rations = 5;
+    s.store.supplies = 5;
     sim.setDuties(s, { auto: false, scavenge: 0, protect: 0 });
     run(sim, 2);
     assert.equal(s.scavenging.out, 0);
@@ -1338,7 +1569,7 @@ describe('everyday life and patrols', () => {
     const w = sim.world;
     clearOutbreak(sim);
     for (const o of w.outbreaks) o.contained = true;
-    for (const h of w.homes) if (h.active) h.residents = 8;
+    for (const h of w.homes) if (h.active) h.residents = 10;
     w.civilians = [];
     run(sim, 60);
     const out = w.civilians.filter((c) => c.intent === 'errand' || c.intent === 'home').length;

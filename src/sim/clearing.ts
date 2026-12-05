@@ -1,4 +1,4 @@
-import { CLEAR } from './config.ts';
+import { CLEAR, AUTHORITY } from './config.ts';
 import { maxHp, refreshAccepting } from './shelters.ts';
 import { orderDefend } from './squads.ts';
 import { claimLandmark } from './landmarks.ts';
@@ -61,6 +61,7 @@ function search(w: World, s: Shelter, dt: number): void {
     s.incubating.splice(i, 1);
     w.stats.quarantined++;
     w.samples++;
+    w.gainAuthority(AUTHORITY.quarantined, 'quarantines');
     w.say('info', 'good', `A carrier was found and isolated inside ${s.name}`, s);
   }
 }
@@ -70,8 +71,8 @@ function secure(w: World, s: Shelter): void {
   if (s.overrun) {
     s.overrun = false;
     s.hp = maxHp(w, s) * CLEAR.reclaimHp;
+    refreshAccepting(w, s);
   }
-  refreshAccepting(w, s);
   const teaches = taughtBy(s.kind).some((id) => !w.unlocks.has(id) && !w.pendingUnlocks.has(id));
   w.say(teaches ? 'secured' : 'info', 'good', `${s.name} cleared and secured`, s);
   grantForBuilding(w, s.kind, s.name);

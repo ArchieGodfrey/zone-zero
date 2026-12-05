@@ -78,7 +78,7 @@ export function closeBridge(w: World, x: number, y: number): boolean {
     w.say('info', 'warn', 'No bridge there');
     return false;
   }
-  const cost = { materials: (ABILITY.closeBridge.cost.materials ?? 0) * cells.length };
+  const cost = { supplies: (ABILITY.closeBridge.cost.supplies ?? 0) * cells.length };
   if (!w.spend(cost, 'closing the bridge')) return false;
   addJob(w, 'barricade', cells, Math.min(255, Math.round(BARRICADE.hp * 2 * w.mods.barricadeHp)));
   w.say('info', 'info', `A crew is on its way to close the bridge ${w.places.describe(x, y)}`, { x, y });

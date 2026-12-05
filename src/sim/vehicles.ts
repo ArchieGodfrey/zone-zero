@@ -224,7 +224,7 @@ function shoot(w: World, v: Vehicle, dt: number): boolean {
   const gun = VEHICLES.car.gun;
   v.gunCooldown -= dt;
   if (v.ammo < 1 || (!v.engage && v.state === 'driving')) return false;
-  const target = w.zombieHash.nearest(v.x, v.y, gun.range, (z) => !z.dead);
+  const target = w.zombieHash.nearest(v.x, v.y, gun.range, (z) => !z.dead && (!z.camo || z.visible));
   if (!target) return false;
   if (v.gunCooldown <= 0) {
     v.ammo -= 1;

@@ -37,6 +37,9 @@ const GHOST_OPACITY = 0.28;
 const SQUAD_COLOR = new Color(COLOR.squad);
 const SELECTED_COLOR = new Color(0xffffff);
 const ZOMBIE_COLOR = new Color(COLOR.zombie);
+/** Spotted stalkers show paler, so the player can tell what needs detecting. */
+const STALKER_COLOR = new Color(0x9aa0b4);
+const BOSS_SIZE = 2.2;
 /** Zombies glow faintly so they still read as danger in the dark. */
 const ZOMBIE_GLOW = 0x4a0008;
 const CREW_COLOR = new Color(COLOR.crew);
@@ -151,8 +154,8 @@ export class Agents {
     this.zombies.begin(w.zombies.length);
     const base = Math.min(MAX_SCALE, Math.max(BASE_SCALE, MIN_FIGURE_PX / (FIGURE_HEIGHT_M * zoom)));
     const t = animS;
-    const place = (crowd: Crowd, x: number, y: number, vx: number, vy: number, id: number, colour: Color, facing?: number) => {
-      const scale = crowd === this.zombies ? base * ZOMBIE_SCALE : base;
+    const place = (crowd: Crowd, x: number, y: number, vx: number, vy: number, id: number, colour: Color, facing?: number, size = 1) => {
+      const scale = (crowd === this.zombies ? base * ZOMBIE_SCALE : base) * size;
       const moving = Math.abs(vx) + Math.abs(vy) > MOVING;
       const lift = moving ? Math.abs(Math.sin(t * 9 + id)) * BOB_M * scale : 0;
       const heading = moving ? Math.atan2(vy, vx) : (facing ?? 0);
@@ -186,7 +189,7 @@ export class Agents {
       if (!z.visible) continue;
       this.lastSeen.set(z.id, { x: z.x, y: z.y, t: w.t });
       // Standing zombies sway on the spot rather than all facing east.
-      place(this.zombies, z.x, z.y, z.vx, z.vy, z.id, ZOMBIE_COLOR, z.id * 2.39);
+      place(this.zombies, z.x, z.y, z.vx, z.vy, z.id, z.camo ? STALKER_COLOR : ZOMBIE_COLOR, z.id * 2.39, z.boss ? BOSS_SIZE : 1);
     }
     for (const s of w.squads) {
       if (s.inside) continue;

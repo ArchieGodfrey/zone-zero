@@ -1,7 +1,7 @@
 import { nodes, storeOf, wantOf } from './supplies.ts';
 import { CELL } from '../map/grid.ts';
 import { fire } from './combat.ts';
-import { ELITE, K9, NIGHT, PANIC, PRODUCTION, SQUAD, SQUAD_ROLES } from './config.ts';
+import { ARMY, K9, NIGHT, PANIC, PRODUCTION, SQUAD, SQUAD_ROLES, AUTHORITY } from './config.ts';
 import { UNREACHED } from './flowfield.ts';
 import { clearLine, moveToward } from './movement.ts';
 import { addPanic } from './panic.ts';
@@ -85,7 +85,7 @@ export function damageSquad(w: World, s: Squad): void {
   s.dead = true;
   w.stats.squadsLost++;
   for (let i = 0; i < SQUAD.overrunZombies; i++) w.spawnZombie(s.x, s.y);
-  addPanic(w, PANIC.squadOverrun, 'squads');
+  addPanic(w, PANIC.squadOverrun, 'squads', s);
   w.say('squad-overrun', 'danger', `A squad was overrun ${w.places.describe(s.x, s.y)}`, s);
 }
 
@@ -112,7 +112,7 @@ export function updateSquads(w: World, dt: number): void {
   }
 }
 
-export const squadMaxHp = (s: Squad) => (s.elite ? ELITE.hp : SQUAD_ROLES[s.role].hp);
+export const squadMaxHp = (s: Squad) => (s.elite ? ARMY.guard.hp : SQUAD_ROLES[s.role].hp);
 
 /**
  * The fall-back loop: badly hurt, a squad pulls back to the nearest base; there it heals, and once
@@ -151,6 +151,7 @@ function sniff(w: World, s: Squad): void {
     c.dead = true;
     w.stats.quarantined++;
     w.samples++;
+    w.gainAuthority(AUTHORITY.quarantined, 'quarantines');
     w.say('info', 'good', `A K9 team found a carrier ${w.places.describe(c.x, c.y)}`, c);
   }
   for (const h of w.homes) {
@@ -192,14 +193,14 @@ function reload(s: Squad, dt: number): void {
 function shoot(w: World, s: Squad, dt: number): Zombie | undefined {
   s.cooldown -= dt;
   const role = SQUAD_ROLES[s.role];
-  const target = w.zombieHash.nearest(s.x, s.y, role.range, (z) => !z.dead && clearLine(w.grid, s.x, s.y, z.x, z.y, false));
+  const target = w.zombieHash.nearest(s.x, s.y, role.range, (z) => !z.dead && (!z.camo || z.visible) && clearLine(w.grid, s.x, s.y, z.x, z.y, false));
   if (!target) return undefined;
   s.heading = Math.atan2(target.y - s.y, target.x - s.x);
   if (s.cooldown <= 0 && s.magazine >= 1) {
     s.cooldown = SQUAD.reload * role.reload;
     s.magazine -= 1;
     const night = s.elite || w.equipment.has('nightvision') ? 0 : NIGHT.squadAccuracy * w.dark;
-    fire(w, s.x, s.y, target, SQUAD.accuracy + role.accuracy + w.mods.squadAccuracy + (s.elite ? ELITE.accuracy : 0) - night);
+    fire(w, s.x, s.y, target, SQUAD.accuracy + role.accuracy + w.mods.squadAccuracy + (s.elite ? ARMY.guard.accuracy : 0) - night);
   }
   return target;
 }

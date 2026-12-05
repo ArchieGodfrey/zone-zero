@@ -23,7 +23,7 @@ const HINTS: Hint[] = [
     id: 'alerts',
     target: '#cycle',
     title: 'Keeping track',
-    body: `These chips count alerts, hordes, your units, settlements and finds. ${TOUCH ? 'Tap one for a list' : 'Hover one for a list; Tab jumps between them'}.`,
+    body: `These chips count alerts, hordes, your units, shelters and finds. ${TOUCH ? 'Tap one for a list' : 'Hover one for a list; Tab jumps between them'}.`,
     when: (sim) => sim.world.status === 'running' && sim.world.t > 20,
   },
   {
@@ -34,22 +34,16 @@ const HINTS: Hint[] = [
     when: () => document.getElementById('plan')?.hidden === false,
   },
   {
-    id: 'invite',
-    title: 'Survivors',
-    body: 'People are still hiding in the city. When a unit reaches them, select their house (or them) and invite them to join: they walk to your nearest settlement. Escort them if the street is dangerous.',
-    when: (sim) => sim.world.status === 'running' && sim.world.t > 60,
-  },
-  {
     id: 'secure',
     title: 'Securing buildings',
-    body: 'Select a squad and click a public building: it goes in and clears it, and the building becomes one of your settlements. Each kind teaches something: a police station, a fire station, a hospital.',
+    body: 'Select a squad and click a public building: it goes in and clears it. A secured building in a neighbouring ward lets you annex that ward. Each kind teaches something; facilities (✚ ⚔ 📡 ⛽) hold more.',
     when: (sim) => sim.world.status === 'running' && sim.world.t > 120 && sim.world.squads.length > 0,
   },
   {
     id: 'panic',
     target: '#panic-toggle',
     title: 'Panic',
-    body: 'Frightened people run, crowd the doors and leave. It rises with every attack and every empty plate; see what is driving it here.',
+    body: 'Frightened people run, crowd shelters and flee the zone. Fear is local: each ward has its own compliance, lowered by what happens there and by orders given there.',
     when: (sim) => sim.world.panic > 30,
   },
   {
@@ -60,10 +54,18 @@ const HINTS: Hint[] = [
     when: (sim) => sim.world.events.entries.some((e) => e.kind === 'unlock'),
   },
   {
-    id: 'mast',
-    title: 'The radio mast',
-    body: 'You have found the mast. Clear the building, repair and power it, then broadcast: the outside will answer. Broadcasting draws the dead, so make it a fortress first.',
-    when: (sim) => { const w = sim.world; return w.radio.mast >= 0 && !!w.shelters[w.radio.mast]?.discovered; },
+    id: 'wave',
+    target: '[data-story="virus"]',
+    title: "Tonight's wave",
+    body: 'Its route is drawn on the map: barricades turn it into a lane your gun nests cover. Click a gun nest or watchtower to upgrade it along one of three paths. The Virus tab shows what the waves are becoming.',
+    when: (sim) => sim.world.forecasts.some((f) => f.kind === 'horde' && f.announced && !f.done),
+  },
+  {
+    id: 'policies',
+    target: '[data-story="policies"]',
+    title: 'Policies',
+    body: 'Authority also buys policies: four trees, each leaning towards a way to win. Later policies open as you hold more wards.',
+    when: (sim) => sim.world.authority >= 35 && sim.world.status === 'running',
   },
   {
     id: 'night',
@@ -75,8 +77,15 @@ const HINTS: Hint[] = [
     id: 'forecast',
     target: '#mission',
     title: 'Coming up',
-    body: 'Now you are on the radio, the outside warns you hours ahead and the map marks where. Use the time to get ready on that side of the city.',
+    body: 'Some events are announced hours ahead and marked on the map. Use the time to get ready on that side of the city.',
     when: (sim) => sim.world.forecasts.some((f) => f.announced && !f.done),
+  },
+  {
+    id: 'army',
+    target: '[data-story="army"]',
+    title: 'Politics',
+    body: 'The neighbouring councils each want something. Meet their requests for favour, which buys convoys and loaned squads, and brings the relief column sooner. Authority also buys Army powers.',
+    when: (sim) => sim.world.stage >= 1,
   },
 ];
 

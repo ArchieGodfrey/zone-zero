@@ -1,7 +1,9 @@
+import { reliefDay } from '../sim/councils.ts';
+import { heldWards } from '../sim/wards.ts';
+import { samplesNeeded } from '../sim/progress.ts';
 import { elapsedMinutes } from '../sim/clock.ts';
-import { CURE, RADIO, RECLAIM } from '../sim/config.ts';
-import { mastHeld, mastOf, nextStep } from '../sim/radio.ts';
-import { reclaimed, settlements, yourPeople } from '../sim/director.ts';
+import { CAMPAIGN, CURE } from '../sim/config.ts';
+import { hiddenCarriers, safeInZone } from '../sim/director.ts';
 import { researchBlocker } from '../sim/progress.ts';
 import type { Sim } from '../sim/sim.ts';
 import { esc } from './dom.ts';
@@ -25,42 +27,12 @@ export function missionMiniHtml(sim: Sim): string {
   if (next) parts.push(`<span class="${next.kind}">${next.kind === 'horde' ? '⚠ Horde' : '⇲ Survivors'} in ${span(Math.max(0, next.arriveAt - now))}</span>`);
   if (w.endless) parts.push(`<b>Endless</b> day ${w.stage + 1}`);
   else {
-    if (w.radio.rescueAt >= 0) parts.push(`Rescue in <b>${span(Math.max(0, (w.radio.rescueAt - w.t) * 2))}</b>`);
-    const r = reclaimed(w);
-    parts.push(`<b>${r.held}/${r.needed}</b> buildings held`);
+    parts.push(`Relief in <b>${span(Math.max(0, (reliefDay(w) - 1) * MINUTES_PER_DAY - now))}</b>`);
+    parts.push(`<b>${w.outbreaks.filter((o) => o.contained).length}/${w.outbreaks.length}</b> contained`);
     if (w.vaccineResearch > 0) parts.push(`cure <b>${Math.floor(w.vaccineResearch * 100)}%</b>`);
   }
-  parts.push(`<b>${settlements(w).length}</b> settlement${settlements(w).length === 1 ? '' : 's'}`);
+  parts.push(`wards <b>${heldWards(w).length}</b>`);
   return parts.join(' · ');
-}
-
-/** The rescue route: find the mast, take it, repair and power it, broadcast, then hold it. */
-function rescueHtml(sim: Sim): string {
-  const w = sim.world;
-  const mast = mastOf(w);
-  const r = w.radio;
-  const found = !!mast?.discovered;
-  const held = mastHeld(w);
-  const step = (done: boolean, text: string) => `<i class="${done ? 'done' : ''}">${text}</i>`;
-  const steps = [
-    step(found, found ? `Mast found: ${esc(mast?.name ?? '')}` : 'Find the radio mast'),
-    step(held || r.repaired, 'Clear it'),
-    step(r.repaired, 'Repair'),
-    step(r.powered, 'Power'),
-    step(r.contactAt >= 0, 'Broadcast'),
-  ].join(' → ');
-  const next = nextStep(w);
-  const progress = r.contactAt >= 0 ? 0.6 + 0.4 * Math.min(1, (w.t - r.contactAt) / (r.rescueAt - r.contactAt)) : [found, held, r.repaired, r.powered].filter(Boolean).length * 0.15;
-  const status = r.rescueAt >= 0 ? `rescue in ${span(Math.max(0, (r.rescueAt - w.t) * 2))}` : next ? next.why.toLowerCase() : found ? 'take it back' : 'not yet found';
-  const button = next
-    ? `<button class="primary" data-radio="${next.step}" ${next.ready ? '' : 'disabled'}>${next.step === 'repair' ? `Repair the mast (${RADIO.repairCost.materials} materials)` : next.step === 'power' ? `Power it (${RADIO.powerCost.fuel} fuel)` : 'Broadcast'}</button>`
-    : '';
-  return `<li class="route" data-tip="The tallest building far from home carries a radio mast. Take it, repair and power it, and broadcast: the outside will answer with supply drops and a rescue flight two days later. Broadcasting draws the dead; the mast must be held until the flight lands.">
-      <b>Rescue</b> <em>${status}</em>${bar(progress, 'cure')}
-      <span class="steps">${steps}</span>
-      <span class="how">How: scout far to find the mast, then turn it into a fortress until the flight lands.</span>
-      ${mast && found ? `<button class="link" data-x="${mast.x}" data-y="${mast.y}">Go to the mast</button>` : ''}
-      ${button}</li>`;
 }
 
 /**
@@ -73,13 +45,38 @@ export function missionHtml(sim: Sim): string {
   if (w.endless) {
     routes.push(`<li class="route"><b>Endless</b> <em>day ${w.stage + 1}</em><span>Keep the city standing as long as you can.</span></li>`);
   } else {
-    routes.push(rescueHtml(sim));
+    const day = reliefDay(w);
+    const relief = (day - 1) * MINUTES_PER_DAY;
+    const elapsed = elapsedMinutes(w);
+    routes.push(
+      `<li class="route" data-tip="Survive until the Army's relief column arrives at dawn on day ${day}. Favour with the neighbouring councils brings it sooner (never before day ${CAMPAIGN.reliefEarliest}).">
+        <b>Relief</b> <em>${span(Math.max(0, relief - elapsed))} left</em>${bar(elapsed / relief)}
+        <span>The relief column arrives at dawn on day ${day}${day < CAMPAIGN.reliefDay ? `, ${CAMPAIGN.reliefDay - day} day${CAMPAIGN.reliefDay - day === 1 ? '' : 's'} early thanks to the councils` : ''}.</span>
+        <span class="how">How: hold your wards through the waves, and win the councils' favour.</span></li>`,
+    );
+
+    const total = w.outbreaks.length;
+    const contained = w.outbreaks.filter((o) => o.contained).length;
+    const unconfirmed = w.outbreaks.filter((o) => !o.contained && !o.precise).length;
+    const from = CAMPAIGN.eradicationFromDay - w.mods.eradicateEarlier;
+    const early = w.stage + 1 < from;
+    const found = w.stats.quarantined + w.stats.cured;
+    const hidden = hiddenCarriers(w);
+    // Intelligence only has a rough idea: the exact number stays secret.
+    const estimate = hidden === 0 ? 'none known' : `about ${Math.max(5, Math.round(hidden / 5) * 5)}`;
+    routes.push(
+      `<li class="route" data-tip="Win by leaving no zombie and no carrier anywhere in the city, from day ${from}. Carriers hide among the people: shelters that screen arrivals, K9 teams, testing tents and squads clearing buildings find them.">
+        <b>Eradicate</b> <em>${found} carriers found · ${estimate} hidden</em>${bar(found / Math.max(1, found + hidden))}
+        <span>${early ? `Counts from day ${from}. ` : ''}${contained}/${total} outbreaks contained${unconfirmed ? `, ${unconfirmed} unconfirmed` : ''}.</span>
+        <span class="how">How: shelter the city in screened buildings, sweep with K9 and testing tents, clear outbreaks.</span></li>`,
+    );
+
     const hospital = w.shelters.some((s) => s.kind === 'hospital' && s.secured);
     const blocker = researchBlocker(w);
     const ready = w.vaccineResearch >= 1;
     const steps = [
-      `<i class="${hospital ? 'done' : ''}">Clear a hospital</i>`,
-      `<i class="${w.samples >= CURE.samplesNeeded ? 'done' : ''}">Samples ${Math.min(w.samples, CURE.samplesNeeded)}/${CURE.samplesNeeded}</i>`,
+      `<i class="${hospital ? 'done' : ''}">Secure a hospital</i>`,
+      `<i class="${w.samples >= samplesNeeded(w) ? 'done' : ''}">Samples ${Math.min(w.samples, samplesNeeded(w))}/${samplesNeeded(w)}</i>`,
       `<i class="${ready ? 'done' : ''}">Research ${Math.floor(w.vaccineResearch * 100)}%</i>`,
     ].join(' → ');
     routes.push(
@@ -90,27 +87,16 @@ export function missionHtml(sim: Sim): string {
         ${blocker ? `<span class="blocker">${esc(blocker)}</span>` : ''}
         ${ready ? `<button class="primary" data-mission="cure">Release the cure (${CURE.releaseCost.medicine} medicine)</button>` : ''}</li>`,
     );
-    const r = reclaimed(w);
-    const steps2 = [
-      `<i class="${r.held >= r.needed ? 'done' : ''}">${r.held}/${r.needed} buildings held</i>`,
-      `<i class="${r.explored >= RECLAIM.exploredShare ? 'done' : ''}">${Math.round(r.explored * 100)}% explored (of ${Math.round(RECLAIM.exploredShare * 100)}%)</i>`,
-      `<i class="${r.outbreaks === 0 ? 'done' : ''}">${r.outbreaks} outbreak${r.outbreaks === 1 ? '' : 's'} running</i>`,
-    ].join(' · ');
-    routes.push(
-      `<li class="route" data-tip="Win by taking the district back: hold ${Math.round(RECLAIM.buildingShare * 100)}% of its public buildings, explore ${Math.round(RECLAIM.exploredShare * 100)}% of it, and leave no outbreak you know of running.">
-        <b>Reclaim</b> <em>${Math.round(Math.min(r.held / r.needed, r.explored / RECLAIM.exploredShare) * 100)}%</em>${bar(Math.min(r.held / r.needed, r.explored / RECLAIM.exploredShare), 'good')}
-        <span class="steps">${steps2}</span>
-        <span class="how">How: scout far, clear building after building, and hunt down every outbreak you find.</span></li>`,
-    );
   }
 
-  const held = settlements(w);
-  const hungry = held.filter((s) => s.hungry).length;
+  const safe = safeInZone(w) / Math.max(1, w.startPopulation);
+  const floor = CAMPAIGN.fallenBelowShare;
+  const held = heldWards(w).length;
   const dangers = `
-    <li class="danger-row" data-tip="Every building you hold. Lose the last and the run is over.">
-      <b>Settlements</b> <em>${held.length}${hungry ? ` · ${hungry} hungry` : ''}</em>${bar(Math.min(1, held.length / 4), held.length <= 1 ? 'danger' : 'good')}</li>
-    <li class="danger-row" data-tip="Everyone in your settlements and out with your units.">
-      <b>Your people</b> <em>${yourPeople(w)}</em></li>`;
+    <li class="danger-row" data-tip="Every ward you hold can fall if its buildings are overrun or its homes broken into. Lose them all and the run is over.">
+      <b>Wards held</b> <em>${held} of ${w.wards.length}</em>${bar(held / Math.max(1, w.wards.length), held <= 1 ? 'danger' : 'good')}</li>
+    <li class="danger-row" data-tip="The run is lost if fewer than ${Math.round(floor * 100)}% of the city's people are still safe.">
+      <b>City safe</b> <em>${Math.round(safe * 100)}% (lose below ${Math.round(floor * 100)}%)</em>${bar((safe - floor) / (1 - floor), safe - floor < 0.15 ? 'danger' : 'good')}</li>`;
   const now = elapsedMinutes(w);
   const coming = w.forecasts
     .filter((f) => f.announced && !f.done)

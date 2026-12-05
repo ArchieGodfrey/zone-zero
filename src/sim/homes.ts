@@ -1,7 +1,9 @@
+import { evolve } from './virus.ts';
+import { localPanic } from './wards.ts';
 import { reportOutbreak, seenAt } from './outbreaks.ts';
 import { polygonArea, polygonCentroid } from '../map/geom.ts';
 import { entranceCells } from '../map/grid.ts';
-import { HOME, PANIC } from './config.ts';
+import { HOME, PANIC, VIRUS } from './config.ts';
 import { UNREACHED } from './flowfield.ts';
 import { directiveAtCell, intentFor } from './directives.ts';
 import { headline } from './narrative.ts';
@@ -74,14 +76,14 @@ export function populateHomes(w: World, homes: Home[], total: number): number {
 
 export function updateHomes(w: World, dt: number): void {
   const { bands } = PANIC;
-  const p = w.panic;
-  // Uneasy residents drift to shelters on their own; panicked ones flee the city.
-  const selfShelter = p >= bands.uneasy && p < bands.panicked ? ((p - bands.uneasy) / (bands.panicked - bands.uneasy)) * PANIC.selfShelterRate : 0;
-  const selfEvacuate =
-    p >= bands.panicked ? ((p - bands.panicked) / (100 - bands.panicked)) * PANIC.selfEvacuateRate * (p >= bands.riot ? 2 : 1) : 0;
 
   for (const h of w.homes) {
     if (!h.active || h.breached) continue;
+    // Each ward's people act on its own mood: low compliance means people leave whatever they are told.
+    const p = localPanic(w, h);
+    const selfShelter = p >= bands.uneasy && p < bands.panicked ? ((p - bands.uneasy) / (bands.panicked - bands.uneasy)) * PANIC.selfShelterRate : 0;
+    const selfEvacuate =
+      p >= bands.panicked ? ((p - bands.panicked) / (100 - bands.panicked)) * PANIC.selfEvacuateRate * (p >= bands.riot ? 2 : 1) : 0;
     if (h.incubating.length > 0) {
       for (let i = 0; i < h.incubating.length; i++) h.incubating[i] -= dt;
       if (h.incubating.some((t) => t <= 0)) {
@@ -185,9 +187,10 @@ function breachHome(w: World, h: Home, cause: 'inside' | 'break-in'): void {
   spawnAtDoors(w, h, survivors, (x, y) => w.spawnCivilian(x, y, 'flee'));
   w.stats.turned += zombies;
   w.stats.homesBreached++;
+  evolve(w, VIRUS.points.homeBreached);
   w.day.homesBreached++;
   w.homesDirty = true;
-  if (seenAt(w, h)) addPanic(w, PANIC.homeBreached, 'homes');
+  if (seenAt(w, h)) addPanic(w, PANIC.homeBreached, 'homes', h);
 
   const place = w.places.describe(h.x, h.y);
   const text = cause === 'inside' ? `Infection spread inside a home ${place}` : `Zombies broke into a home ${place}`;

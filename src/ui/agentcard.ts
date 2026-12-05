@@ -5,7 +5,6 @@ import { panicBand } from '../sim/panic.ts';
 import { occupiedHomeAt } from '../sim/homes.ts';
 import { STRUCTURE_TEXT } from '../sim/structures.ts';
 import { MUTATIONS } from '../sim/virus.ts';
-import { inContact } from '../sim/recruit.ts';
 import type { Civilian, Crew, World, Zombie } from '../sim/world.ts';
 import { esc } from './dom.ts';
 
@@ -74,14 +73,8 @@ export class AgentCard {
   htmlFor(s: AgentSubject): string {
     if (s.who.dead) return '';
     const rows = s.kind === 'civilian' ? this.civilian(s.who) : s.kind === 'zombie' ? this.zombie(s.who) : this.crew(s.who);
-    const invite =
-      s.kind === 'civilian' && s.who.intent !== 'shelter'
-        ? inContact(this.world, s.who)
-          ? '<div class="actions"><button class="primary" data-invite-civ data-tip="They head for your nearest settlement with room">Ask them to join you</button></div>'
-          : '<p class="hint">Get a unit close to talk to them, and they may join you.</p>'
-        : '';
-    return `<h2 class="${s.kind}">${rows.title}</h2><div class="sub">${s.kind === 'zombie' ? 'Infected' : s.kind === 'crew' ? 'Your unit' : 'Survivor'}</div>
-      <dl>${rows.lines.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${invite}`;
+    return `<h2 class="${s.kind}">${rows.title}</h2><div class="sub">${s.kind === 'zombie' ? 'Infected' : s.kind === 'crew' ? 'Your unit' : 'Resident'}</div>
+      <dl>${rows.lines.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
   }
 
   private render(s: AgentSubject): string {
