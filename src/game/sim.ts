@@ -8,11 +8,11 @@ import { begin, campaign } from './features/campaign/feature.ts';
 import { city } from './features/city/feature.ts';
 import { cure, fundResearch, openLab, pickBreakthrough } from './features/cure/feature.ts';
 import type { BreakthroughId } from './features/cure/types.ts';
-import type { UnlockId } from './features/squads/types.ts';
+import type { Behaviour, UnlockId } from './features/squads/types.ts';
 import { infection } from './features/infection/feature.ts';
 import { boardUp, evacuate, fortify, measures, sendTeam, setAutoLift, setMeasure, strike, terminate } from './features/measures/feature.ts';
 import type { MeasureId, TeamId } from './features/measures/types.ts';
-import { huntWith, moveSquads, squads, unlock } from './features/squads/feature.ts';
+import { huntWith, moveSquads, setBehaviour, squads, unlock } from './features/squads/feature.ts';
 import { zombies } from './features/zombies/feature.ts';
 import { virus } from './features/virus/feature.ts';
 import { transport } from './features/transport/feature.ts';
@@ -41,6 +41,7 @@ export type Action =
   | { kind: 'scientist'; home: number }
   | { kind: 'breakthrough'; id: BreakthroughId }
   | { kind: 'unlock'; id: UnlockId }
+  | { kind: 'behaviour'; squad: number; mode: Behaviour }
   | { kind: 'terminate'; home: number };
 
 export interface LoggedAction {
@@ -116,6 +117,8 @@ export class Sim {
         return pickBreakthrough(w, action.id);
       case 'unlock':
         return unlock(w, action.id);
+      case 'behaviour':
+        return setBehaviour(w, action.squad, action.mode);
       case 'scientist':
         return !!w.city.homes[action.home] && sendScientist(w, w.city.homes[action.home]);
       case 'terminate':

@@ -23,6 +23,8 @@ export type VehicleKind = 'car' | 'bus' | 'train';
 
 export interface Vehicle extends Body {
   kind: VehicleKind;
+  /** The line from outside it runs on, by index into the lines; -1 for cars. */
+  line: number;
   route: Point[];
   /** The index of the route point it is heading for. */
   at: number;

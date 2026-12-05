@@ -80,7 +80,7 @@ function seal(w: World, d: District): void {
   const out = outAndAbout(w, d);
   if (out > 0 && w.t - m.orderedAt < MEASURES.sealWithinSeconds) return;
   m.sealedAt = w.t;
-  w.say('measure', 'info', `${d.name} is sealed: the quarantine holds${out > 0 ? `, with ${out} still out` : ''}`, d, d.id);
+  w.note('measure', `${d.name} is sealed: the quarantine holds${out > 0 ? `, with ${out} still out` : ''}`, d, d.id);
 }
 
 /** Sets the trust level a standing measure lifts itself at, or none. */
@@ -99,7 +99,7 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): b
     m.sealedAt = null;
     m.orderedAt = w.t;
   }
-  w.say('measure', 'info', id === 'quarantine' && on ? `Quarantine ordered in ${d.name}: everyone is heading home` : `${spec.name} ${on ? 'ordered' : 'lifted'} in ${d.name}`, d, d.id);
+  w.note('measure', id === 'quarantine' && on ? `Quarantine ordered in ${d.name}: everyone is heading home` : `${spec.name} ${on ? 'ordered' : 'lifted'} in ${d.name}`, d, d.id);
   return true;
 }
 
@@ -110,14 +110,14 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): b
 export function evacuate(w: World, d: District): boolean {
   const spec = MEASURES.actions.evacuate;
   if (isSealed(w, d)) {
-    w.say('measure', 'warn', `${d.name} is under quarantine: nobody leaves`);
+    w.note('measure', `${d.name} is under quarantine: nobody leaves`);
     return false;
   }
   const shelters = w.city.shelters
     .filter((s) => s.district !== d.id && hasRoom(s) && !isSealed(w, w.city.districts[s.district]))
     .sort((a, b) => Math.hypot(a.x - d.x, a.y - d.y) - Math.hypot(b.x - d.x, b.y - d.y));
   if (shelters.length === 0) {
-    w.say('measure', 'warn', 'Every shelter outside it is full');
+    w.note('measure', 'Every shelter outside it is full');
     return false;
   }
   if (!spendAuthority(w, spec.cost, spec.name)) return false;
@@ -145,7 +145,7 @@ export function evacuate(w: World, d: District): boolean {
   }
   const m = w.measures.byDistrict[d.id];
   m.trust = Math.max(0, m.trust - spec.trust);
-  w.say('measure', 'info', `${moved.toLocaleString()} people evacuated from ${d.name}`, d, d.id);
+  w.note('measure', `${moved.toLocaleString()} people evacuated from ${d.name}`, d, d.id);
   return true;
 }
 
@@ -158,7 +158,7 @@ export function fortify(w: World, d: District): boolean {
     h.maxHp = Math.round(h.maxHp * (1 + MEASURES.boardUpGain));
     h.hp = h.maxHp;
   }
-  w.say('measure', 'info', `${homes} homes boarded up in ${d.name}`, d, d.id);
+  w.note('measure', `${homes} homes boarded up in ${d.name}`, d, d.id);
   return true;
 }
 
@@ -166,11 +166,11 @@ export function fortify(w: World, d: District): boolean {
 export function sendTeam(w: World, d: District, team: TeamId): boolean {
   const spec = MEASURES.teams[team];
   if (team === 'heli' && !isUnlocked(w, 'heli')) {
-    w.say('squad', 'warn', 'Helicopters are not unlocked yet');
+    w.note('squad', 'Helicopters are not unlocked yet');
     return false;
   }
   if (squadsInField(w) >= maxSquads(w)) {
-    w.say('squad', 'warn', `All ${maxSquads(w)} squads are in the field: unlock another, or send one already out`);
+    w.note('squad', `All ${maxSquads(w)} squads are in the field: unlock another, or send one already out`);
     return false;
   }
   if (!spendAuthority(w, spec.cost, `A team ${spec.name.toLowerCase()}`)) return false;
@@ -182,7 +182,7 @@ export function sendTeam(w: World, d: District, team: TeamId): boolean {
 export function terminate(w: World, h: Home): boolean {
   if (h.breached || headcount(h) === 0) return false;
   if (w.squads.list.some((s) => s.clear === h.id)) {
-    w.say('measure', 'warn', 'A squad is already on its way there');
+    w.note('measure', 'A squad is already on its way there');
     return false;
   }
   if (!spendAuthority(w, MEASURES.terminate.cost, MEASURES.terminate.name)) return false;
@@ -196,17 +196,17 @@ export function terminate(w: World, h: Home): boolean {
 export function strike(w: World, d: District): boolean {
   const spec = MEASURES.actions.strike;
   if (!isUnlocked(w, 'strike')) {
-    w.say('measure', 'warn', 'Air strikes are not unlocked yet');
+    w.note('measure', 'Air strikes are not unlocked yet');
     return false;
   }
   const target = biggestHorde(w, d);
   if (!target) {
-    w.say('measure', 'warn', `No horde in ${d.name} to strike`);
+    w.note('measure', `No horde in ${d.name} to strike`);
     return false;
   }
   if (!spendAuthority(w, spec.cost, spec.name)) return false;
   w.measures.strikes.push({ ...target, at: w.t + MEASURES.strike.delay, district: d.id });
-  w.say('measure', 'warn', `Strike called ${w.places.describe(target.x, target.y)}: ${MEASURES.strike.delay} seconds`, target, d.id);
+  w.note('measure', `Strike called ${w.places.describe(target.x, target.y)}: ${MEASURES.strike.delay} seconds`, target, d.id);
   return true;
 }
 
@@ -250,7 +250,7 @@ function land(w: World, s: Strike): void {
     m.trust = Math.max(0, m.trust - MEASURES.actions.strike.trust);
   }
   w.measures.struck += people;
-  w.say('measure', people > 0 ? 'danger' : 'good', `Strike ${w.places.describe(s.x, s.y)}: ${dead} of the dead${people > 0 ? `, and ${people} people with them` : ''}`, s, s.district);
+  w.note('measure', `Strike ${w.places.describe(s.x, s.y)}: ${dead} of the dead${people > 0 ? `, and ${people} people with them` : ''}`, s, s.district);
 }
 
 /** Strengthens a hospital's doors, from its own panel. */

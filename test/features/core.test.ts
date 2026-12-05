@@ -48,3 +48,13 @@ describe('core', () => {
     assert.equal(fingerprint(replayed), fingerprint(live));
   });
 });
+
+describe('the log', () => {
+  it('keeps the results of the player\'s own actions out of the alerts', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    sim.apply({ kind: 'measure', district: 0, measure: 'testing', on: true });
+    const last = w.events.entries[w.events.entries.length - 1];
+    assert.equal(last.quiet, true);
+  });
+});

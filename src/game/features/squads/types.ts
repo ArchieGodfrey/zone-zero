@@ -20,6 +20,8 @@ export interface Squad extends Body {
   /** A team by car drives this road route there, in the left-hand lane. */
   route: Point[] | null;
   at: number;
+  /** Standing down: back to the command post, where it leaves the field. */
+  returning: boolean;
   /** A home it was ordered to clear once there, by id. */
   clear: number | null;
 }
@@ -33,7 +35,10 @@ export interface Shot {
 }
 
 /** What the army can be given, paid for in field experience. */
-export type UnlockId = 'heli' | 'armour' | 'strike' | 'extraSquad';
+export type UnlockId = 'heli' | 'armour' | 'strike' | 'extraSquad' | 'rapid' | 'marksmen';
+
+/** What a squad does once there: hunt the dead across a district, hold where it stands, or stand down. */
+export type Behaviour = 'hunt' | 'hold' | 'return';
 
 export interface SquadsState {
   list: Squad[];

@@ -9,8 +9,8 @@ import { MEASURES } from '../measures/config.ts';
 import { clearHome } from '../measures/api.ts';
 import { driveTo } from '../transport/api.ts';
 import { ARMY, SQUADS } from './config.ts';
-import { experience, unlockCost } from './queries.ts';
-import type { Squad, UnlockId } from './types.ts';
+import { experience, isUnlocked, tierOf, tierOpen, unlockCost } from './queries.ts';
+import type { Behaviour, Squad, UnlockId } from './types.ts';
 
 /** Squads shoot the nearest zombie they can see; otherwise they hunt their district, or hold their post. */
 export const squads: Feature = {
@@ -57,9 +57,11 @@ function travel(w: World, s: Squad, dt: number): void {
   if (arrived) {
     s.transit = false;
     s.path = null;
+    // Stood down: back at the command post, it leaves the field.
+    if (s.returning) s.dead = true;
     return;
   }
-  const step = MEASURES.teams[s.team].speed * dt;
+  const step = MEASURES.teams[s.team].speed * (s.team === 'car' && isUnlocked(w, 'rapid') ? ARMY.rapidSpeed : 1) * dt;
   const x = s.x;
   const y = s.y;
   if (s.team === 'heli') {
@@ -80,6 +82,7 @@ function travel(w: World, s: Squad, dt: number): void {
       s.transit = false;
       s.route = null;
       s.at = 1;
+      if (s.returning) s.dead = true;
     }
     return;
   } else {
@@ -100,7 +103,7 @@ function travel(w: World, s: Squad, dt: number): void {
 function fire(w: World, s: Squad, z: Zombie): void {
   s.cooldown = SQUADS.fireSeconds;
   w.squads.shots.push({ x0: s.x, y0: s.y, x1: z.x, y1: z.y, t: w.t });
-  if (w.rng.next() < SQUADS.accuracy) damageZombie(w, z, 1);
+  if (w.rng.next() < (isUnlocked(w, 'marksmen') ? ARMY.marksmanAccuracy : SQUADS.accuracy)) damageZombie(w, z, 1);
 }
 
 /** The nearest zombie in a district, for a squad hunting it. */
@@ -132,14 +135,42 @@ function go(w: World, s: Squad, to: Point, hunting: boolean): void {
 /** Spends field experience on an unlock. */
 export function unlock(w: World, id: UnlockId): boolean {
   const cost = unlockCost(w, id);
-  if (cost === null) return false;
+  if (cost === null || !tierOpen(w, tierOf(id))) return false;
   if (experience(w) < cost) {
-    w.say('squad', 'warn', `${ARMY.unlocks[id].name} needs ${cost} field experience: put down more of the dead`);
+    w.note('squad', `${ARMY.unlocks[id].name} needs ${cost} field experience: put down more of the dead`);
     return false;
   }
   w.squads.experienceSpent += cost;
   w.squads.unlocked.push(id);
-  w.say('squad', 'good', `${ARMY.unlocks[id].name}: ${ARMY.unlocks[id].effect.toLowerCase()}`);
+  w.note('squad', `${ARMY.unlocks[id].name}: ${ARMY.unlocks[id].effect.toLowerCase()}`);
+  return true;
+}
+
+/** Sets what a squad does: hunt the dead across the district it is in, hold where it stands, or stand down. */
+export function setBehaviour(w: World, id: number, mode: Behaviour): boolean {
+  const s = w.squads.list.find((q) => q.id === id && !q.dead);
+  if (!s) return false;
+  s.path = null;
+  s.route = null;
+  s.at = 1;
+  s.returning = false;
+  if (mode === 'hold') {
+    s.hunt = null;
+    s.post = { x: s.x, y: s.y };
+    s.transit = false;
+    return true;
+  }
+  if (mode === 'return') {
+    s.hunt = null;
+    s.post = { ...w.city.hq };
+    s.transit = true;
+    s.returning = true;
+    return true;
+  }
+  const cell = w.grid.cellAt(s.x, s.y);
+  const here = cell >= 0 ? w.city.districtOf[cell] : -1;
+  s.hunt = here >= 0 ? here : s.hunt;
+  s.transit = s.hunt !== null;
   return true;
 }
 

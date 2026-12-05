@@ -6,7 +6,7 @@ import { MEASURES } from './config.ts';
 /** Pays for something out of authority, or says why not. */
 export function spendAuthority(w: World, amount: number, what: string): boolean {
   if (w.measures.authority < amount) {
-    w.say('measure', 'warn', `${what} needs ${Math.ceil(amount)} authority`);
+    w.note('measure', `${what} needs ${Math.ceil(amount)} authority`);
     return false;
   }
   w.measures.authority -= amount;
@@ -23,5 +23,5 @@ export function clearHome(w: World, h: Home): void {
   const d = w.city.districts[h.district];
   const m = w.measures.byDistrict[d.id];
   m.trust = Math.max(0, m.trust - MEASURES.terminate.trust);
-  w.say('measure', 'danger', `A squad cleared a home ${w.places.describe(h.x, h.y)}: ${people} people dead. ${d.name} will not forget it.`, h, d.id);
+  w.note('measure', `A squad cleared a home ${w.places.describe(h.x, h.y)}: ${people} people dead. ${d.name} will not forget it.`, h, d.id);
 }

@@ -95,6 +95,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   overlays.onRetry = () => (location.search === scenario() ? location.reload() : (location.search = scenario()));
   overlays.onMenu = () => (location.search = '');
   overlays.onBegin = () => selection.selectDistrict(w.infection.origin.district);
+  overlays.anchor = (x, y) => renderer.groundToScreen(x, y);
   toasts.onFocus = (x, y) => renderer.flyTo(x, y);
   toasts.onOpen = (kind) => {
     if (kind === 'cure') command.open('cure');
@@ -139,7 +140,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     const d = districtNear(w, c.x, c.y);
     if (!d || d.id === centre) return;
     centre = d.id;
-    if (selection.home !== null || selection.hospital !== null || selection.squads.size > 0) return;
+    if (selection.home !== null || selection.hospital !== null || selection.line !== null || selection.squads.size > 0) return;
     selection.selectDistrict(d.id, true);
   };
 
@@ -158,7 +159,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     followView();
     renderer.frame(
       w,
-      { district: selection.district, squads: selection.squads, hospital: selection.hospital, home: selection.home, paused: speed === 0 || w.status !== 'running' },
+      { district: selection.district, squads: selection.squads, hospital: selection.hospital, home: selection.home, line: selection.line, paused: speed === 0 || w.status !== 'running' },
       dt * 1000,
     );
     labels.update(renderer, selection.district);

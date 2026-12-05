@@ -29,6 +29,7 @@ export interface View {
   paused: boolean;
   hospital: number | null;
   home: number | null;
+  line: number | null;
 }
 
 /** How far in from the map's edge the haze reaches. */
@@ -202,6 +203,8 @@ export class Renderer {
     }
     this.agents.drawStains(marks, this.animMs / 1000);
     if (view.district !== null) this.drawRoutes(w, view.district, marks, px);
+    if (view.line !== null) this.drawLine(w, view.line, marks, overhead, px);
+    if (view.home !== null) this.drawComing(w, view.home, overhead, marks, px);
     // A positive test: a green ring spreading from the home, fading as it goes.
     for (const p of w.testing.positivesAt) {
       const age = (w.t - p.t) / TESTING.markSeconds;
@@ -302,6 +305,35 @@ export class Renderer {
       if (l.route.length > 1) marks.line(l.route.map((p) => [p.x, p.y] as Pt), 0.27, width * 1.6, colour, 0.85, false);
       marks.ring(l.stop.x, l.stop.y, 14, 0.3, width * 1.5, colour, 0.95, 28);
       marks.disc(l.stop.x, l.stop.y, 6, 0.31, colour, 0.9, 20);
+    }
+  }
+
+  /** A way in from outside, picked out: its whole route, its stop, and any bus or train on it with the way it has left to go. */
+  private drawLine(w: World, id: number, marks: Sketch, overhead: Sketch, px: number): void {
+    const l = w.transport.lines[id];
+    if (!l) return;
+    const colour = l.kind === 'bus' ? ROUTE_COLOUR.bus : ROUTE_COLOUR.train;
+    if (l.route.length > 1) marks.line(l.route.map((p) => [p.x, p.y] as Pt), 0.27, Math.max(3, 6 * px), colour, 0.9, false);
+    marks.ring(l.stop.x, l.stop.y, 16, 0.3, Math.max(2, 4 * px), colour, 1, 28);
+    for (const v of w.transport.vehicles) {
+      if (v.dead || v.line !== id) continue;
+      const ahead: Pt[] = [[v.x, v.y], ...v.route.slice(v.at).map((p) => [p.x, p.y] as Pt)];
+      if (ahead.length > 1) overhead.line(ahead, 0.4, Math.max(2, 4 * px), COLOR.selection, 0.9, false, false);
+      marks.ring(v.x, v.y, 14, 0.3, Math.max(2, 4 * px), COLOR.selection, 1, 24);
+    }
+  }
+
+  /** Whoever is on their way to the selected home: a scientist's walk, a squad's drive. */
+  private drawComing(w: World, home: number, overhead: Sketch, marks: Sketch, px: number): void {
+    for (const s of w.scientists.list) {
+      if (s.dead || s.home !== home || !s.path) continue;
+      const pts: Pt[] = [[s.x, s.y], ...s.path.slice(s.pathAt).map((c) => [w.grid.centreX(c), w.grid.centreY(c)] as Pt)];
+      if (pts.length > 1) overhead.line(pts, 0.4, Math.max(1.5, 3 * px), COLOR.scientist, 0.9, false, false);
+      marks.ring(s.x, s.y, 5, 0.3, 2.5 * px, COLOR.scientist, 0.95, 20);
+    }
+    for (const q of w.squads.list) {
+      if (q.dead || q.clear !== home) continue;
+      marks.ring(q.x, q.y, 6, 0.3, 2.5 * px, COLOR.squad, 0.95, 20);
     }
   }
 

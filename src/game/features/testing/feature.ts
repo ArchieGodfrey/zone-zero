@@ -75,7 +75,7 @@ function open(w: World, d: District, t: DistrictTesting): void {
   t.booths = boothsOut(w, d);
   if (centre) {
     const name = centre.kind === 'shelter' ? w.city.shelters[centre.id].name : 'a large house';
-    w.say('test', 'info', `A test centre has opened at ${name} in ${d.name}, with ${t.booths.length} booths on the roads out`, centre.door, d.id);
+    w.note('test', `A test centre has opened at ${name} in ${d.name}, with ${t.booths.length} booths on the roads out`, centre.door, d.id);
   }
 }
 

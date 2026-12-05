@@ -48,9 +48,11 @@ describe('the army', () => {
     const w = sim.world;
     w.measures.authority = 1e6;
     assert.equal(sim.apply({ kind: 'team', district: 0, team: 'heli' }), false, 'helicopters start locked');
-    assert.equal(sim.apply({ kind: 'unlock', id: 'heli' }), false, 'no experience yet');
-    w.zombies.killed = ARMY.unlocks.heli.cost;
-    assert.ok(sim.apply({ kind: 'unlock', id: 'heli' }));
+    assert.equal(sim.apply({ kind: 'unlock', id: 'armour' }), false, 'no experience yet');
+    w.zombies.killed = ARMY.unlocks.armour.cost + ARMY.unlocks.heli.cost;
+    assert.equal(sim.apply({ kind: 'unlock', id: 'heli' }), false, 'its tier is not open yet');
+    assert.ok(sim.apply({ kind: 'unlock', id: 'armour' }));
+    assert.ok(sim.apply({ kind: 'unlock', id: 'heli' }), 'taking something in tier I opens tier II');
     assert.equal(experience(w), 0);
     assert.ok(sim.apply({ kind: 'team', district: 0, team: 'heli' }));
   });
@@ -65,5 +67,23 @@ describe('the army', () => {
     sim.apply({ kind: 'unlock', id: 'extraSquad' });
     assert.equal(maxSquads(w), ARMY.startSquads + 1);
     assert.ok(sim.apply({ kind: 'team', district: 0, team: 'car' }));
+  });
+});
+
+describe('squad behaviour', () => {
+  it('hunts, holds where it stands, or stands down and leaves the field', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    w.measures.authority = 1e6;
+    sim.apply({ kind: 'team', district: 0, team: 'foot' });
+    const s = w.squads.list[0];
+    run(sim, 5);
+    assert.ok(sim.apply({ kind: 'behaviour', squad: s.id, mode: 'hold' }));
+    assert.equal(s.hunt, null);
+    assert.deepEqual(s.post, { x: s.x, y: s.y });
+    assert.ok(sim.apply({ kind: 'behaviour', squad: s.id, mode: 'return' }));
+    for (let t = 0; t < 600 && !s.dead; t++) run(sim, 1);
+    assert.ok(s.dead, 'it left the field');
+    assert.ok(!w.events.entries.some((e) => e.text.includes('overrun')), 'without being overrun');
   });
 });

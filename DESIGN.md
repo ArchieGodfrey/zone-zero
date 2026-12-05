@@ -18,8 +18,10 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      Each sick person has their own clock: when they fell sick, and when they will turn.
    - **Turned:** when their time comes they break out as zombies and bite whoever is with them.
 
-   The run opens with a few people sick in one district, reported, and a short grace period
-   before anyone can turn: time to set up.
+   The run opens with the clock stopped: a briefing is pinned over the first reported cases, and
+   the map can be explored freely until **Begin**, in the middle of the top bar, starts it (the
+   speed controls then take its place). After that, a short grace period before anyone can turn
+   gives time to set up.
    - **The street first:** the dead chase anyone out on foot within 25 m (walkers, people
      walking to be tested, scientists) before any door. Someone caught either turns where they
      fall or gets home bitten and sick.
@@ -86,21 +88,32 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      the later choices visible ahead: rapid tests or contact tracing; antivirals (the sick take
      longer to turn) or sedation (turning bites fewer housemates); field labs (labs twice as
      fast) or mass production (the cure rolls out twice as fast). **Fund research** is here, and
-     one card per hospital: open a lab, its status, board up, fly to it. Clicking a hospital on
-     the map opens this tab at its card.
+     the card of the hospital last clicked on the map: open a lab, its status, board up.
    - **Army** (field experience, one for each of the dead put down): squads in the field and
      what each is doing (click one to select it and fly there), then orders for the selected
      district: **station a squad** on foot, by car or by helicopter (it hunts the dead there, or
      waits for them), **strike**, **evacuate** and **fortify**. Field experience buys
-     **unlocks**: helicopters, body armour, air strikes, and another squad (three to start).
-     Clicking one of the dead on the map selects its district and opens this tab.
+     **unlocks**, in three tiers where taking anything in one opens the next: body armour or
+     another squad (three to start; can be taken again); rapid response or helicopters;
+     marksmen or air strikes. Beside the tab, a list of every squad in the field, what it is
+     doing, and its behaviour: **hunt** the dead across its district, **hold** where it stands,
+     or **stand down** back to the command post, freeing its place. Clicking one of the dead on
+     the map selects its district and opens this tab.
    - **Virus**: its mutations and what each does, progress to the next, and the ways in from
-     outside.
+     outside: picking one draws its route and rings any bus or train on it, with the way it has
+     left to go.
+
+   **Alerts are for what the world does to you.** The results of your own actions (measures
+   ordered, labs opened, teams and scientists sent, strikes, unlocks) show where you acted and go
+   to the log only; so do refusals, which the disabled button already explains. Every alert takes
+   you to where it happened, or to the tab it concerns, when clicked.
 5. **Trust decides how well measures work.** A measure's effect scales with the district's
    trust. Harsh measures and the turned wear it down; quiet time builds it back.
 6. **Sick homes have their own card.** Clicking a home with sick people in it opens it (a healthy
    home still selects its district). It shows how many are sick and for how long, and once the
    labs have studied enough samples, how long until the first of them turns. Two actions:
+   - While a home is open, anyone on the way to it shows their route: a scientist's walk, a
+     squad's drive.
    - **Send a scientist (10):** walks from the nearest hospital (or the command post), takes
      samples from the sick and walks them back for the labs. The dead can catch them.
    - **Terminate (30):** a squad drives there and clears the house. Everyone inside dies, sick or

@@ -7,9 +7,9 @@ import type { BreakthroughId } from '../../game/features/cure/types.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
 import { fortifyCost } from '../../game/features/measures/queries.ts';
 import type { TeamId } from '../../game/features/measures/types.ts';
-import { ARMY } from '../../game/features/squads/config.ts';
-import { experience, isUnlocked, maxSquads, squadsInField, unlockCost } from '../../game/features/squads/queries.ts';
-import type { Squad, UnlockId } from '../../game/features/squads/types.ts';
+import { ARMY, SQUADS } from '../../game/features/squads/config.ts';
+import { experience, isUnlocked, maxSquads, squadsInField, tierOpen, unlockCost } from '../../game/features/squads/queries.ts';
+import type { Behaviour, Squad, UnlockId } from '../../game/features/squads/types.ts';
 import { VIRUS } from '../../game/features/virus/config.ts';
 import { mutationProgress } from '../../game/features/virus/queries.ts';
 import { esc, percent, render } from '../dom.ts';
@@ -23,7 +23,7 @@ const TABS: { id: Tab; name: string; key: string }[] = [
   { id: 'virus', name: 'Virus', key: '3' },
 ];
 const TEAMS: TeamId[] = ['foot', 'car', 'heli'];
-const UNLOCKS: UnlockId[] = ['heli', 'armour', 'strike', 'extraSquad'];
+const UNLOCKS = ARMY.tiers.flat() as UnlockId[];
 /** A mutation is news for this long. */
 const FRESH_MUTATION_S = 60;
 
@@ -48,8 +48,15 @@ export class CommandPanel {
   onFly: (x: number, y: number) => void = () => {};
   onSquad: (id: number) => void = () => {};
 
+  private readonly side: HTMLElement;
+
   constructor(root: HTMLElement, sim: Sim, selection: Selection, title: string) {
     this.root = root;
+    this.side = document.createElement('aside');
+    this.side.className = 'game-ui panel command-side';
+    this.side.hidden = true;
+    root.after(this.side);
+    this.side.addEventListener('click', (e) => this.onClick(e));
     this.sim = sim;
     this.selection = selection;
     this.title = title;
@@ -70,7 +77,7 @@ export class CommandPanel {
   }
 
   private onClick(e: MouseEvent): void {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('button, [data-fly], [data-squad]');
+    const b = (e.target as HTMLElement).closest<HTMLElement>('button, [data-fly], [data-squad], [data-line]');
     if (!b || (b as HTMLButtonElement).disabled) return;
     const d = b.dataset;
     const w = this.sim.world;
@@ -82,11 +89,21 @@ export class CommandPanel {
     if (d.lab) this.sim.apply({ kind: 'open-lab', shelter: Number(d.lab) });
     if (d.board) this.sim.apply({ kind: 'board-up', shelter: Number(d.board) });
     if (d.unlock) this.sim.apply({ kind: 'unlock', id: d.unlock as UnlockId });
+    if (d.behaviour) this.sim.apply({ kind: 'behaviour', squad: Number(d.of), mode: d.behaviour as Behaviour });
     if (d.team && district !== null) this.sim.apply({ kind: 'team', district, team: d.team as TeamId });
     if ((d.order === 'evacuate' || d.order === 'fortify' || d.order === 'strike') && district !== null) this.sim.apply({ kind: d.order, district });
     if (d.fly) {
       const [x, y] = d.fly.split(',').map(Number);
       this.onFly(x, y);
+    }
+    if (d.line) {
+      const k = Number(d.line);
+      this.selection.selectLine(k);
+      // Follow the bus or train on it if one is running, else look at its stop.
+      const v = w.transport.vehicles.find((x) => !x.dead && x.line === k);
+      const l = w.transport.lines[k];
+      if (v) this.onFly(v.x, v.y);
+      else if (l) this.onFly(l.stop.x, l.stop.y);
     }
     if (d.squad) {
       const s = w.squads.list.find((q) => q.id === Number(d.squad));
@@ -122,6 +139,9 @@ export class CommandPanel {
         <button class="close" data-fold aria-label="${this.collapsed ? 'Open' : 'Fold away'}">${this.collapsed ? '▸' : '▾'}</button></header>
       <nav class="tabs big">${tabs}</nav>${body}`,
     );
+    const side = this.tab === 'army' && !this.collapsed && w.squads.list.some((s) => !s.dead);
+    this.side.hidden = !side;
+    if (side) render(this.side, this.flyout());
     if (this.focusHospital !== null && this.tab === 'cure') {
       this.root.querySelector(`[data-hospital="${this.focusHospital}"]`)?.scrollIntoView({ block: 'nearest' });
       this.focusHospital = null;
@@ -152,15 +172,17 @@ export class CommandPanel {
         return `<li class="${picked ? 'done' : reached ? 'now' : ''}"><em>${percent(m.at)}</em><div>${body}</div></li>`;
       })
       .join('');
-    const hospitals = w.city.shelters.filter((s) => s.kind === 'hospital');
-    const labs = hospitals.map((s) => this.lab(s)).join('');
+    const picked = this.selection.hospital !== null ? w.city.shelters[this.selection.hospital] : null;
+    const hospital = picked
+      ? `<h3>${esc(picked.name)}</h3>${this.lab(picked)}`
+      : `<p class="hint">${w.city.shelters.some((s) => s.kind === 'hospital') ? 'Click a hospital on the map to open a lab there.' : 'No hospitals on this map: samples cannot be studied.'}</p>`;
     return `<div class="cure-bar"><span class="bar"><i style="width:${percent(st.research)}"></i>${ticks}</span><b>${percent(st.research)}</b></div>
       <p class="muted">${Math.floor(st.samples)} samples waiting · ${workingLabs(w).length} of ${st.labs.length} labs working. Samples come from scientists sent to sick homes, cases testing isolates, and the dead put down.</p>
       <p class="muted">Turn estimates: ${knowsTurning(w) ? '<b class="good">known</b> (open a sick home to see)' : `${Math.floor(st.studied)} of ${CURE.knowTurningAfter} samples studied`}</p>
       <h3>Breakthroughs</h3>
       <ol class="track">${track}<li class="${st.research >= 1 ? 'done' : ''}"><em>100%</em><div><b>The cure</b><span>Rolls out to the worst-hit districts first</span></div></li></ol>
       ${st.research < 1 ? `<button class="measure wide" data-fund ${auth < fundingCost(w) || st.labs.length === 0 ? 'disabled' : ''}><b>Fund research</b><span>${st.labs.length ? `A jump of ${percent(CURE.fund.gain)}; each round costs more` : 'Open a lab first'}</span><em>${fundingCost(w)}</em></button>` : ''}
-      <h3>Hospitals</h3>${labs || '<p class="muted">No hospitals on this map: samples cannot be studied.</p>'}`;
+      ${hospital}`;
   }
 
   private lab(s: Shelter): string {
@@ -185,10 +207,6 @@ export class CommandPanel {
     const w = this.sim.world;
     const auth = w.measures.authority;
     const xp = experience(w);
-    const squads = w.squads.list.filter((s) => !s.dead);
-    const list = squads.length
-      ? squads.map((s) => `<li data-squad="${s.id}" class="link">${MEASURES.teams[s.team].name} · ${esc(this.doing(s))}<span class="muted"> · ${Math.ceil(s.hp)} hp</span></li>`).join('')
-      : '<li class="faint">None in the field</li>';
     const id = this.selection.district;
     const full = squadsInField(w) >= maxSquads(w);
     let orders: string;
@@ -211,23 +229,51 @@ export class CommandPanel {
           <button class="measure wide" data-order="fortify" ${f.homes === 0 || auth < f.cost ? 'disabled' : ''}><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)} (${f.homes} homes)</span><em>${f.cost}</em></button>
         </div>`;
     }
-    const unlocks = UNLOCKS.map((u) => {
-      const spec = ARMY.unlocks[u];
-      const cost = unlockCost(w, u);
-      const done = cost === null;
-      return `<li class="${done ? 'done' : ''}"><div><b>${spec.name}${done ? ' ✓' : ''}</b><span>${esc(spec.effect)}</span></div>
-        ${done ? '' : `<button class="mini" data-unlock="${u}" ${xp < (cost as number) ? 'disabled' : ''}>${cost} exp</button>`}</li>`;
-    }).join('');
+    const tiers = ARMY.tiers
+      .map((tier, k) => {
+        const open = tierOpen(w, k);
+        const nodes = (tier as UnlockId[])
+          .map((u) => {
+            const spec = ARMY.unlocks[u];
+            const cost = unlockCost(w, u);
+            const taken = isUnlocked(w, u);
+            const repeat = u === 'extraSquad' && taken;
+            const label = cost === null ? '✓ Taken' : !open ? '🔒' : `${cost} exp${repeat ? ' · again' : ''}`;
+            return `<button class="measure pick ${taken ? 'on' : ''}" data-unlock="${u}" ${cost === null || !open || xp < cost ? 'disabled' : ''}><b>${spec.name}${taken ? ' ✓' : ''}</b><span>${esc(spec.effect)}</span><em>${label}</em></button>`;
+          })
+          .join('');
+        const state = (tier as UnlockId[]).some((u) => isUnlocked(w, u)) ? 'done' : open ? 'now' : '';
+        return `<li class="${state}"><em>${['I', 'II', 'III'][k]}</em><div>${open ? '' : '<span class="faint">Take anything in the tier above to open these</span>'}<div class="measures two">${nodes}</div></div></li>`;
+      })
+      .join('');
     return `<p class="muted"><b class="accent">${xp}</b> field experience: one for each of the dead put down.</p>
-      <h3>In the field · ${squadsInField(w)} of ${maxSquads(w)}</h3><ul class="squad-list">${list}</ul>
+      <p class="muted">${squadsInField(w)} of ${maxSquads(w)} squads in the field${squadsInField(w) ? ': see the list beside this menu' : ''}.</p>
       ${orders}
-      <h3>Unlocks</h3><ul class="unlocks">${unlocks}</ul>`;
+      <h3>Unlocks</h3><ol class="track">${tiers}</ol>`;
+  }
+
+  /** Beside the Army tab: every squad in the field, what it is doing, and how it should behave. */
+  private flyout(): string {
+    const w = this.sim.world;
+    const squads = w.squads.list.filter((s) => !s.dead);
+    const max = SQUADS.hp * (isUnlocked(w, 'armour') ? ARMY.armourHp : 1);
+    return `<h3>In the field · ${squads.length} of ${maxSquads(w)}</h3>${squads
+      .map((s, k) => {
+        const mode = s.returning ? 'return' : s.hunt !== null ? 'hunt' : 'hold';
+        const b = (m: Behaviour, name: string, tip: string) => `<button class="mini ${mode === m ? 'active' : ''}" data-behaviour="${m}" data-of="${s.id}" data-tip="${tip}">${name}</button>`;
+        return `<div class="card ${this.selection.squads.has(s.id) ? 'picked' : ''}">
+          <div class="card-head"><b class="link" data-squad="${s.id}">Squad ${k + 1} · ${MEASURES.teams[s.team].name.toLowerCase()}</b><span>${Math.ceil(s.hp)}/${max} hp</span></div>
+          <div class="card-row"><span class="muted">${esc(this.doing(s))}</span></div>
+          <div class="card-row behaviours">${b('hunt', 'Hunt', 'Hunt the dead anywhere in the district it is in')}${b('hold', 'Hold here', 'Stay where it is and fire at whatever comes in range')}${b('return', 'Stand down', 'Back to the command post, freeing a place in the field')}</div></div>`;
+      })
+      .join('')}`;
   }
 
   private doing(s: Squad): string {
     const w = this.sim.world;
     if (s.clear !== null) return 'on the way to clear a home';
-    if (s.hunt !== null) return `${s.transit ? 'heading to' : 'stationed in'} ${w.city.districts[s.hunt].name}`;
+    if (s.returning) return 'standing down, heading back';
+    if (s.hunt !== null) return `${s.transit ? 'heading to' : 'hunting in'} ${w.city.districts[s.hunt].name}`;
     return s.transit ? 'on the move' : `holding ${w.places.describe(s.post.x, s.post.y)}`;
   }
 
@@ -238,7 +284,7 @@ export class CommandPanel {
       : '<li class="faint">Not yet. It changes faster the more people carry it.</li>';
     const t = w.transport;
     const lines = t.lines
-      .map((l) => `<li data-fly="${l.stop.x},${l.stop.y}" class="link"><b>${esc(l.kind === 'bus' ? capital(l.name) : `${l.name} station`)}</b><span>${l.kind === 'train' ? 'Trains' : l.kind === 'tube' ? 'Underground' : 'Buses'} into ${esc(w.city.districts[l.district].name)}</span></li>`)
+      .map((l, k) => `<li data-line="${k}" class="link ${this.selection.line === k ? 'picked' : ''}"><b>${esc(l.kind === 'bus' ? capital(l.name) : `${l.name} station`)}</b><span>${l.kind === 'train' ? 'Trains' : l.kind === 'tube' ? 'Underground' : 'Buses'} into ${esc(w.city.districts[l.district].name)}</span></li>`)
       .join('');
     return `<h3>Mutations · ${w.virus.traits.length}</h3>
       <div class="cure-bar"><span class="bar danger"><i style="width:${percent(mutationProgress(w))}"></i></span><span class="muted">next</span></div>

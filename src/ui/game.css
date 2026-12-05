@@ -38,10 +38,59 @@
   box-shadow: var(--shadow);
   z-index: 20;
 }
-#topbar .time {
+#topbar .centre {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 10px;
+}
+.game-ui button.begin {
+  padding: 7px 26px;
+  font: 700 16px var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.speed[hidden],
+.begin[hidden] {
+  display: none;
+}
+/* The briefing, pinned over the first cases while the clock has not started. */
+.brief-pop {
+  position: fixed;
+  width: 330px;
+  transform: translate(-50%, calc(-100% - 26px));
+  padding: 12px 14px;
+  background: var(--panel-solid);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.45;
+  z-index: 14;
+  pointer-events: none;
+}
+.brief-pop[hidden] {
+  display: none;
+}
+.brief-pop::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  transform: translateX(-50%);
+  border: 10px solid transparent;
+  border-bottom: 0;
+  border-top-color: var(--accent);
+}
+.brief-pop .kicker {
+  font: 600 11px var(--font);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.brief-pop p {
+  margin: 6px 0 0;
 }
 #clock {
   font: 600 16px var(--font-display);
@@ -750,4 +799,28 @@ body:not(.playing) .district-labels {
 }
 .auto-lift.set span {
   color: var(--text);
+}
+
+.traits li.picked {
+  background: var(--raised);
+  box-shadow: inset 3px 0 0 var(--accent);
+  padding-left: 8px;
+}
+
+/* Beside the Army tab: the squads in the field. */
+.panel.command-side {
+  left: 358px;
+  right: auto;
+  width: 250px;
+  max-height: calc(100vh - 160px);
+}
+.panel.command-side[hidden] {
+  display: none;
+}
+.behaviours {
+  justify-content: flex-start;
+}
+.game-ui button.mini.active {
+  border-color: var(--accent);
+  color: var(--accent);
 }

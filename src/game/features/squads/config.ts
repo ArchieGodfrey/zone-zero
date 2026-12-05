@@ -1,3 +1,5 @@
+import type { UnlockId } from './types.ts';
+
 export const SQUADS = {
   hp: 16,
   /** Metres a second. */
@@ -18,11 +20,21 @@ export const SQUADS = {
  */
 export const ARMY = {
   startSquads: 3,
+  /** Unlocks in tiers: taking anything in one tier opens the next. */
+  tiers: [
+    ['armour', 'extraSquad'],
+    ['rapid', 'heli'],
+    ['marksmen', 'strike'],
+  ] satisfies UnlockId[][],
   unlocks: {
-    heli: { name: 'Helicopters', cost: 12, effect: 'Teams can fly straight to a district, over the rooftops' },
-    armour: { name: 'Body armour', cost: 10, effect: 'New squads take twice the punishment' },
-    strike: { name: 'Air strike', cost: 15, effect: 'Call a strike on the biggest horde in a district' },
-    extraSquad: { name: 'Another squad', cost: 6, effect: 'One more squad in the field at once', step: 4 },
+    armour: { name: 'Body armour', cost: 8, effect: 'New squads take twice the punishment' },
+    extraSquad: { name: 'Another squad', cost: 6, effect: 'One more squad in the field at once; can be taken again', step: 4 },
+    rapid: { name: 'Rapid response', cost: 10, effect: 'Teams by car drive half as fast again' },
+    heli: { name: 'Helicopters', cost: 14, effect: 'Teams can fly straight to a district, over the rooftops' },
+    marksmen: { name: 'Marksmen', cost: 14, effect: 'Squads hit almost every shot' },
+    strike: { name: 'Air strike', cost: 18, effect: 'Call a strike on the biggest horde in a district' },
   },
   armourHp: 2,
+  rapidSpeed: 1.5,
+  marksmanAccuracy: 0.95,
 } as const;

@@ -64,4 +64,9 @@ export class World {
   say(kind: string, severity: Severity, text: string, at?: Point, district?: number): void {
     this.events.add(this.t, kind, severity, text, at, district);
   }
+
+  /** Logs the result of something the player did, or why it could not be done: no alert, since it shows where they acted. */
+  note(kind: string, text: string, at?: Point, district?: number): void {
+    this.events.add(this.t, kind, 'info', text, at, district, true);
+  }
 }

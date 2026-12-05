@@ -18,3 +18,9 @@ export function unlockCost(w: World, id: UnlockId): number | null {
   const taken = w.squads.unlocked.filter((u) => u === 'extraSquad').length;
   return ARMY.unlocks.extraSquad.cost + ARMY.unlocks.extraSquad.step * taken;
 }
+
+/** The tier an unlock sits in. */
+export const tierOf = (id: UnlockId) => ARMY.tiers.findIndex((t) => (t as UnlockId[]).includes(id));
+
+/** Whether a tier is open: the first always, each later one once anything in the tier before is taken. */
+export const tierOpen = (w: World, tier: number) => tier === 0 || (ARMY.tiers[tier - 1] as UnlockId[]).some((id) => isUnlocked(w, id));

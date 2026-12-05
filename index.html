@@ -13,9 +13,10 @@
     <div id="loading" hidden></div>
 
     <header id="topbar" class="game-ui">
-      <div class="time">
-        <span id="clock"></span>
-        <div id="speed" class="speed" role="group" aria-label="Game speed">
+      <span id="clock"></span>
+      <div class="centre">
+        <button id="begin" class="primary begin" data-tip="Start the clock: until then, look around as long as you like">Begin <kbd>Space</kbd></button>
+        <div id="speed" class="speed" role="group" aria-label="Game speed" hidden>
           <button data-speed="0" data-tip="Pause (Space)">❚❚</button>
           <button data-speed="1" class="active" data-tip="Normal speed">1×</button>
           <button data-speed="2" data-tip="Double speed">2×</button>
@@ -31,7 +32,7 @@
     <div id="squads-panel" class="game-ui squads-panel" hidden></div>
     <div id="toasts" class="game-ui toasts" aria-live="polite"></div>
     <div id="hints" class="game-ui hints" hidden></div>
-    <div id="briefing" class="game-ui overlay"></div>
+    <div id="brief-pop" class="game-ui brief-pop"></div>
     <div id="end" class="game-ui overlay" hidden></div>
     <div id="game-menu" class="game-ui game-menu" hidden>
       <button data-retry>Restart this city</button>

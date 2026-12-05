@@ -4,6 +4,8 @@ export class Selection {
   squads = new Set<number>();
   hospital: number | null = null;
   home: number | null = null;
+  /** A way in from outside, by index into the transport lines. */
+  line: number | null = null;
   /** The district was picked by looking at it up close, not by a click: zooming out lets it go. */
   byView = false;
 
@@ -23,6 +25,11 @@ export class Selection {
     this.hospital = id;
   }
 
+  selectLine(id: number): void {
+    this.clear();
+    this.line = id;
+  }
+
   selectHome(id: number): void {
     this.clear();
     this.home = id;
@@ -33,6 +40,7 @@ export class Selection {
     this.squads = new Set();
     this.hospital = null;
     this.home = null;
+    this.line = null;
     this.byView = false;
   }
 }

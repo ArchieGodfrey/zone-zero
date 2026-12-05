@@ -166,8 +166,8 @@ function takeAboard(w: World, h: Home, n: number): Load {
   return load;
 }
 
-function addVehicle(w: World, kind: VehicleKind, route: Point[], from: number, to: number, load: Load | null, sickAboard: boolean, breakout: boolean): Vehicle {
-  const v: Vehicle = { id: w.newId(), x: route[0].x, y: route[0].y, dead: false, kind, route, at: 1, heading: 0, from, to, load, sickAboard, breakout, checked: false, confirmed: false, dwell: 0, leaving: false };
+function addVehicle(w: World, kind: VehicleKind, route: Point[], from: number, to: number, load: Load | null, sickAboard: boolean, breakout: boolean, line = -1): Vehicle {
+  const v: Vehicle = { id: w.newId(), x: route[0].x, y: route[0].y, dead: false, kind, line, route, at: 1, heading: 0, from, to, load, sickAboard, breakout, checked: false, confirmed: false, dwell: 0, leaving: false };
   w.transport.vehicles.push(v);
   return v;
 }
@@ -261,7 +261,7 @@ function arrive(w: World): void {
     comeUp(w, line, n);
     return;
   }
-  addVehicle(w, line.kind, line.route, -1, line.district, load, false, false);
+  addVehicle(w, line.kind, line.route, -1, line.district, load, false, false, st.lines.indexOf(line));
 }
 
 /** Passengers coming up out of an underground station, on foot to the homes nearby. */

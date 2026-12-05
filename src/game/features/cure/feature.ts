@@ -57,7 +57,7 @@ export function openLab(w: World, s: Shelter): boolean {
   if (s.kind !== 'hospital' || s.overrun || isLab(w, s)) return false;
   if (!spendAuthority(w, CURE.openLab.cost, 'A lab')) return false;
   w.cure.labs.push(s.id);
-  w.say('cure', 'good', `A lab is open at ${s.name}. Feed it samples: send scientists to sick homes.`, s);
+  w.note('cure', `A lab is open at ${s.name}. Feed it samples: send scientists to sick homes.`, s);
   return true;
 }
 
@@ -72,14 +72,14 @@ export function pickBreakthrough(w: World, id: BreakthroughId): boolean {
   const k = pendingMilestone(w);
   if (k < 0 || !(CURE.milestones[k].options as BreakthroughId[]).includes(id)) return false;
   w.cure.picks[k] = id;
-  w.say('cure', 'good', `${CURE.breakthroughs[id].name}: ${CURE.breakthroughs[id].effect.toLowerCase()}.`);
+  w.note('cure', `${CURE.breakthroughs[id].name}: ${CURE.breakthroughs[id].effect.toLowerCase()}.`);
   return true;
 }
 
 export function fundResearch(w: World): boolean {
   if (w.cure.research >= 1) return false;
   if (w.cure.labs.length === 0) {
-    w.say('cure', 'warn', 'Open a lab at a hospital first');
+    w.note('cure', 'Open a lab at a hospital first');
     return false;
   }
   if (!spendAuthority(w, fundingCost(w), 'Funding research')) return false;
