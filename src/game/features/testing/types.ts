@@ -11,8 +11,10 @@ export interface Visitor extends Body {
   pathAt: number;
   heading: number;
   carries: Carries;
-  /** Too far to walk: they drive to the centre. */
+  /** Too far to walk: they drive to the centre, along this road route. */
   driving: boolean;
+  route: Point[] | null;
+  at: number;
 }
 
 /** A testing booth on a road out of a district, checking the cars that cross. */

@@ -40,10 +40,15 @@ export const HOME_TINT = {
   occupied: 0xffffff,
   empty: 0xa2a6ae,
   breached: 0xb0483a,
-  sick: 0x9be07a,
-  unwell: 0xf3c27c,
-  testCentre: 0x9fd8ff,
+  sick: 0x3dff4a,
+  unwell: 0xffa424,
+  testCentre: 0x5fc8ff,
 };
+
+/** States painted over a building's own materials rather than tinting them, so they stand out from any street. */
+export const PAINTED = new Set<number>([HOME_TINT.sick, HOME_TINT.unwell, HOME_TINT.testCentre]);
+/** How much of a painted state's colour covers the building. */
+export const PAINT_SHARE = 0.8;
 
 export const COLOR = {
   zombie: 0xff2d48,

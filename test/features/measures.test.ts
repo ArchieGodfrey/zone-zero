@@ -10,13 +10,24 @@ import { fallSick } from '../../src/game/features/infection/api.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
 
 describe('standing measures', () => {
-  it('cost authority to start and to keep running; a curfew cuts contact and wears trust down', () => {
+  it('lift themselves once trust falls below the level set', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const d = w.city.districts[0];
+    sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true });
+    sim.apply({ kind: 'auto-lift', district: d.id, measure: 'curfew', below: 0.6 });
+    w.measures.byDistrict[d.id].trust = 0.61;
+    run(sim, 10);
+    assert.equal(w.measures.byDistrict[d.id].curfew, false);
+  });
+
+  it('cost authority to keep running; a curfew cuts contact and wears trust down', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     const d = w.city.districts[0];
     const before = w.measures.authority;
     assert.ok(sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true }));
-    assert.equal(w.measures.authority, before - MEASURES.standing.curfew.start);
+    assert.equal(w.measures.authority, before - MEASURES.standing.curfew.start, 'free to start');
     const trust = w.measures.byDistrict[d.id].trust;
     run(sim, 20);
     assert.ok(w.measures.byDistrict[d.id].trust < trust, 'trust fell');
@@ -26,8 +37,6 @@ describe('standing measures', () => {
   it('lapse when authority runs out', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 0;
-    assert.equal(sim.apply({ kind: 'measure', district: 0, measure: 'quarantine', on: true }), false);
     w.measures.authority = 1e6;
     for (const x of w.city.districts) for (const id of ['testing', 'curfew', 'quarantine'] as const) sim.apply({ kind: 'measure', district: x.id, measure: id, on: true });
     w.measures.authority = 0;

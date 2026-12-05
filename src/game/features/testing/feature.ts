@@ -1,13 +1,13 @@
 import { polygonArea } from '../../../map/geom.ts';
 import { CELL } from '../../../map/grid.ts';
 import type { Feature } from '../../core/feature.ts';
-import { distance, walkPath } from '../../core/movement.ts';
+import { distance, followRoute, walkPath } from '../../core/movement.ts';
 import { findPath } from '../../core/pathfind.ts';
 import type { World } from '../../core/world.ts';
 import { confirmedIn, headcount } from '../city/queries.ts';
 import type { District, Home } from '../city/types.ts';
 import { contactFactor } from '../measures/queries.ts';
-import { roadBetween } from '../transport/api.ts';
+import { driveTo, roadBetween } from '../transport/api.ts';
 import type { Vehicle } from '../transport/types.ts';
 import { TESTING } from './config.ts';
 import type { Booth, Carries, Centre, DistrictTesting } from './types.ts';
@@ -46,7 +46,8 @@ export const testing: Feature = {
         continue;
       }
       const before = { x: v.x, y: v.y };
-      if (walkPath(w.grid, v, (v.driving ? TESTING.driveSpeed : TESTING.speed) * dt)) {
+      const there = v.route ? followRoute(v, TESTING.driveSpeed * dt) : walkPath(w.grid, v, (v.driving ? TESTING.driveSpeed : TESTING.speed) * dt);
+      if (there) {
         v.dead = true;
         test(w, v.district, w.city.homes[v.home], v.carries);
       } else if (v.x !== before.x || v.y !== before.y) v.heading = Math.atan2(v.y - before.y, v.x - before.x);
@@ -123,7 +124,10 @@ function sendVisitors(w: World, d: District, t: DistrictTesting, dt: number): vo
       test(w, d.id, home, carries);
       continue;
     }
-    w.testing.visitors.push({ id: w.newId(), x: w.grid.centreX(from), y: w.grid.centreY(from), dead: false, district: d.id, home: home.id, path, pathAt: 0, heading: 0, carries, driving: path.length * CELL > TESTING.walkUpToM });
+    const start = { x: w.grid.centreX(from), y: w.grid.centreY(from) };
+    const driving = path.length * CELL > TESTING.walkUpToM;
+    const route = driving ? driveTo(w, start, t.centre.door) : null;
+    w.testing.visitors.push({ id: w.newId(), ...(route ? route[0] : start), dead: false, district: d.id, home: home.id, path, pathAt: 0, heading: 0, carries, driving, route, at: 1 });
   }
 }
 

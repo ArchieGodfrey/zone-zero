@@ -24,7 +24,7 @@ export const measures: Feature = {
   init(w) {
     w.measures = {
       authority: MEASURES.startAuthority,
-      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0 })),
+      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, liftBelow: { testing: null, curfew: null, quarantine: null } })),
       strikes: [],
       struck: 0,
     };
@@ -45,6 +45,11 @@ export const measures: Feature = {
         }
         st.authority -= spec.perSecond * dt;
         m.trust -= spec.trust * dt;
+        const below = m.liftBelow[id];
+        if (below !== null && m.trust < below) {
+          m[id] = false;
+          w.say('measure', 'info', `${spec.name} in ${d.name} lifted itself: trust fell below ${Math.round(below * 100)}%`, d, d.id);
+        }
       }
       const turned = w.infection.byDistrict[d.id].turned;
       m.trust -= (turned - m.turnedSeen) * MEASURES.trustPerTurned;
@@ -75,6 +80,12 @@ function seal(w: World, d: District): void {
   if (out > 0 && w.t - m.orderedAt < MEASURES.sealWithinSeconds) return;
   m.sealedAt = w.t;
   w.say('measure', 'info', `${d.name} is sealed: the quarantine holds${out > 0 ? `, with ${out} still out` : ''}`, d, d.id);
+}
+
+/** Sets the trust level a standing measure lifts itself at, or none. */
+export function setAutoLift(w: World, d: District, id: MeasureId, below: number | null): boolean {
+  w.measures.byDistrict[d.id].liftBelow[id] = below;
+  return true;
 }
 
 export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): boolean {

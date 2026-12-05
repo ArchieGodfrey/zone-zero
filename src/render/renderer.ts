@@ -14,6 +14,9 @@ import { CameraRig } from './camera.ts';
 import { Ground, type Rgba } from './ground.ts';
 import { COLOR } from './palette.ts';
 import { fogEdges } from './edgefog.ts';
+import { roadBetween } from '../game/features/transport/api.ts';
+import { linesInto } from '../game/features/transport/queries.ts';
+import type { Pt } from '../map/types.ts';
 import { TESTING } from '../game/features/testing/config.ts';
 import { Sketch } from './sketch.ts';
 import { Trees } from './trees.ts';
@@ -29,6 +32,8 @@ export interface View {
 
 /** How far in from the map's edge the haze reaches. */
 const EDGE_FOG_M = 160;
+/** Ways in from outside, drawn for the selected district: railways and underground stations, and buses. */
+const ROUTE_COLOUR = { train: 0xc9b8ff, bus: 0xff8a52 };
 /** The mist the city fades into at its edges, and the sky beyond it. */
 const HAZE_DAY = new Color(0x9aa39c);
 const HAZE_NIGHT = new Color(0x40474c);
@@ -173,9 +178,15 @@ export class Renderer {
     for (const s of w.squads.list) {
       if (s.dead) continue;
       // On its way: the road it is taking, and where it is going.
-      if (s.transit && s.path) {
+      if (s.transit && (s.route || s.path)) {
         const pts: [number, number][] = [[s.x, s.y]];
-        for (let k = s.pathAt; k < s.path.length; k += 2) pts.push([w.grid.centreX(s.path[k]), w.grid.centreY(s.path[k])]);
+        if (s.route) for (let k = s.at; k < s.route.length; k++) pts.push([s.route[k].x, s.route[k].y]);
+        // Every other cell, counted from the path's start, so the line holds still as the squad moves.
+        else if (s.path) {
+          for (let k = s.pathAt + (s.pathAt % 2); k < s.path.length; k += 2) pts.push([w.grid.centreX(s.path[k]), w.grid.centreY(s.path[k])]);
+          const last = s.path[s.path.length - 1];
+          pts.push([w.grid.centreX(last), w.grid.centreY(last)]);
+        }
         const end = pts[pts.length - 1];
         overhead.line(pts, 0.4, Math.max(1.5, 3 * px), COLOR.squad, 0.75, false, false);
         marks.ring(end[0], end[1], 7, 0.3, 3 * px, COLOR.squad, 0.9, 24);
@@ -186,6 +197,14 @@ export class Renderer {
       }
     }
     this.agents.drawStains(marks, this.animMs / 1000);
+    // Sick homes pulse on the ground, so they show at any zoom and behind taller buildings.
+    const beat = 0.5 + 0.5 * Math.sin(this.animMs / 260);
+    for (const h of w.city.homes) {
+      if (h.breached || h.ill.length === 0) continue;
+      const known = h.ill.some((i) => i.confirmed);
+      marks.ring(h.x, h.y, 9 + 3 * beat, 0.25, Math.max(1.2, 2.5 * px), known ? COLOR.sick : COLOR.unwell, 0.55 + 0.35 * beat);
+    }
+    if (view.district !== null) this.drawRoutes(w, view.district, marks, px);
     // A positive test: a green ring spreading from the home, fading as it goes.
     for (const p of w.testing.positivesAt) {
       const age = (w.t - p.t) / TESTING.markSeconds;
@@ -268,6 +287,25 @@ export class Renderer {
       s.segment(e.x0, e.y0, e.x1, e.y1, 0.27, width, colour, red || picked ? 0.9 : 0.4);
     }
     s.end();
+  }
+
+  /**
+   * Every way in and out of the selected district: the roads cars take to each neighbour, and the
+   * railways and bus routes bringing people in from outside, with their stops.
+   */
+  private drawRoutes(w: World, id: number, marks: Sketch, px: number): void {
+    const d = w.city.districts[id];
+    const width = Math.max(2, 4 * px);
+    for (const nb of d.neighbours) {
+      const route = roadBetween(w, id, nb);
+      if (route) marks.line(route.map((p) => [p.x, p.y] as Pt), 0.26, width, COLOR.selection, 0.8, false);
+    }
+    for (const l of linesInto(w, d)) {
+      const colour = l.kind === 'bus' ? ROUTE_COLOUR.bus : ROUTE_COLOUR.train;
+      if (l.route.length > 1) marks.line(l.route.map((p) => [p.x, p.y] as Pt), 0.27, width * 1.6, colour, 0.85, false);
+      marks.ring(l.stop.x, l.stop.y, 14, 0.3, width * 1.5, colour, 0.95, 28);
+      marks.disc(l.stop.x, l.stop.y, 6, 0.31, colour, 0.9, 20);
+    }
   }
 
   /** The home or shelter under a screen point, by its whole drawn shape. */

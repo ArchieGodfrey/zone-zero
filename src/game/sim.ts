@@ -8,7 +8,7 @@ import { begin, campaign } from './features/campaign/feature.ts';
 import { city } from './features/city/feature.ts';
 import { cure, fundResearch, openLab } from './features/cure/feature.ts';
 import { infection } from './features/infection/feature.ts';
-import { boardUp, evacuate, fortify, measures, sendTeam, setMeasure, strike, terminate } from './features/measures/feature.ts';
+import { boardUp, evacuate, fortify, measures, sendTeam, setAutoLift, setMeasure, strike, terminate } from './features/measures/feature.ts';
 import type { MeasureId, TeamId } from './features/measures/types.ts';
 import { huntWith, moveSquads, squads } from './features/squads/feature.ts';
 import { zombies } from './features/zombies/feature.ts';
@@ -26,6 +26,7 @@ const FEATURES: Feature[] = [city, zombies, virus, infection, measures, cure, sq
 export type Action =
   | { kind: 'begin' }
   | { kind: 'measure'; district: number; measure: MeasureId; on: boolean }
+  | { kind: 'auto-lift'; district: number; measure: MeasureId; below: number | null }
   | { kind: 'evacuate'; district: number }
   | { kind: 'fortify'; district: number }
   | { kind: 'strike'; district: number }
@@ -87,6 +88,8 @@ export class Sim {
         return begin(w);
       case 'measure':
         return !!district && setMeasure(w, district, action.measure, action.on);
+      case 'auto-lift':
+        return !!district && setAutoLift(w, district, action.measure, action.below);
       case 'evacuate':
         return !!district && evacuate(w, district);
       case 'fortify':

@@ -22,3 +22,12 @@ export function clockText(w: World): string {
   const m = minuteOfDay(w);
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }
+
+/** The clock time `seconds` of play from now, with the day when it is not today. */
+export function clockIn(w: World, seconds: number): string {
+  const total = START_MINUTE + (w.t + seconds) * MINUTES_PER_SECOND;
+  const m = Math.floor(total) % MINUTES_PER_DAY;
+  const day = Math.floor(total / MINUTES_PER_DAY);
+  const hhmm = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  return day === dayIndex(w) ? hhmm : `day ${day + 1}, ${hhmm}`;
+}

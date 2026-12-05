@@ -4,7 +4,8 @@ import type { District } from '../../game/features/city/types.ts';
 import { CURE } from '../../game/features/cure/config.ts';
 import { isCured } from '../../game/features/cure/queries.ts';
 import { isClear, reported } from '../../game/features/infection/queries.ts';
-import { linesInto, outAndAbout } from '../../game/features/transport/queries.ts';
+import { outAndAbout } from '../../game/features/transport/queries.ts';
+import { clockIn, MINUTES_PER_SECOND } from '../../game/core/clock.ts';
 import { TRANSPORT } from '../../game/features/transport/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
 import { fortifyCost, measuresOf, trustDrain } from '../../game/features/measures/queries.ts';
@@ -14,11 +15,9 @@ import type { Selection } from '../shell/selection.ts';
 
 const REFRESH_MS = 200;
 
-const rate = (perSecond: number) => `${(perSecond * 100).toFixed(1)}%/s`;
-const duration = (s: number) => {
-  const t = Math.max(0, Math.round(s));
-  return t < 60 ? `${t}s` : `${Math.floor(t / 60)}m ${String(t % 60).padStart(2, '0')}s`;
-};
+/** Trust a second, as percentage points an in-game hour: the clock players watch. */
+const rate = (perSecond: number) => `${((perSecond * 100 * 60) / MINUTES_PER_SECOND).toFixed(0)}% an hour`;
+
 const STANDING: MeasureId[] = ['testing', 'curfew', 'quarantine'];
 const TEAMS: TeamId[] = ['foot', 'car', 'heli'];
 type Tab = 'standing' | 'now';
@@ -44,6 +43,7 @@ export class DistrictPanel {
       if (!b || b.disabled || district === null) return;
       const d = b.dataset;
       if (d.tab) this.tab = d.tab as Tab;
+      if (d.autolift) sim.apply({ kind: 'auto-lift', district, measure: d.autolift as MeasureId, below: d.below ? Number(d.below) : null });
       if (d.measure) sim.apply({ kind: 'measure', district, measure: d.measure as MeasureId, on: d.on === '1' });
       if (d.team) sim.apply({ kind: 'team', district, team: d.team as TeamId });
       if (d.act === 'evacuate' || d.act === 'fortify' || d.act === 'strike') sim.apply({ kind: d.act, district });
@@ -79,7 +79,6 @@ export class DistrictPanel {
         <dt>Turned so far</dt><dd class="${r.turned ? 'danger' : ''}">${r.turned}</dd>
         <dt>Infection</dt><dd>${infection}</dd>
         <dt>People</dt><dd>${(p.healthy + p.infected + p.sick).toLocaleString()}</dd>
-        ${this.arrivals(d)}
         <dt>Trust</dt><dd><span class="bar ${m.trust < MEASURES.unrestBelow ? 'danger' : ''}"><i style="width:${percent(m.trust)}"></i></span> ${percent(m.trust)}</dd>
         ${this.trustOutlook(d)}
       </dl>
@@ -96,11 +95,17 @@ export class DistrictPanel {
     const buttons = STANDING.map((id) => {
       const spec = MEASURES.standing[id];
       const on = m[id];
-      // What turning it on would do to trust, alongside whatever else already runs here.
+      // What it does to trust, alongside whatever else already runs here.
       const drain = trustDrain(w, d, on ? undefined : id);
-      const cost = `<small class="trust-cost">Trust −${rate(spec.trust)}${on ? '' : drain > 0 ? ` · gone in ${duration(m.trust / drain)} with it on` : ''}</small>`;
+      const until = drain > 0 ? ` · ${on ? 'trust' : 'with it on, trust'} runs out around ${clockIn(w, m.trust / drain)}` : '';
+      const cost = `<small class="trust-cost">Costs ${rate(spec.trust)} trust${until}</small>`;
+      const status = on ? (id === 'quarantine' && m.sealedAt === null ? `Quarantining… ${outAndAbout(w, d)} still out` : `Running · ${spec.perSecond}/s · lift`) : spec.start > 0 ? String(spec.start) : 'Start';
+      const auto = [null, ...MEASURES.autoLiftAt]
+        .map((v) => `<button class="chip ${m.liftBelow[id] === v ? 'active' : ''}" data-autolift="${id}" data-below="${v ?? ''}">${v === null ? 'Never' : percent(v)}</button>`)
+        .join('');
       return `<button class="measure wide ${on ? 'on' : ''}" data-measure="${id}" data-on="${on ? 0 : 1}" ${!on && w.measures.authority < spec.start ? 'disabled' : ''}>
-        <b>${spec.name}</b><span>${esc(spec.blurb)}${cost}</span><em>${on ? (id === 'quarantine' && m.sealedAt === null ? `Quarantining… ${outAndAbout(w, d)} still out` : `Running · ${spec.perSecond}/s · lift`) : spec.start}</em></button>`;
+        <b>${spec.name}</b><span>${esc(spec.blurb)}${cost}</span><em>${status}</em></button>
+        ${on ? `<div class="auto-lift"><span>Lift itself when trust falls below</span>${auto}</div>` : ''}`;
     }).join('');
     return `${this.advice(d)}<div class="measures one">${buttons}</div>
       <p class="hint">These run until lifted, costing authority as they go. Curfews and quarantines wear trust down; measures work only as well as people trust you.</p>`;
@@ -112,15 +117,8 @@ export class DistrictPanel {
     const m = measuresOf(w, d);
     const drain = trustDrain(w, d);
     if (drain <= 0) return '';
-    const leak = m.quarantine && m.trust > TRANSPORT.breakout.trustBelow ? ` · leaks in ${duration((m.trust - TRANSPORT.breakout.trustBelow) / drain)}` : '';
-    return `<dd class="warn trust-outlook">Falling ${rate(drain)} · gone in ${duration(m.trust / drain)}${leak}</dd>`;
-  }
-
-  private arrivals(d: District): string {
-    const lines = linesInto(this.sim.world, d);
-    if (lines.length === 0) return '';
-    const names = lines.map((l) => (l.kind === 'bus' ? 'a bus stop' : `${l.name} station`));
-    return `<dt>From outside</dt><dd class="warn" data-tip="Buses and trains bring people in from outside the city: some carry it without knowing">${esc(names.join(', '))}</dd>`;
+    const leak = m.quarantine && m.trust > TRANSPORT.breakout.trustBelow ? `; the quarantine starts leaking around ${clockIn(w, (m.trust - TRANSPORT.breakout.trustBelow) / drain)}` : '';
+    return `<dd class="warn trust-outlook">Falling ${rate(drain)}: runs out around ${clockIn(w, m.trust / drain)}${leak}</dd>`;
   }
 
   /** What the district's state suggests, for the standing measures. */

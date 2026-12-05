@@ -1,5 +1,5 @@
 import type { Feature } from '../../core/feature.ts';
-import { walkPath } from '../../core/movement.ts';
+import { followRoute, walkPath } from '../../core/movement.ts';
 import { findPath } from '../../core/pathfind.ts';
 import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
@@ -190,22 +190,7 @@ function moveVehicles(w: World, dt: number): void {
       }
       continue;
     }
-    let step = SPEED[v.kind] * dt;
-    while (step > 0 && v.at < v.route.length) {
-      const next = v.route[v.at];
-      const d = Math.hypot(next.x - v.x, next.y - v.y);
-      if (d > 1e-6) v.heading = Math.atan2(next.y - v.y, next.x - v.x);
-      if (d <= step) {
-        v.x = next.x;
-        v.y = next.y;
-        v.at++;
-        step -= d;
-      } else {
-        v.x += ((next.x - v.x) / d) * step;
-        v.y += ((next.y - v.y) / d) * step;
-        step = 0;
-      }
-    }
+    followRoute(v, SPEED[v.kind] * dt);
     if (v.at >= v.route.length) reachEnd(w, v);
   }
   st.vehicles = st.vehicles.filter((v) => !v.dead);

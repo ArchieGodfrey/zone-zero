@@ -13,6 +13,7 @@ import type { ScientistsState } from '../features/scientists/types.ts';
 import type { TestingState } from '../features/testing/types.ts';
 import { EventLog, type Severity } from './events.ts';
 import { PlaceIndex } from './places.ts';
+import { RoadGraph } from './roadgraph.ts';
 import { Rng } from './rng.ts';
 import type { Point } from './types.ts';
 
@@ -28,6 +29,7 @@ export class World {
   readonly rng: Rng;
   readonly events = new EventLog();
   readonly places: PlaceIndex;
+  readonly roads: RoadGraph;
   t = 0;
   ticks = 0;
   /** 0 by day, 1 in the dead of night. */
@@ -52,6 +54,7 @@ export class World {
     this.grid = grid;
     this.rng = new Rng(seed);
     this.places = new PlaceIndex(map);
+    this.roads = new RoadGraph(map);
   }
 
   newId(): number {

@@ -1,6 +1,7 @@
 import type { Pt } from '../../../map/types.ts';
 import { MinHeap } from '../../core/flowfield.ts';
 import { findPath } from '../../core/pathfind.ts';
+import { keepLeft } from '../../core/roadgraph.ts';
 import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
 import { TRANSPORT } from './config.ts';
@@ -158,10 +159,15 @@ function busIn(w: World, district: number): Line | null {
     if (entry) break;
   }
   if (!entry) return null;
-  const from = w.grid.nearestOpen(w.grid.cellAt(entry.x, entry.y), 15);
-  const cells = from >= 0 ? findPath(w.grid, from, hub, false) : null;
-  if (!cells || cells.length < 2) return null;
-  const route = [from, ...cells].map((c) => ({ x: w.grid.centreX(c), y: w.grid.centreY(c) }));
+  const road = w.roads.route(entry, d);
+  let route: Point[];
+  if (road && road.length >= 2) route = keepLeft(road);
+  else {
+    const from = w.grid.nearestOpen(w.grid.cellAt(entry.x, entry.y), 15);
+    const cells = from >= 0 ? findPath(w.grid, from, hub, false) : null;
+    if (!cells || cells.length < 2) return null;
+    route = [from, ...cells].map((c) => ({ x: w.grid.centreX(c), y: w.grid.centreY(c) }));
+  }
   const gaps = [entry.x, entry.y, w.map.size - entry.y, w.map.size - entry.x];
   const sideName = SIDES[gaps.indexOf(Math.min(...gaps))];
   return { kind: 'bus', name: `the bus from ${sideName}`, route, stop: route[route.length - 1], district };

@@ -1,5 +1,5 @@
 import type { Feature } from '../../core/feature.ts';
-import { clearLine, distance, walkPath } from '../../core/movement.ts';
+import { clearLine, distance, followRoute, walkPath } from '../../core/movement.ts';
 import { findPath } from '../../core/pathfind.ts';
 import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
@@ -7,6 +7,7 @@ import { damageZombie } from '../zombies/api.ts';
 import type { Zombie } from '../zombies/types.ts';
 import { MEASURES } from '../measures/config.ts';
 import { clearHome } from '../measures/api.ts';
+import { driveTo } from '../transport/api.ts';
 import { SQUADS } from './config.ts';
 import type { Squad } from './types.ts';
 
@@ -73,6 +74,13 @@ function travel(w: World, s: Squad, dt: number): void {
       }
       s.transit = false;
     }
+  } else if (s.team === 'car' && (s.route || (s.route = driveTo(w, s, goal)))) {
+    if (followRoute(s, step)) {
+      s.transit = false;
+      s.route = null;
+      s.at = 1;
+    }
+    return;
   } else {
     if (!s.path) {
       const to = w.grid.nearestOpen(w.grid.cellAt(goal.x, goal.y), 8);
@@ -128,6 +136,8 @@ export function moveSquads(w: World, ids: number[], to: Point): number {
     s.post = { ...to };
     s.hunt = null;
     s.path = null;
+    s.route = null;
+    s.at = 1;
     s.transit = true;
     moved++;
   }
@@ -141,6 +151,8 @@ export function huntWith(w: World, ids: number[], district: number): number {
     if (!ids.includes(s.id) || s.dead) continue;
     s.hunt = district;
     s.path = null;
+    s.route = null;
+    s.at = 1;
     s.transit = true;
     n++;
   }

@@ -4,7 +4,7 @@ import { polygonCentroid } from '../map/geom.ts';
 import type { Pt } from '../map/types.ts';
 import type { Home, Shelter } from '../game/features/city/types.ts';
 import type { World } from '../game/core/world.ts';
-import { HOME_TINT, MATERIALS, POI_COLOR, shade } from './palette.ts';
+import { HOME_TINT, MATERIALS, PAINT_SHARE, PAINTED, POI_COLOR, shade } from './palette.ts';
 import { openRing } from './sketch.ts';
 
 export const METRES_PER_LEVEL = 3.2;
@@ -122,8 +122,16 @@ export class Buildings {
     const g = (((e.tint >> 8) & 0xff) / 255) * e.boost;
     const b = ((e.tint & 0xff) / 255) * e.boost;
     const out = this.colours.array as Float32Array;
+    const painted = PAINTED.has(e.tint);
     for (let v = e.first; v < e.first + e.count; v++) {
       const o = v * 3;
+      if (painted) {
+        // Keep a little of the walls' light and shade so it still reads as a building.
+        out[o] = (this.base[o] * (1 - PAINT_SHARE) + r * PAINT_SHARE) * e.boost;
+        out[o + 1] = (this.base[o + 1] * (1 - PAINT_SHARE) + g * PAINT_SHARE) * e.boost;
+        out[o + 2] = (this.base[o + 2] * (1 - PAINT_SHARE) + b * PAINT_SHARE) * e.boost;
+        continue;
+      }
       out[o] = this.base[o] * r;
       out[o + 1] = this.base[o + 1] * g;
       out[o + 2] = this.base[o + 2] * b;

@@ -22,6 +22,8 @@ export interface DistrictMeasures {
   sealedAt: number | null;
   /** When the quarantine was ordered. */
   orderedAt: number;
+  /** Each standing measure lifts itself once trust falls below its level, if one is set. */
+  liftBelow: Record<MeasureId, number | null>;
 }
 
 export interface Strike extends Point {

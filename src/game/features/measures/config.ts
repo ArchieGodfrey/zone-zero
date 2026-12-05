@@ -14,10 +14,12 @@ export const MEASURES = {
   /** Below this trust, people slip across even a quarantined border. */
   unrestBelow: 0.3,
   standing: {
-    testing: { name: 'Testing', start: 20, perSecond: 0.3, trust: 0.0015, blurb: 'Opens a test centre people visit, and booths on the roads out: confirms the sick and finds hidden cases' },
-    curfew: { name: 'Curfew', start: 25, perSecond: 0.2, trust: 0.006, blurb: 'Halves contact inside the district' },
-    quarantine: { name: 'Quarantine', start: 50, perSecond: 0.4, trust: 0.004, blurb: 'Sends everyone home, then seals its borders: no spread, no people and no dead get across' },
+    testing: { name: 'Testing', start: 0, perSecond: 0.3, trust: 0.0015, blurb: 'Opens a test centre people visit, and booths on the roads out: confirms the sick and finds hidden cases' },
+    curfew: { name: 'Curfew', start: 0, perSecond: 0.2, trust: 0.006, blurb: 'Halves contact inside the district' },
+    quarantine: { name: 'Quarantine', start: 0, perSecond: 0.4, trust: 0.004, blurb: 'Sends everyone home, then seals its borders: no spread, no people and no dead get across' },
   } satisfies Record<MeasureId, { name: string; start: number; perSecond: number; trust: number; blurb: string }>,
+  /** Trust levels a standing measure can be set to lift itself at. */
+  autoLiftAt: [0.5, 0.4, 0.3],
   /** A quarantine holds once everyone out is home, or after this long whoever is still out. */
   sealWithinSeconds: 20,
   /** How much contact a curfew takes away, at full trust. */

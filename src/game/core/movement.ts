@@ -54,3 +54,33 @@ export function walkPath(grid: Grid, u: Walker, step: number): boolean {
   moveToward(grid, u, tx, ty, step);
   return false;
 }
+
+export interface Rider extends Point {
+  route: Point[] | null;
+  /** The index of the route point it is heading for. */
+  at: number;
+  heading: number;
+}
+
+/** Drives along a route of points, exactly through each; returns true once at its end (or with none). */
+export function followRoute(u: Rider, step: number): boolean {
+  const route = u.route;
+  if (!route) return true;
+  let left = step;
+  while (left > 0 && u.at < route.length) {
+    const next = route[u.at];
+    const d = Math.hypot(next.x - u.x, next.y - u.y);
+    if (d > 1e-6) u.heading = Math.atan2(next.y - u.y, next.x - u.x);
+    if (d <= left) {
+      u.x = next.x;
+      u.y = next.y;
+      u.at++;
+      left -= d;
+    } else {
+      u.x += ((next.x - u.x) / d) * left;
+      u.y += ((next.y - u.y) / d) * left;
+      left = 0;
+    }
+  }
+  return u.at >= route.length;
+}
