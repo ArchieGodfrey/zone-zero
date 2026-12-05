@@ -33,7 +33,6 @@ const ROAD_ORDER: RoadKind[] = ['path', 'local', 'minor', 'major'];
 const TINT_REFRESH_MS = 300;
 const THREAT_RADIUS_CELLS = 6;
 const BARRICADE_HEIGHT_M = 1.4;
-const BOOTH_M = 2.4;
 const ORDER_EDGE_M = 1.2;
 const OVERLAY_Z = 0.05;
 const SHADOW_OPACITY = 0.32;
@@ -82,7 +81,6 @@ export class Ground {
   readonly preview = new Sketch({ renderOrder: 5 });
   private readonly map = new Sketch({ opaque: true, renderOrder: -100 });
   private readonly border = new Sketch({ renderOrder: 3 });
-  private readonly checkpointPads = new Sketch({ renderOrder: 3 });
   /** The edges of every area with its own order, in the order's colour. */
   private readonly orders = new Sketch({ renderOrder: 3 });
   private directiveVersion = -1;
@@ -92,11 +90,9 @@ export class Ground {
   private readonly barricadeMaterial = new MeshLambertMaterial();
   private readonly barricadeBox = new BoxGeometry(CELL, BARRICADE_HEIGHT_M, CELL).translate(0, BARRICADE_HEIGHT_M / 2, 0);
   private barricades: InstancedMesh;
-  private booths: InstancedMesh;
   private readonly parent: Object3D;
   private tintedAt = -Infinity;
   private barricadeVersion = -1;
-  private checkpointVersion = -1;
   private zoneVersion = -1;
   private lastDebug: DebugOverlay = 'off';
 
@@ -121,8 +117,7 @@ export class Ground {
     shadows.renderOrder = 1;
 
     this.barricades = this.makeBarricades(64);
-    this.booths = this.makeBooths(8);
-    parent.add(this.map.mesh, shadows, overlayMesh, this.border.mesh, this.orders.mesh, this.checkpointPads.mesh, this.marks.mesh, this.preview.mesh);
+    parent.add(this.map.mesh, shadows, overlayMesh, this.border.mesh, this.orders.mesh, this.marks.mesh, this.preview.mesh);
   }
 
   /** Night darkens the unlit ground the way the lights darken everything standing on it; twilight warms it. */
@@ -143,10 +138,6 @@ export class Ground {
     if (w.barricadeVersion !== this.barricadeVersion) {
       this.barricadeVersion = w.barricadeVersion;
       this.drawBarricades(w);
-    }
-    if (w.checkpointVersion !== this.checkpointVersion) {
-      this.checkpointVersion = w.checkpointVersion;
-      this.drawCheckpoints(w);
     }
     if (now - this.tintedAt > TINT_REFRESH_MS || debug !== this.lastDebug) {
       this.tintedAt = now;
@@ -283,28 +274,6 @@ export class Ground {
     if (this.barricades.instanceColor) this.barricades.instanceColor.needsUpdate = true;
   }
 
-  private drawCheckpoints(w: World): void {
-    const { grid } = w;
-    const pads = this.checkpointPads.begin();
-    for (const c of w.checkpoints) {
-      for (const i of c.cells) {
-        const x = (i % grid.w) * CELL;
-        const y = Math.floor(i / grid.w) * CELL;
-        pads.rect(x, y, x + CELL, y + CELL, 0.1, COLOR.checkpoint, 0.35);
-      }
-    }
-    pads.end();
-    if (w.checkpoints.length > this.booths.instanceMatrix.count) {
-      this.parent.remove(this.booths);
-      this.booths.dispose();
-      this.booths = this.makeBooths(w.checkpoints.length * 2);
-    }
-    const m = new Matrix4();
-    w.checkpoints.forEach((c, k) => this.booths.setMatrixAt(k, m.makeTranslation(c.x, 0, c.y)));
-    this.booths.count = w.checkpoints.length;
-    this.booths.instanceMatrix.needsUpdate = true;
-  }
-
   private makeBarricades(capacity: number): InstancedMesh {
     const mesh = new InstancedMesh(this.barricadeBox, this.barricadeMaterial, capacity);
     mesh.count = 0;
@@ -315,15 +284,6 @@ export class Ground {
     return mesh;
   }
 
-  private makeBooths(capacity: number): InstancedMesh {
-    const booth = new BoxGeometry(BOOTH_M, BOOTH_M, BOOTH_M).translate(0, BOOTH_M / 2, 0);
-    const mesh = new InstancedMesh(booth, new MeshLambertMaterial({ color: 0xf2f2f2, emissive: COLOR.checkpoint, emissiveIntensity: 0.25 }), capacity);
-    mesh.count = 0;
-    mesh.castShadow = true;
-    mesh.frustumCulled = false;
-    this.parent.add(mesh);
-    return mesh;
-  }
 }
 
 /** A flat quad over the grid whose texture rows run north to south, matching grid rows. */

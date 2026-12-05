@@ -39,7 +39,6 @@ export function computeVision(w: World): void {
     if (!isOpen(s) || (!s.floodlights && headcount(s) === 0)) continue;
     stamp(s.x, s.y, s.floodlights ? VISION.floodlit : VISION.shelter * night);
   }
-  for (const c of w.checkpoints) stamp(c.x, c.y, VISION.checkpoint * night);
   const thermal = w.unlocks.has('thermal');
   for (const s of w.structures) {
     if (s.dead || s.building === -2 || s.idle) continue;
@@ -61,11 +60,19 @@ export function computeVision(w: World): void {
   }
   // Every unit of yours looks ahead in a cone and keeps a small all-round awareness.
   for (const v of w.vehicles) if (!v.dead) cone(v, VEHICLES[v.kind].vision * (v.kind === 'car' ? Math.max(night, 0.75) : night));
-  for (const c of w.crews) if (!c.dead) cone(c, VISION.crew * night);
   for (const c of w.civilians) if (!c.dead && isHealthy(c)) stamp(c.x, c.y, VISION.civilian * night);
   w.reveals = w.reveals.filter((r) => r.until > w.t);
   for (const r of w.reveals) stampCircle(w, r.x, r.y, r.radius);
 
+  // Real fog: nobody of yours sees into a district that hasn't been explored.
+  const known = w.knownCells;
+  if (known.length === w.visible.length) {
+    for (let i = 0; i < known.length; i++) {
+      if (known[i]) continue;
+      w.visible[i] = 0;
+      w.explored[i] = 0;
+    }
+  }
   const detectors = stalkerDetectors(w);
   for (const z of w.zombies) {
     const cell = grid.cellAt(z.x, z.y);

@@ -61,10 +61,7 @@ function model(kind: PreviewKind): Object3D {
     }
     case 'car':
     case 'van':
-    case 'bus':
     case 'apc':
-    case 'heli':
-    case 'decoy':
     case 'lorry':
       return buildVehicle(kind);
     default:

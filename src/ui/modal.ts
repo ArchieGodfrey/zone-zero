@@ -1,11 +1,10 @@
-import { CAMPAIGN } from '../sim/config.ts';
 import { saved, score } from '../sim/director.ts';
 import type { Sim } from '../sim/sim.ts';
 import { RESOURCES } from '../sim/types.ts';
 import { MUTATIONS } from '../sim/virus.ts';
 import { resourceIcon } from './dom.ts';
 
-const WIN_TITLE = { relief: 'The city held', eradicate: 'Infection eradicated', cure: 'The cure worked' } as const;
+const WIN_TITLE = { eradicate: 'The city is yours again', cure: 'The cure worked' } as const;
 
 export interface RunRecord {
   best?: number;
@@ -55,13 +54,11 @@ export class Modal {
     const final = score(w);
     const record = this.callbacks.onRunEnded(final);
     const won = w.status === 'won';
-    const title = won ? WIN_TITLE[w.winRoute ?? 'relief'] : w.endless ? 'The city finally fell' : 'Containment failed';
+    const title = won ? WIN_TITLE[w.winRoute ?? 'eradicate'] : w.endless ? 'The city finally fell' : 'Containment failed';
     const summary = won
       ? w.winRoute === 'eradicate'
-        ? `Eradicated on day ${w.stage + 1}.`
-        : w.winRoute === 'cure'
-          ? `The cure was released on day ${w.stage + 1}.`
-          : `You held until the relief column arrived on day ${CAMPAIGN.reliefDay}.`
+        ? `Every district reclaimed on day ${w.stage + 1}.`
+        : `The cure was released on day ${w.stage + 1}.`
       : w.endless
         ? `After winning, you held on for ${w.stage - this.endlessFrom} more day${w.stage - this.endlessFrom === 1 ? '' : 's'}, until day ${w.stage + 1}.`
         : `The response failed on day ${w.stage + 1}.`;

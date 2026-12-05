@@ -1,7 +1,7 @@
 import { evolve } from './virus.ts';
 import { reportOutbreak, seenAt } from './outbreaks.ts';
 import { civilianWalkFactor } from './clock.ts';
-import { CIVILIAN, CHECKPOINT, HOME, PANIC, AUTHORITY, VIRUS } from './config.ts';
+import { CIVILIAN, HOME, PANIC, VIRUS } from './config.ts';
 import { redirect } from './directives.ts';
 import { targetField } from './fields.ts';
 import type { FlowField } from './flowfield.ts';
@@ -133,12 +133,7 @@ function act(w: World, c: Civilian, cell: number, dt: number): void {
     }
 
     case 'evacuate': {
-      const checkpoint = w.checkpointOf[cell];
-      if (checkpoint >= 0) {
-        screen(w, c);
-        return;
-      }
-      if (w.checkpoints.length === 0 && w.grid.isEdge(cell)) {
+      if (w.grid.isEdge(cell)) {
         leave(w, c);
         return;
       }
@@ -169,20 +164,3 @@ function leave(w: World, c: Civilian): void {
   }
 }
 
-function screen(w: World, c: Civilian): void {
-  if (isHealthy(c)) {
-    leave(w, c);
-    return;
-  }
-  const detect = CHECKPOINT.detectIncubating * (w.panic >= PANIC.bands.panicked ? 1 - PANIC.screeningMissWhenPanicked : 1);
-  if (isSymptomatic(c) || w.rng.next() < detect) {
-    c.dead = true;
-    w.stats.quarantined++;
-    w.samples++;
-    w.gainAuthority(AUTHORITY.quarantined, 'quarantines');
-    w.say('checkpoint', 'good', 'Checkpoint quarantined an infected evacuee', c);
-  } else {
-    c.dead = true;
-    recordBreach(w, 'An infected evacuee got through a checkpoint undetected', c);
-  }
-}

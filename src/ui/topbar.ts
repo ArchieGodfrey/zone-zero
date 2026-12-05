@@ -71,8 +71,11 @@ export class TopBar {
 
     const phase = phaseAt(minuteOfDay(w));
     el('t-day').textContent = `Day ${w.stage + 1}`;
-    el('t-clock').textContent = w.status === 'preparing' ? 'Briefing' : `${PHASE_ICON[phase]} ${clockText(w)}`;
-    el('topbar').dataset.phase = phase;
+    const planning = w.status === 'running' && w.phase === 'day';
+    el('t-clock').textContent = w.status === 'preparing' ? 'Briefing' : planning ? '☀ Day: time stopped' : `${PHASE_ICON[phase]} ${clockText(w)}`;
+    el('topbar').dataset.phase = planning ? 'day' : phase;
+    el('survive').hidden = !planning;
+    (el('topbar').querySelector('.speed') as HTMLElement).hidden = planning;
   }
 
   /** Buildings running short, as one chip: how many, and which on hover. */

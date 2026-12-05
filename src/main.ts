@@ -23,6 +23,7 @@ import { Tray } from './ui/tray.ts';
 import { VirusPanel } from './ui/virus.ts';
 import { PoliciesPanel } from './ui/policies.ts';
 import { WardLabels } from './ui/wardlabels.ts';
+import { DistrictBar } from './ui/districtbar.ts';
 import '@fontsource/barlow/400.css';
 import '@fontsource/barlow/500.css';
 import '@fontsource/barlow/600.css';
@@ -38,7 +39,6 @@ import { recordScore } from './ui/records.ts';
 import { TopBar } from './ui/topbar.ts';
 import { Toasts } from './ui/toasts.ts';
 import { installTooltips } from './ui/tooltip.ts';
-import { CycleCounts, cycleMenu } from './ui/cycle.ts';
 import { topMenus } from './ui/topmenus.ts';
 import './style.css';
 
@@ -76,7 +76,6 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   loading.hidden = true;
   document.body.classList.add('playing');
   installTooltips();
-  const cycleCounts = new CycleCounts();
 
   let currentAlerts: Hotspot[] = [];
   let alertsAt = 0;
@@ -106,7 +105,6 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const drawer = new StoryDrawer(el('panel'));
   const toasts = new Toasts(el('toasts'), el('feedback'), (x, y) => controls.flyTo(x, y));
   const inspector = new Inspector(el('inspector'), sim);
-  inspector.onPatrol = () => controls.setTool('patrol');
   const folder = new PanelFolder([el('inspector')], [], renderer.canvas);
   folder.onFoldAll = () => drawer.collapse(true);
   inspector.onFocus = (x, y) => controls.flyTo(x, y);
@@ -114,6 +112,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   inspector.onBeginRoute = (from, resource) => controls.beginRoute(from, resource);
   inspector.onSelect = (selection) => controls.select(selection);
   el('escort-chip').addEventListener('click', () => controls.escortNow());
+  el('survive').addEventListener('click', () => sim.surviveNight());
   const orders = new OrderBar(el('orders'), sim, controls, (x, y) => renderer.groundToScreen(x, y));
   const briefing = new Briefing(el('briefing'), sim, (x, y) => controls.flyTo(x, y));
   briefing.onReveal = () => drawer.show('briefing');
@@ -151,18 +150,15 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   undo.current = undoBar;
   const groupStrip = new GroupStrip(el('groups'), controls);
   const compass = el('compass').querySelector('i') as HTMLElement;
-  const chipMenu = cycleMenu(el('cycle-menu'), controls);
   const barMenu = topMenus(el('top-menu'), w, renderer, (x, y) => controls.flyTo(x, y));
   const tray = new Tray(el('tray'), sim, controls);
   const wardLabels = new WardLabels(el('stage'));
+  const districtBar = new DistrictBar(el('district-bar'));
   wardLabels.onPick = (ward) => {
     inspector.showWard(ward);
     folder.open(el('inspector'));
   };
-  controls.onTray = (kind) => {
-    if (kind === 'command' && document.querySelector<HTMLElement>('[data-tray="command"]')?.hidden) return;
-    tray.toggle(kind ?? tray.current);
-  };
+  controls.onTray = (kind) => tray.toggle(kind ?? tray.current);
   tray.onMore = () => drawer.show('capabilities');
   controls.onAgent = (subject) => inspector.showAgent(subject);
   el('army-toggle').addEventListener('click', () => drawer.toggle('army'));
@@ -215,10 +211,17 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     toasts.update(w);
     inspector.update(controls.selection);
     orders.update();
-    wardLabels.update(w, renderer, controls.layer === 'wards');
+    wardLabels.update(w, renderer);
+    districtBar.update(w, controls.selection, inspector.currentWard);
     briefing.update();
     army.setOpen(drawer.isOpen('army'));
     capabilities.setOpen(drawer.isOpen('capabilities'));
+    // Politics and policies wait until there is more than one district to govern.
+    const governing = w.wards.filter((k) => k.known).length > 1;
+    for (const tab of ['army', 'policies']) {
+      const b = document.querySelector<HTMLElement>(`[data-story="${tab}"]`);
+      if (b && b.hidden === governing) b.hidden = !governing;
+    }
     army.update();
     virus.update(drawer.isOpen('virus'));
     policies.update(drawer.isOpen('policies'));
@@ -227,8 +230,6 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     groupStrip.update();
     compass.style.transform = `rotate(${(-renderer.heading * 180) / Math.PI}deg)`;
     hints.update(el('tutorial').hidden === false || el('modal').hidden === false);
-    cycleCounts.update(controls);
-    chipMenu.update();
     barMenu.update();
     modal.update();
   };

@@ -1,10 +1,8 @@
 import type { Selection } from '../render/renderer.ts';
-import { ABILITY, CAR_AMMO, CURE, DEFENCE, FUEL_TANK, HOME, STRUCTURES, VEHICLES, WARDS } from '../sim/config.ts';
-import { SPECIALITY_TEXT } from '../sim/abilities.ts';
+import { CAR_AMMO, CURE, DEFENCE, FUEL_TANK, HOME, PARTIES, STRUCTURES, VEHICLES, WARDS } from '../sim/config.ts';
 import { researchBlocker, samplesNeeded } from '../sim/progress.ts';
 import { clearSeconds } from '../sim/clearing.ts';
 import { UNLOCKS, UNLOCK_IDS } from '../sim/unlocks.ts';
-import type { Speciality } from '../sim/world.ts';
 import { DIRECTIVE_LABEL, directiveAtCell } from '../sim/directives.ts';
 import { homeHeadcount } from '../sim/homes.ts';
 import { headcount, KIND_TRAITS, maxHp, productionPerSecond, upgradeOptions, type UpgradeId } from '../sim/shelters.ts';
@@ -23,7 +21,7 @@ import { SituationPanel } from './situation.ts';
 import { AgentCard, type AgentSubject } from './agentcard.ts';
 import type { InfoSubject } from './controls.ts';
 import type { Resource } from '../sim/types.ts';
-import { canAnnex, compliance, wardAt, wardPeople } from '../sim/wards.ts';
+import { canAnnex, compliance, explorable, wardAt, wardPeople, type PartySize } from '../sim/wards.ts';
 import { LANDMARK_TEXT } from '../sim/landmarks.ts';
 import { canUpgrade, DEFENCE_PATHS, isDefence, nestRange, refundOf, towerVision, upgradeCost, upkeepOf, type PathIndex } from '../sim/defences.ts';
 import { STRUCTURE_TEXT } from '../sim/structures.ts';
@@ -32,7 +30,6 @@ import type { Ward } from '../sim/world.ts';
 
 const REFRESH_MS = 150;
 /** An automatic siren goes off when zombies come this close to the shelter. */
-const AUTO_SIREN_M = 150;
 const ROLE_NAME = { regular: 'Squad', militia: 'Militia', sniper: 'Sniper team', k9: 'K9 team' } as const;
 const NEIGHBOURHOOD_M = 60;
 
@@ -68,8 +65,6 @@ export class Inspector {
   private current: Selection = null;
   /** Something new was selected: a folded inspector opens for it. */
   onNewSubject: () => void = () => {};
-  /** Starts drawing a patrol route for the selected squad. */
-  onPatrol: () => void = () => {};
   /** Home orders also cover the neighbours around it. */
   private neighbours = false;
   /** A report on an alert or find, or a card on a person, shown in place of a selection. */
@@ -84,6 +79,11 @@ export class Inspector {
     this.extra = { kind: 'info', subject };
     this.refreshedAt = 0;
     this.onNewSubject();
+  }
+
+  /** The ward whose panel is open, if one is. */
+  get currentWard(): Ward | null {
+    return this.extra?.kind === 'ward' ? this.extra.ward : null;
   }
 
   showWard(ward: Ward): void {
@@ -117,7 +117,7 @@ export class Inspector {
             const cost = upgradeCost(s, k as PathIndex);
             const pips = [0, 1, 2, 3].map((i) => `<i class="${i < tier ? 'on' : ''}"></i>`).join('');
             const next = tier < 4 ? p.tiers[tier] : 'Fully upgraded';
-            const ok = check.ok && !!cost && w.canAfford(cost) && w.canAct;
+            const ok = check.ok && !!cost && w.canAfford(cost, s) && w.canAct;
             return `<button class="path" data-path="${k}" ${ok ? '' : 'disabled'} data-tip="${esc(check.ok ? next : check.why)}">
               <span class="path-name">${esc(p.name)} <span class="pips">${pips}</span></span>
               <span>${cost && check.ok ? costHtml(cost) : ''}</span>
@@ -142,9 +142,29 @@ export class Inspector {
       </div>`;
   }
 
+  /** A district still under fog: send a party in, if it borders one you know. */
+  private unknownWardHtml(ward: Ward): string {
+    const w = this.sim.world;
+    if (!explorable(w, ward)) {
+      return `<h2>Unexplored district</h2><div class="sub">Under fog</div><p class="hint">Nobody can reach it yet: explore a district next to it first.</p>`;
+    }
+    const day = w.phase === 'day' || w.status === 'preparing';
+    const sizes = (Object.keys(PARTIES) as PartySize[])
+      .map((size) => {
+        const spec = PARTIES[size];
+        const ok = day && w.canAfford(spec.cost);
+        return `<button data-party="${size}" data-ward-id="${ward.id}" ${ok ? '' : 'disabled'}><span>${size[0].toUpperCase()}${size.slice(1)} party · ${spec.people} people</span><span>${costHtml(spec.cost)}</span><em>${Math.round(spec.chance * 100)}% chance they come back with a report</em></button>`;
+      })
+      .join('');
+    return `<h2>${esc(ward.name)}?</h2><div class="sub">Unexplored district</div>
+      <p class="capability">Fog hides everything inside: who is left, what stands, and what is waiting. Send an exploration party: a bigger party costs more and is likelier to come back.</p>
+      <div class="actions">${sizes}</div>${day ? '' : '<p class="hint">Parties set out by day.</p>'}`;
+  }
+
   /** A ward: who lives there, how they feel, what it pays, and annexing or developing it. */
   private wardHtml(ward: Ward): string {
     const w = this.sim.world;
+    if (!ward.known) return this.unknownWardHtml(ward);
     const people = wardPeople(w, ward);
     const outbreaks = w.outbreaks.filter((o) => !o.contained && wardAt(w, o) === ward).length;
     const status = ward.status === 'developed' ? 'Developed' : ward.status === 'claimed' ? 'Yours' : 'Not yours';
@@ -154,7 +174,7 @@ export class Inspector {
       const check = canAnnex(w, ward);
       action = `<button class="primary" data-annex="${ward.id}" ${check.ok ? '' : 'disabled'} data-tip="${esc(check.ok ? 'Bring it under your administration: you can build in it, it pays you at dawn, and tonight\'s wave may come for it' : check.why)}"><span>Annex</span><span>${check.cost} authority</span></button>${check.ok ? '' : `<p class="hint">${esc(check.why)}.</p>`}`;
     } else if (ward.status === 'claimed') {
-      action = `<button data-develop="${ward.id}" ${w.canAfford(WARDS.developCost) ? '' : 'disabled'} data-tip="Develop it: it pays half again at dawn"><span>Develop</span><span>${costHtml(WARDS.developCost)}</span></button>`;
+      action = `<button data-develop="${ward.id}" ${w.canAfford(WARDS.developCost, ward) ? '' : 'disabled'} data-tip="Develop it: it pays half again at dawn"><span>Develop</span><span>${costHtml(WARDS.developCost)}</span></button>`;
     }
     return `<h2>${esc(ward.name)}</h2><div class="sub">Ward · ${status}</div>
       <dl>
@@ -234,7 +254,7 @@ export class Inspector {
     const output = productionPerSecond(w, s);
     const buttons = upgradeOptions(w, s)
       .map((o) => {
-        const ok = o.cost !== null && w.canAfford(o.cost) && w.canAct;
+        const ok = o.cost !== null && w.canAfford(o.cost, s) && w.canAct;
         return `<button data-upgrade="${o.id}" ${ok ? '' : 'disabled'} data-tip="${esc(o.detail)}">
           <span>${esc(o.label)}</span><span>${o.cost ? costHtml(o.cost) : ''}</span>
           <em>${esc(o.detail)}</em></button>`;
@@ -254,7 +274,7 @@ ${s.landmark && !s.landmarkClaimed ? `<p class="hint">Secure it to take what is 
         : this.tab === 'supplies'
         ? suppliesHtml(this.sim, hq ? 'hq' : `s:${s.id}`, s)
         : this.tab === 'upgrades'
-          ? `<div class="actions">${buttons}</div>${this.shelterPlans(s)}`
+          ? `<div class="actions">${buttons}</div>`
           : `<p class="capability">${esc(traits.capability)}</p>
       <dl>
         <dt>HP</dt><dd>${Math.ceil(s.hp)} / ${Math.round(max)}</dd>
@@ -277,7 +297,6 @@ ${s.landmark && !s.landmarkClaimed ? `<p class="hint">Secure it to take what is 
         ? suppliesHtml(this.sim, 'hq', null)
         : `<p class="capability">Every order is paid for from here. Lorries bring in what other buildings can spare.</p>
       <dl>
-        <dt>Work crews</dt><dd>${w.crews.filter((c) => !c.dead).length}</dd>
         <dt>Lorries</dt><dd>${lorries.length} (${busy} on a run)</dd>
         <dt>Routes</dt><dd>${w.routes.length}</dd>
       </dl>`;
@@ -304,24 +323,7 @@ ${s.landmark && !s.landmarkClaimed ? `<p class="hint">Secure it to take what is 
         ${blocker ? `<p class="hint">${esc(blocker)}</p>` : ''}
         ${w.vaccineResearch >= 1 ? `<button class="primary" data-cure>Release the cure ${costHtml(CURE.releaseCost)}</button>` : ''}`;
     }
-    let roles = '';
-    if (this.sim.unlocked('specialise') && !s.speciality && !s.overrun) {
-      roles = `<h3>Give it a role</h3><div class="actions">${(Object.keys(SPECIALITY_TEXT) as Speciality[])
-        .map((r) => `<button data-role="${r}" data-tip="${esc(SPECIALITY_TEXT[r].effect)}"><span>${SPECIALITY_TEXT[r].name}</span><em>${esc(SPECIALITY_TEXT[r].effect)}</em></button>`)
-        .join('')}</div>`;
-    } else if (s.speciality) {
-      roles = `<p class="capability"><b>${SPECIALITY_TEXT[s.speciality].name}:</b> ${esc(SPECIALITY_TEXT[s.speciality].effect)}</p>`;
-    }
-    return `<div class="securing">${status}${teaches.length ? `<div class="teaches">Teaches: ${names}</div>` : ''}</div>${research}${roles}`;
-  }
-
-  private shelterPlans(s: Shelter): string {
-    const w = this.sim.world;
-    if (!this.sim.unlocked('contingency') || s.overrun) return '';
-    const planned = w.plans.some((p) => p.action.kind === 'siren' && p.action.shelter === s.id);
-    return planned
-      ? `<p class="hint">⚑ Its siren sounds by itself when zombies come within ${AUTO_SIREN_M} m.</p>`
-      : `<button data-auto-siren data-tip="A contingency plan: the siren sounds by itself the first time zombies come within ${AUTO_SIREN_M} m.">Sound the siren automatically</button>`;
+    return `<div class="securing">${status}${teaches.length ? `<div class="teaches">Teaches: ${names}</div>` : ''}</div>${research}`;
   }
 
   private homeHtml(h: Home): string {
@@ -342,9 +344,6 @@ ${s.landmark && !s.landmarkClaimed ? `<p class="hint">Secure it to take what is 
     const extra: string[] = [];
     if (this.sim.unlocked('sealHome') && h.active && !h.breached && !h.sealed && !h.demolished) {
       extra.push(`<button data-seal data-tip="Nothing gets in or out. If a carrier inside turns, the home is lost, but the infection stays inside.">Seal this home</button>`);
-    }
-    if (this.sim.unlocked('firebreak') && h.active && !h.demolished) {
-      extra.push(`<button data-firebreak data-tip="A crew knocks it down, opening a gap or blocking an alley.">Knock it down ${costHtml(ABILITY.firebreak.cost)}</button>`);
     }
     const orders =
       h.active && !h.breached
@@ -385,12 +384,6 @@ ${s.landmark && !s.landmarkClaimed ? `<p class="hint">Secure it to take what is 
         ['true', 'Fall back', 'Retreat to the nearest base, heal, then return to the post'],
         ['false', 'Stand', 'Fight on wherever it is'],
       ])}
-      ${
-        this.sim.unlocked('patrols')
-          ? `<div class="actions"><button data-patrol data-tip="Click each stop on the map; Enter or double-click to finish.">${s.route ? 'New patrol route…' : 'Patrol route…'}</button>
-             ${s.route ? '<button data-patrol-stop data-tip="Stop patrolling and hold the current stop.">Stop patrolling</button>' : ''}</div>`
-          : ''
-      }
 `;
   }
 
@@ -406,12 +399,7 @@ ${s.landmark && !s.landmarkClaimed ? `<p class="hint">Secure it to take what is 
     const spec = VEHICLES[v.kind];
     const text = VEHICLE_TEXT[v.kind];
     const state = v.stranded ? 'Out of fuel' : VEHICLE_STATE[v.state];
-    const bus =
-      v.kind === 'bus'
-        ? `<dt>Passengers</dt><dd>${v.passengers} / ${VEHICLES.bus.capacity}</dd>`
-        : v.kind === 'van'
-          ? `<dt>Aboard</dt><dd>${v.cargo ? 'A squad' : v.collect >= 0 ? 'Collecting a squad' : 'Empty'}</dd>`
-          : '';
+    const bus = v.kind === 'van' ? `<dt>Aboard</dt><dd>${v.cargo ? 'A squad' : v.collect >= 0 ? 'Collecting a squad' : 'Empty'}</dd>` : '';
     return `
       <h2>${text.name}</h2>
       <div class="sub">${state}</div>
@@ -455,6 +443,7 @@ ${s.landmark && !s.landmarkClaimed ? `<p class="hint">Secure it to take what is 
       if (d.payUpkeep !== undefined) this.sim.payUpkeep(sel.structure);
       if (d.sell !== undefined && this.sim.sell(sel.structure)) this.onSelect(null);
     }
+    if (d.party) this.sim.sendParty(this.sim.world.wards[Number(d.wardId)], d.party as PartySize);
     if (d.annex !== undefined) this.sim.annexWard(this.sim.world.wards[Number(d.annex)]);
     if (d.develop !== undefined) this.sim.developWard(this.sim.world.wards[Number(d.develop)]);
     if (d.wardFocus !== undefined) {
@@ -519,19 +508,8 @@ ${s.landmark && !s.landmarkClaimed ? `<p class="hint">Secure it to take what is 
       this.sim.setBehaviour(sel.squads, sel.vehicles, set);
     }
     if (sel?.kind === 'shelter' && target.dataset.upgrade) this.sim.upgradeShelter(sel.shelter, target.dataset.upgrade as UpgradeId);
-    if (sel?.kind === 'shelter' && target.dataset.role) this.sim.specialise(sel.shelter, target.dataset.role as Speciality);
     if (target.dataset.cure !== undefined) this.sim.releaseCure();
-    if (sel?.kind === 'shelter' && target.dataset.autoSiren !== undefined) {
-      const s = sel.shelter;
-      this.sim.addPlan({ kind: 'threat', x: s.x, y: s.y, radius: AUTO_SIREN_M }, { kind: 'siren', shelter: s.id }, `${s.name}'s siren sounds when zombies come near`);
-    }
     if (sel?.kind === 'home' && target.dataset.seal !== undefined) this.sim.sealHome(sel.home);
-    if (sel?.kind === 'home' && target.dataset.firebreak !== undefined) this.sim.use('firebreak', sel.home.x, sel.home.y);
-    if (sel?.kind === 'group' && target.dataset.patrol !== undefined) this.onPatrol();
-    if (sel?.kind === 'group' && target.dataset.patrolStop !== undefined) {
-      const s = sel.squads[0];
-      if (s) this.sim.setPatrol([s], [{ x: s.x, y: s.y }]);
-    }
     if (sel?.kind === 'home' && target.dataset.home) {
       const h = sel.home;
       const area = this.neighbours ? circle(h.x, h.y, NEIGHBOURHOOD_M) : h.pts;

@@ -81,7 +81,7 @@ export function upgradeDefence(w: World, s: Structure, path: PathIndex): boolean
     if (!check.ok) w.say('info', 'warn', check.why);
     return false;
   }
-  if (!w.spend(cost, 'the upgrade')) return false;
+  if (!w.spend(cost, 'the upgrade', s)) return false;
   s.paths = [tier(s, 0), tier(s, 1), tier(s, 2)];
   s.paths[path]++;
   for (const [r, n] of Object.entries(cost) as [keyof Cost, number][]) s.spent[r] = (s.spent[r] ?? 0) + n;
@@ -124,7 +124,7 @@ export function signalBonus(w: World, nest: Structure): number {
 export const upkeepOf = (w: World, kind: StructureKind) => Math.ceil((DEFENCE.upkeep[kind] ?? DEFENCE.upkeepDefault) * w.mods.upkeep);
 
 /**
- * Dawn: every structure costs a little supply to keep manned. Paid from the command post's store,
+ * Dawn: every structure costs a little supply to keep manned. Paid from its own district's stores,
  * most useful first (gun nests, then towers, then the rest); whatever cannot be paid stands idle
  * until it is.
  */
@@ -135,8 +135,8 @@ export function chargeUpkeep(w: World): { paid: number; idle: number } {
   for (const s of order) {
     const cost = upkeepOf(w, s.kind);
     if (cost <= 0) continue;
-    if (w.stock.supplies >= cost) {
-      w.stock.supplies -= cost;
+    if (w.canAfford({ supplies: cost }, s)) {
+      w.spend({ supplies: cost }, 'upkeep', s);
       paid += cost;
       s.idle = false;
     } else {
@@ -148,7 +148,7 @@ export function chargeUpkeep(w: World): { paid: number; idle: number } {
 }
 
 export function payUpkeep(w: World, s: Structure): boolean {
-  if (!s.idle || !w.spend({ supplies: upkeepOf(w, s.kind) }, 'upkeep')) return false;
+  if (!s.idle || !w.spend({ supplies: upkeepOf(w, s.kind) }, 'upkeep', s)) return false;
   s.idle = false;
   return true;
 }

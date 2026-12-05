@@ -89,6 +89,7 @@ export function discoverFinds(w: World): void {
   ];
   for (const f of w.finds) {
     if (f.discovered || !scouts.some((s) => Math.hypot(s.x - f.x, s.y - f.y) <= s.r)) continue;
+    if (w.knownCells.length > 0 && !w.knownCells[f.cell]) continue;
     f.discovered = true;
     const where = w.places.describe(f.x, f.y);
     switch (f.kind) {
@@ -96,7 +97,7 @@ export function discoverFinds(w: World): void {
         w.say('find', 'good', `Scouts spotted abandoned supplies ${where}. Send a squad to collect them.`, f);
         break;
       case 'vehicle':
-        w.say('find', 'good', `Scouts spotted ${f.vehicle === 'bus' ? 'a bus' : f.vehicle === 'lorry' ? 'a lorry' : f.vehicle === 'van' ? 'a van' : 'a car'} that might still run ${where}. Send a squad to get it going.`, f);
+        w.say('find', 'good', `Scouts spotted ${f.vehicle === 'lorry' ? 'a lorry' : f.vehicle === 'van' ? 'a van' : 'a car'} that might still run ${where}. Send a squad to get it going.`, f);
         break;
       case 'equipment':
         w.say('find', 'good', `Scouts spotted ${EQUIPMENT_TEXT[f.equipment ?? 'radios'].name.toLowerCase()} ${where}. Send a squad to collect it.`, f);

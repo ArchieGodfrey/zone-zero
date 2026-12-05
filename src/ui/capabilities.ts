@@ -1,8 +1,6 @@
-import { sectorClear } from '../sim/plans.ts';
 import type { Sim } from '../sim/sim.ts';
 import { depthOf, prerequisitesMet, UNLOCK_IDS, UNLOCKS, type UnlockGroup, type UnlockId } from '../sim/unlocks.ts';
 import { SOURCE_ICON, svgIcon, UNLOCK_ICON } from './icons.ts';
-import type { Stance } from '../sim/world.ts';
 import { esc } from './dom.ts';
 import { sourceText } from './unlocktext.ts';
 
@@ -13,7 +11,7 @@ const GROUP_ICON: Record<UnlockGroup, string> = {
   build: UNLOCK_ICON.fortifiedWall,
   units: UNLOCK_ICON.militia,
   command: UNLOCK_ICON.radio,
-  planning: UNLOCK_ICON.contingency,
+  planning: UNLOCK_ICON.watch,
   passive: UNLOCK_ICON.watch,
 };
 
@@ -27,7 +25,7 @@ const GROUPS: { id: UnlockGroup; title: string }[] = [
 
 /**
  * What the player can do and how to earn the rest: every unlock, earned or not, with progress
- * towards each way of earning it. Below that, the plans, sectors and corridors in force.
+ * towards each way of earning it.
  */
 export class CapabilitiesPanel {
   private readonly root: HTMLElement;
@@ -35,7 +33,6 @@ export class CapabilitiesPanel {
   private html = '';
   private refreshedAt = 0;
   open = false;
-  private view: 'tree' | 'plans' = 'tree';
   private focus: UnlockId | null = null;
 
   constructor(root: HTMLElement, sim: Sim, onFocus: (x: number, y: number) => void) {
@@ -45,28 +42,14 @@ export class CapabilitiesPanel {
       const t = e.target as HTMLElement;
       const button = t.closest<HTMLButtonElement>('button');
       if (button?.dataset.close !== undefined) return this.toggle(false);
-      if (button?.dataset.view) {
-        this.view = button.dataset.view as 'tree' | 'plans';
-        this.refreshedAt = 0;
-        return this.update();
-      }
       const tile = t.closest<HTMLElement>('.tile');
       if (tile) {
         this.focus = tile.dataset.id as UnlockId;
         this.refreshedAt = 0;
         return this.update();
       }
-      const id = Number(button?.dataset.id);
-      if (button?.dataset.remove === 'plan') sim.removePlan(id);
-      else if (button?.dataset.remove === 'sector') sim.removeSector(id);
-      else if (button?.dataset.remove === 'corridor') sim.removeCorridor(id);
-      else if (button?.dataset.stance) sim.setSectorStance(id, button.dataset.stance as Stance);
-      else {
-        const row = t.closest<HTMLElement>('[data-x]');
-        if (row) onFocus(Number(row.dataset.x), Number(row.dataset.y));
-        return;
-      }
-      this.refreshedAt = 0;
+      const row = t.closest<HTMLElement>('[data-x]');
+      if (row) onFocus(Number(row.dataset.x), Number(row.dataset.y));
     });
   }
 
@@ -103,10 +86,8 @@ export class CapabilitiesPanel {
   private render(): string {
     const w = this.sim.world;
     const held = UNLOCK_IDS.filter((id) => w.unlocks.has(id)).length;
-    const tabs = `<nav class="tabs"><button data-view="tree" class="${this.view === 'tree' ? 'active' : ''}">Capabilities</button><button data-view="plans" class="${this.view === 'plans' ? 'active' : ''}">Plans in force (${w.plans.length + w.sectors.length + w.corridors.length})</button></nav>`;
-    const body = this.view === 'plans' ? this.plans() : `${this.tree()}${this.detail()}`;
     return `<header><div><span class="kicker">Capabilities</span><h2>${held} of ${UNLOCK_IDS.length} earned</h2></div>
-</header>${tabs}${body}`;
+</header>${this.tree()}${this.detail()}`;
   }
 
   /** Roots on the left, what builds on them to the right; kinds of capability down. */
@@ -185,27 +166,5 @@ export class CapabilitiesPanel {
     ).join('');
   }
 
-  private plans(): string {
-    const w = this.sim.world;
-    const rows: string[] = [];
-    if (w.curfew) rows.push('<li><b>Night curfew</b> in force <span class="hint">(lift it from the Command tray)</span></li>');
-    for (const p of w.plans) {
-      const at = p.trigger.kind === 'threat' ? ` data-x="${p.trigger.x}" data-y="${p.trigger.y}"` : '';
-      rows.push(`<li${at}><b>⚑</b> ${esc(p.label)} <button class="link" data-remove="plan" data-id="${p.id}" aria-label="Cancel">✕</button></li>`);
-    }
-    for (const s of w.sectors) {
-      const c = sectorClear(w, s);
-      const status = c.clear ? '<em class="good">clear</em>' : `<em class="warn">${c.seen} zombies seen${c.outbreaks ? `, ${c.outbreaks} outbreak${c.outbreaks > 1 ? 's' : ''}` : ''}</em>`;
-      const stances = (['hunt', 'hold'] as Stance[])
-        .map((st) => `<button class="${s.stance === st ? 'current' : ''}" data-stance="${st}" data-id="${s.id}">${st === 'hunt' ? 'Hunt' : 'Hold'}</button>`)
-        .join('');
-      rows.push(`<li data-x="${s.x}" data-y="${s.y}"><b>▦ ${esc(s.name)}</b> ${status} <span class="stances">${stances}</span>
-        <button class="link" data-remove="sector" data-id="${s.id}" aria-label="Remove">✕</button></li>`);
-    }
-    for (const c of w.corridors) {
-      const [x, y] = c.points[0];
-      rows.push(`<li data-x="${x}" data-y="${y}"><b>⇢</b> Corridor from ${esc(w.places.describe(x, y))} <button class="link" data-remove="corridor" data-id="${c.id}" aria-label="Remove">✕</button></li>`);
-    }
-    return `<section><h3>Plans in force</h3>${rows.length ? `<ul class="plans">${rows.join('')}</ul>` : '<p class="hint">None yet. Contingency plans, fallback lines, sectors and corridors appear here.</p>'}</section>`;
-  }
+
 }

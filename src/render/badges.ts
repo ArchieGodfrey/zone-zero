@@ -1,5 +1,4 @@
 import type { Landmark } from '../sim/world.ts';
-import { sectorClear } from '../sim/plans.ts';
 import { SETPIECES } from '../sim/config.ts';
 import type { PoiKind } from '../map/types.ts';
 import { PRODUCTION, SHELTER } from '../sim/config.ts';
@@ -140,6 +139,11 @@ export class Badges {
     const flash = Math.floor(now / 250) % 2 === 0;
     w.shelters.forEach((s, i) => {
       const b = this.shelters[i];
+      // Under the fog nothing is known, not even which buildings stand.
+      if (w.knownCells.length > 0 && !w.knownCells[w.grid.cellAt(s.x, s.y)]) {
+        b.root.hidden = true;
+        return;
+      }
       const p = toScreen(s.x, s.y, heightOf(s) + SHELTER_BADGE_LIFT_M);
       if (!s.active || !place(b.root, p, size)) return;
       const attacked = w.t - s.lastAttackedAt < ATTACK_FLASH_S;
@@ -259,18 +263,6 @@ export class Badges {
         tag.innerHTML = `<i>${ORDER_ICON[o.directive]}</i>${esc(text)}`;
       }
       place(tag, toScreen(o.x, o.y, 0), size);
-    }
-    for (const sector of w.sectors) {
-      const tag = (this.orderTags[n++] ??= this.makePin('order-tag'));
-      const c = sectorClear(w, sector);
-      const text = `${sector.name} · ${sector.stance === 'hunt' ? 'hunting' : 'holding'} · ${c.clear ? 'clear' : `${c.seen + c.outbreaks} to clear`}`;
-      const key = `sector:${text}`;
-      if (tag.dataset.key !== key) {
-        tag.dataset.key = key;
-        tag.className = `order-tag sector${c.clear ? ' clear' : ''}`;
-        tag.innerHTML = `<i>▦</i>${esc(text)}`;
-      }
-      place(tag, toScreen(sector.x, sector.y, 0), size);
     }
     for (const f of w.forecasts) {
       if (!f.announced || f.done) continue;

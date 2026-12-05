@@ -1,7 +1,10 @@
-import { WATER } from '../map/grid.ts';
-import { WARDS } from './config.ts';
-import { headcount } from './shelters.ts';
+import { CELL, WATER } from '../map/grid.ts';
+import { PARTIES, WARDS } from './config.ts';
+import { deployStationedSquad, headcount } from './shelters.ts';
+import { isHqShelter } from './supplies.ts';
+import { announceLandmark } from './landmarks.ts';
 import type { Point, Ward, World } from './world.ts';
+import type { Stock } from './types.ts';
 
 const NONE = -1;
 
@@ -72,6 +75,7 @@ export function buildWards(w: World): void {
       y: c.y,
       cells: sums[k].n,
       status: 'unclaimed',
+      known: false,
       panic: 0,
       neighbours: [],
       fallenAt: -Infinity,
@@ -95,6 +99,10 @@ export function buildWards(w: World): void {
   }
   w.wardOf = wardOf;
   w.wards[0].status = 'claimed';
+  w.knownCells = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (wardOf[i] === NONE) w.knownCells[i] = 1;
+  revealWard(w, w.wards[0], false);
+  w.storesFor = (at) => poolOf(w, at ? (wardAt(w, at) ?? w.wards[0]) : w.wards[0]);
 }
 
 const dist2 = (gw: number, a: number, b: number) => ((a % gw) - (b % gw)) ** 2 + (Math.floor(a / gw) - Math.floor(b / gw)) ** 2;
@@ -111,6 +119,81 @@ export function wardAt(w: World, p: Point): Ward | undefined {
 }
 
 export const held = (ward: Ward) => ward.status !== 'unclaimed';
+
+/** Roughly how far a district reaches from its middle, as if it were round. */
+export const wardRadius = (ward: Ward) => Math.sqrt((ward.cells * CELL * CELL) / Math.PI);
+
+/**
+ * A district's stores, the way Civilization counts tiles: the command post's store (in its own
+ * district) and every standing public building's in a district you hold. Nothing outside your
+ * territory can be spent.
+ */
+export function poolOf(w: World, ward: Ward): Stock[] {
+  if (!held(ward)) return [];
+  const out: Stock[] = ward.id === 0 ? [w.stock] : [];
+  for (const s of w.shelters) {
+    if (!s.active || s.overrun || isHqShelter(w, s) || wardAt(w, s) !== ward) continue;
+    out.push(s.store);
+  }
+  return out;
+}
+
+/** Lifts a ward's fog: every cell in it is explored and every building in it found. */
+export function revealWard(w: World, ward: Ward, report = true): void {
+  if (ward.known || !w.wardOf) return;
+  ward.known = true;
+  const of = w.wardOf;
+  for (let i = 0; i < of.length; i++) {
+    if (of[i] !== ward.id) continue;
+    w.knownCells[i] = 1;
+    w.explored[i] = 1;
+  }
+  // Buildings are solid, so they have no ward of their own: they belong to the ward around them.
+  for (const s of w.shelters) {
+    if (!s.active || s.discovered || wardAt(w, s) !== ward) continue;
+    s.discovered = true;
+    if (report) announceLandmark(w, s);
+    deployStationedSquad(w, s);
+  }
+  for (const h of w.homes) if (wardAt(w, h) === ward) w.explored[h.cell] = 1;
+  if (report) w.say('find', 'good', wardReport(w, ward), ward);
+}
+
+/** What an exploration party brings back about a ward. */
+export function wardReport(w: World, ward: Ward): string {
+  const people = wardPeople(w, ward);
+  const buildings = w.shelters.filter((s) => s.active && wardAt(w, s) === ward);
+  const zombies = w.zombies.filter((z) => !z.dead && wardAt(w, z) === ward).length;
+  const outbreaks = w.outbreaks.filter((o) => !o.contained && wardAt(w, { x: o.trueX, y: o.trueY }) === ward).length;
+  const parts = [`about ${Math.round(people / 10) * 10} people`, `${buildings.length} public building${buildings.length === 1 ? '' : 's'}`];
+  parts.push(zombies === 0 ? 'no sign of the dead' : `around ${Math.max(5, Math.round(zombies / 5) * 5)} of the dead`);
+  if (outbreaks > 0) parts.push(`${outbreaks} outbreak${outbreaks === 1 ? '' : 's'} running`);
+  return `Report from ${ward.name}: ${parts.join(', ')}.`;
+}
+
+export type PartySize = 'small' | 'medium' | 'large';
+
+/** Wards a party can be sent into: unknown, next to one you know. */
+export const explorable = (w: World, ward: Ward) => !ward.known && ward.neighbours.some((k) => w.wards[k].known);
+
+/**
+ * Sends an exploration party into a ward next to one you know. A bigger party costs more and comes
+ * back more often; a party that comes back lifts the ward's fog with its report.
+ */
+export function sendParty(w: World, ward: Ward, size: PartySize): boolean {
+  const spec = PARTIES[size];
+  if (!explorable(w, ward)) {
+    w.say('info', 'warn', ward.known ? `${ward.name} is already explored` : 'A party can only reach a district next to one you know');
+    return false;
+  }
+  if (!w.spend(spec.cost, 'the exploration party')) return false;
+  if (w.rng.next() < spec.chance) {
+    revealWard(w, ward);
+    return true;
+  }
+  w.say('info', 'danger', `The party sent into ${ward.name} never came back. Try again with more people.`, ward);
+  return false;
+}
 export const heldWards = (w: World) => w.wards.filter(held);
 
 /** Whether a point lies in territory you hold: where structures can be built. */
@@ -144,6 +227,7 @@ export const annexCost = (w: World) => WARDS.annexBase + WARDS.annexPerWard * (h
 export function canAnnex(w: World, ward: Ward): AnnexCheck {
   const cost = annexCost(w);
   if (held(ward)) return { ok: false, why: 'Already yours', cost };
+  if (!ward.known) return { ok: false, why: 'Explore it first', cost };
   if (!ward.neighbours.some((k) => held(w.wards[k]))) return { ok: false, why: 'It must border a ward you hold', cost };
   const shelters = w.shelters.filter((s) => s.active && wardAt(w, s) === ward);
   if (shelters.length > 0 && !shelters.some((s) => s.secured && !s.overrun)) return { ok: false, why: 'Secure one of its public buildings first', cost };
@@ -160,12 +244,12 @@ export function annex(w: World, ward: Ward): boolean {
   }
   w.authority -= check.cost;
   ward.status = 'claimed';
-  w.say('secured', 'good', `${ward.name} is now under your administration`, ward);
+  w.say('secured', 'good', `${ward.name} is now under your administration. Its buildings' stores are yours to spend there; link it to your other districts with a transport route from a building's Supplies tab, and keep the road guarded.`, ward);
   return true;
 }
 
 export function develop(w: World, ward: Ward): boolean {
-  if (ward.status !== 'claimed' || !w.spend(WARDS.developCost, `developing ${ward.name}`)) return false;
+  if (ward.status !== 'claimed' || !w.spend(WARDS.developCost, `developing ${ward.name}`, ward)) return false;
   ward.status = 'developed';
   w.say('secured', 'good', `${ward.name} is developed: it yields half again and builds faster`, ward);
   return true;
@@ -202,10 +286,13 @@ export function payWards(w: World): { supplies: number; authority: number } {
   for (const ward of heldWards(w)) {
     const people = wardPeople(w, ward);
     const scale = ward.status === 'developed' ? WARDS.developedYield : 1;
-    supplies += Math.round((WARDS.yieldBase + people * WARDS.yieldPerPerson) * scale);
+    const paid = Math.round((WARDS.yieldBase + people * WARDS.yieldPerPerson) * scale);
+    supplies += paid;
+    // Each district's pay goes into its own stores: the first of them, or the command post's.
+    const into = poolOf(w, ward)[0] ?? w.stock;
+    into.supplies += paid;
     authority += WARDS.authorityPerWard;
   }
-  w.gain({ supplies });
   w.gainAuthority(authority, 'review');
   return { supplies, authority };
 }

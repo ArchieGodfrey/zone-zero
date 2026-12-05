@@ -4839,3 +4839,111 @@ html.compact .directive-grid .d-normal {
 #panel:not(.collapsed) .story-tabs button:not(.active):not(.collapse) span {
   display: none;
 }
+
+/* --- The Build menu: one panel on the right, with tabs; it takes the selection panel's place. --- */
+#tray {
+  top: var(--top);
+  right: 10px;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  width: 330px;
+  max-height: calc(100vh - var(--top) - 130px);
+  overflow: auto;
+  animation: none;
+}
+#tray header {
+  justify-content: space-between;
+}
+#tray header .close {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 20px;
+  cursor: pointer;
+}
+#tray .tray-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+#tray .tray-tabs button {
+  flex: 1;
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font: 600 12px var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+#tray .tray-tabs button.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+#tray .cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+#tray .tray-card {
+  width: auto;
+}
+body.build-open #inspector {
+  display: none;
+}
+html.compact #tray {
+  top: auto;
+  bottom: 48px;
+  right: 6px;
+  width: min(330px, calc(100vw - 12px));
+}
+html.compact #tray .cards {
+  display: grid;
+  overflow: visible;
+}
+
+/* During the day, the speed controls give way to the one decision: end the day. */
+#topbar .survive {
+  padding: 6px 14px;
+  font: 700 13px var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ward-label[data-status='unknown'] {
+  color: var(--muted);
+  border-style: dashed;
+  background: rgba(var(--ink-rgb), 0.85);
+}
+/* The day's one decision sits above the status gauges if they ever meet. */
+#topbar .cluster.time {
+  z-index: 2;
+  background: var(--panel-solid);
+}
+#topbar .cluster.time .survive {
+  flex: none;
+}
+
+/* Top left: the district's name and stores, like a resource row. */
+#topbar .cluster.district {
+  position: absolute;
+  left: 0;
+  top: 0;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#topbar .cluster.district b {
+  font: 700 13px var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  white-space: nowrap;
+}
+#topbar .cluster.district .muted {
+  color: var(--faint);
+}

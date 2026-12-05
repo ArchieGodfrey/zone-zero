@@ -1,14 +1,12 @@
 import { isHealthy, isSymptomatic } from '../sim/civilians.ts';
-import { CREW, ZOMBIE } from '../sim/config.ts';
-import { workFor } from '../sim/logistics.ts';
+import { ZOMBIE } from '../sim/config.ts';
 import { panicBand } from '../sim/panic.ts';
 import { occupiedHomeAt } from '../sim/homes.ts';
-import { STRUCTURE_TEXT } from '../sim/structures.ts';
 import { MUTATIONS } from '../sim/virus.ts';
-import type { Civilian, Crew, World, Zombie } from '../sim/world.ts';
+import type { Civilian, World, Zombie } from '../sim/world.ts';
 import { esc } from './dom.ts';
 
-export type AgentSubject = { kind: 'civilian'; who: Civilian } | { kind: 'zombie'; who: Zombie } | { kind: 'crew'; who: Crew };
+export type AgentSubject = { kind: 'civilian'; who: Civilian } | { kind: 'zombie'; who: Zombie };
 
 const REFRESH_MS = 250;
 const LIFT_M = 2.6;
@@ -45,7 +43,7 @@ export class AgentCard {
 
   update(): void {
     const s = this.subject;
-    if (s && (s.who.dead || (s.kind !== 'crew' && !this.inSight(s)))) this.subject = null;
+    if (s && (s.who.dead || !this.inSight(s))) this.subject = null;
     const subject = this.subject;
     this.root.hidden = subject === null;
     if (!subject) return;
@@ -72,13 +70,13 @@ export class AgentCard {
   /** The card in the selection panel's own layout. */
   htmlFor(s: AgentSubject): string {
     if (s.who.dead) return '';
-    const rows = s.kind === 'civilian' ? this.civilian(s.who) : s.kind === 'zombie' ? this.zombie(s.who) : this.crew(s.who);
-    return `<h2 class="${s.kind}">${rows.title}</h2><div class="sub">${s.kind === 'zombie' ? 'Infected' : s.kind === 'crew' ? 'Your unit' : 'Resident'}</div>
+    const rows = s.kind === 'civilian' ? this.civilian(s.who) : this.zombie(s.who);
+    return `<h2 class="${s.kind}">${rows.title}</h2><div class="sub">${s.kind === 'zombie' ? 'Infected' : 'Resident'}</div>
       <dl>${rows.lines.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
   }
 
   private render(s: AgentSubject): string {
-    const rows = s.kind === 'civilian' ? this.civilian(s.who) : s.kind === 'zombie' ? this.zombie(s.who) : this.crew(s.who);
+    const rows = s.kind === 'civilian' ? this.civilian(s.who) : this.zombie(s.who);
     return `<header><b class="${s.kind}">${rows.title}</b><button class="link" data-close aria-label="Close">✕</button></header>
       <dl>${rows.lines.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
   }
@@ -91,7 +89,7 @@ export class AgentCard {
       errand: c.timer > 0 ? 'Inside the shops' : 'Off to the shops',
       home: 'Heading home',
       shelter: `Walking to ${shelter ?? 'the nearest open shelter'}`,
-      evacuate: w.checkpoints.length > 0 ? 'Leaving through a checkpoint' : 'Leaving through the cordon',
+      evacuate: 'Leaving the city',
       flee: 'Running from a zombie',
     }[c.intent];
     const symptomatic = isSymptomatic(c);
@@ -123,7 +121,7 @@ export class AgentCard {
         : occupiedHomeAt(w, cell)
           ? 'Breaking into a home'
           : siren && moving
-            ? `Drawn by the ${STRUCTURE_TEXT.siren.name.toLowerCase()}`
+            ? 'Drawn by the siren'
             : moving
               ? 'Following the sound of people'
               : 'Standing still, listening';
@@ -139,32 +137,4 @@ export class AgentCard {
     };
   }
 
-  private crew(c: Crew): { title: string; lines: [string, string][] } {
-    const w = this.world;
-    const job = w.jobs.find((j) => j.id === c.jobId);
-    const what = !job
-      ? ''
-      : job.kind === 'barricade'
-        ? 'a barricade'
-        : job.kind === 'checkpoint'
-          ? 'a checkpoint'
-          : job.kind === 'firebreak'
-            ? 'a firebreak'
-            : `a ${STRUCTURE_TEXT[job.kind].name.toLowerCase()}`;
-    const doing = {
-      idle: 'Waiting at base for orders',
-      travel: `Walking out to build ${what}`,
-      work: job ? `Building ${what} (${Math.round((1 - job.work / workFor(job.kind)) * 100)}%)` : 'Building',
-      return: 'Returning to base',
-    }[c.state];
-    return {
-      title: 'Work crew',
-      lines: [
-        ['Doing', doing],
-        ['Feeling', c.hp < CREW.hp ? 'Shaken: they have been attacked' : 'Steady'],
-        ['Health', `${c.hp} / ${CREW.hp}`],
-        ['Queue', `${w.jobs.length} order${w.jobs.length === 1 ? '' : 's'} waiting`],
-      ],
-    };
-  }
 }

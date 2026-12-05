@@ -155,6 +155,9 @@ export function waveRoute(w: World, f: Forecast): number[] {
   return cells;
 }
 
+/** The walk the dead take from a cell to the nearest occupied building you hold, or the command post. */
+export const routeFrom = (w: World, from: number) => findRoute(w, from);
+
 function findRoute(w: World, from: number): number[] {
   const { grid } = w;
   if (from < 0) return [];

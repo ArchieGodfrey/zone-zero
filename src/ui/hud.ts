@@ -1,4 +1,3 @@
-import { reliefDay } from '../sim/councils.ts';
 import { OBJECTIVES, objectiveStatus } from '../sim/objectives.ts';
 import type { Sim } from '../sim/sim.ts';
 import { dayClock, el, esc } from './dom.ts';
@@ -50,7 +49,7 @@ export class Hud {
     }
 
     const favour = w.councils.reduce((n, c) => n + c.favour, 0);
-    el('liaison-summary').innerHTML = `Authority <b>${Math.floor(w.authority).toLocaleString()}</b> · council favour <b>${favour}</b> · relief on day <b>${reliefDay(w)}</b>`;
+    el('liaison-summary').innerHTML = `Authority <b>${Math.floor(w.authority).toLocaleString()}</b> · council favour <b>${favour}</b>`;
 
     // While the briefing is up it shows the request itself.
     (el('objective').parentElement as HTMLElement).hidden = w.status === 'preparing';

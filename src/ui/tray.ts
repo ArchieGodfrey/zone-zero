@@ -1,6 +1,5 @@
-import { RESOURCES } from '../sim/types.ts';
 import { Previews, type PreviewKind } from '../render/previews.ts';
-import { ABILITY, BARRICADE, COST, CREW, GUN_NEST, SQUAD_ROLES, VEHICLES, WATCHTOWER, type VehicleKind } from '../sim/config.ts';
+import { ABILITY, BARRICADE, COST, GUN_NEST, SQUAD_ROLES, VEHICLES, WATCHTOWER, type VehicleKind } from '../sim/config.ts';
 import { UNLOCKS, type UnlockId } from '../sim/unlocks.ts';
 import { howToUnlock } from './unlocktext.ts';
 import type { Sim } from '../sim/sim.ts';
@@ -9,9 +8,9 @@ import type { Cost } from '../sim/types.ts';
 import { VEHICLE_TEXT } from '../sim/vehicles.ts';
 import type { Controls, Tool } from './controls.ts';
 import { costHtml, esc } from './dom.ts';
-import { affordable } from './drafts.ts';
 
-export type TrayKind = 'build' | 'units' | 'command';
+/** Which tab of the Build menu to open; the menu itself is one panel. */
+export type TrayKind = 'defences' | 'support' | 'units';
 
 interface Item {
   id: string;
@@ -26,14 +25,14 @@ interface Item {
   /** Locked until earned; the card says how. */
   unlock?: UnlockId;
   /** A tool to switch to, a unit to commission on the spot, an instant order, or a pointer to where it lives. */
-  action: { tool: Tool } | { unit: 'crew' | VehicleKind } | { instant: 'radio' | 'curfew' } | { hint: string };
+  action: { tool: Tool } | { unit: VehicleKind };
 }
 
 const PREVIEW_W = 120;
 const PREVIEW_H = 84;
 const REFRESH_MS = 300;
 
-const BUILD: Item[] = [
+const BUILD_ITEMS: Item[] = [
   {
     id: 'barricade',
     preview: 'barricade',
@@ -43,16 +42,6 @@ const BUILD: Item[] = [
     tip: `Blocks people; zombies bash through (${BARRICADE.hp} HP a cell) only when going round is too far. ${COST.barricade.supplies} supplies per 3 m.`,
     cost: () => COST.barricade,
     action: { tool: 'barricade' },
-  },
-  {
-    id: 'checkpoint',
-    preview: 'checkpoint',
-    name: 'Checkpoint',
-    key: '3',
-    blurb: 'Screens evacuees',
-    tip: 'Within 24 m of the cordon. Evacuees leave through it and carriers among them are caught.',
-    cost: () => COST.checkpoint,
-    action: { tool: 'checkpoint' },
   },
   {
     id: 'watchtower',
@@ -129,15 +118,6 @@ const UNITS: Item[] = [
     action: { tool: 'squad' },
   },
   {
-    id: 'crew',
-    preview: 'crew',
-    name: 'Work crew',
-    blurb: 'Builds your orders',
-    tip: 'Engineers who walk out and build whatever you order, nearest first. More crews build in parallel.',
-    cost: () => CREW.cost,
-    action: { unit: 'crew' },
-  },
-  {
     id: 'car',
     preview: 'car',
     name: VEHICLE_TEXT.car.name,
@@ -154,15 +134,6 @@ const UNITS: Item[] = [
     tip: VEHICLE_TEXT.van.effect,
     cost: (sim) => sim.vehicleCost('van'),
     action: { tool: 'van' },
-  },
-  {
-    id: 'bus',
-    preview: 'bus',
-    name: VEHICLE_TEXT.bus.name,
-    blurb: `Evacuates ${VEHICLES.bus.capacity} at a time`,
-    tip: VEHICLE_TEXT.bus.effect,
-    cost: () => VEHICLES.bus.cost,
-    action: { tool: 'bus' },
   },
   {
     id: 'lorry',
@@ -185,12 +156,12 @@ const UNITS: Item[] = [
       action: { tool: role },
     }),
   ),
-  ...(['apc', 'heli', 'decoy'] as const).map(
+  ...(['apc'] as const).map(
     (k): Item => ({
       id: k,
       preview: k,
       name: VEHICLE_TEXT[k].name,
-      blurb: { apc: 'Armoured, carries a squad', heli: 'Flies over everything', decoy: 'Leads zombies away' }[k],
+      blurb: 'Armoured, carries a squad',
       tip: VEHICLE_TEXT[k].effect,
       cost: (sim) => sim.vehicleCost(k),
       unlock: k,
@@ -199,97 +170,34 @@ const UNITS: Item[] = [
   ),
 ];
 
-const COMMAND: Item[] = [
-  {
-    id: 'radio',
-    glyph: '📻',
-    name: UNLOCKS.radio.name,
-    blurb: 'Calms the whole city',
-    tip: `${UNLOCKS.radio.effect}. Ready again after ${ABILITY.radio.cooldown / 60} min.`,
-    cost: () => ABILITY.radio.cost,
-    unlock: 'radio',
-    action: { instant: 'radio' },
-  },
-  {
-    id: 'curfew',
-    glyph: '☾',
-    name: UNLOCKS.curfew.name,
-    blurb: 'Indoors after dark',
-    tip: `${UNLOCKS.curfew.effect}. Click again to lift it.`,
-    cost: () => ({}),
-    unlock: 'curfew',
-    action: { instant: 'curfew' },
-  },
-  ...(['fireworks', 'firebreak', 'closeBridge', 'vaccinate'] as const).map(
-    (k): Item => ({
-      id: k,
-      glyph: { fireworks: '✷', firebreak: '⌧', closeBridge: '⊟', vaccinate: '✚' }[k],
-      name: UNLOCKS[k].name,
-      blurb: { fireworks: 'A loud lure, anywhere', firebreak: 'Knock down a house', closeBridge: 'Wall off a bridge', vaccinate: 'Immunise an area' }[k],
-      tip: `${UNLOCKS[k].effect}. Click the map.`,
-      cost: () => ABILITY[k].cost,
-      unlock: k,
-      action: { tool: k },
-    }),
-  ),
-  {
-    id: 'fallback',
-    glyph: '⤓',
-    name: UNLOCKS.fallback.name,
-    blurb: 'Built when zombies come',
-    tip: `${UNLOCKS.fallback.effect}. Drag the line; it is paid for when it is built.`,
-    cost: () => ({}),
-    unlock: 'fallback',
-    action: { tool: 'fallback' },
-  },
-  {
-    id: 'corridor',
-    glyph: '⇢',
-    name: UNLOCKS.corridors.name,
-    blurb: 'A route vehicles prefer',
-    tip: `${UNLOCKS.corridors.effect}. Click its stops, then Enter or double-click to finish.`,
-    cost: () => ({}),
-    unlock: 'corridors',
-    action: { tool: 'corridor' },
-  },
-  {
-    id: 'patrols',
-    glyph: '↻',
-    name: UNLOCKS.patrols.name,
-    blurb: 'Select squads first',
-    tip: `${UNLOCKS.patrols.effect}. Select squads, then choose "Patrol route…" on their orders.`,
-    cost: () => ({}),
-    unlock: 'patrols',
-    action: { hint: 'Select squads, then choose "Patrol route…" on their orders' },
-  },
-  {
-    id: 'sectors',
-    glyph: '▦',
-    name: UNLOCKS.sectors.name,
-    blurb: 'Shift+drag an area',
-    tip: `${UNLOCKS.sectors.effect}. Shift+drag a circle, then "Make it a sector".`,
-    cost: () => ({}),
-    unlock: 'sectors',
-    action: { hint: 'Shift+drag a circle, then choose "Make it a sector"' },
-  },
-  {
-    id: 'contingency',
-    glyph: '⚑',
-    name: UNLOCKS.contingency.name,
-    blurb: 'Orders that wait',
-    tip: `${UNLOCKS.contingency.effect}. Shift+drag a circle and pick a plan, or set one on a shelter.`,
-    cost: () => ({}),
-    unlock: 'contingency',
-    action: { hint: 'Shift+drag a circle and pick "When zombies come near…", or set an automatic siren on a shelter' },
-  },
+const DEFENCE_IDS = new Set(['barricade', 'wall', 'watchtower', 'gunNest', 'generator', 'noiseTrap']);
+
+const ITEMS: Record<TrayKind, Item[]> = {
+  defences: BUILD_ITEMS.filter((i) => DEFENCE_IDS.has(i.id)),
+  support: [
+    ...BUILD_ITEMS.filter((i) => !DEFENCE_IDS.has(i.id)),
+    {
+      id: 'vaccinate',
+      glyph: '✚',
+      name: UNLOCKS.vaccinate.name,
+      blurb: 'Immunise an area',
+      tip: `${UNLOCKS.vaccinate.effect}. Click the map.`,
+      cost: () => ABILITY.vaccinate.cost,
+      unlock: 'vaccinate',
+      action: { tool: 'vaccinate' },
+    },
+  ],
+  units: UNITS,
+};
+const TABS: { kind: TrayKind; label: string }[] = [
+  { kind: 'defences', label: 'Defences' },
+  { kind: 'support', label: 'Support' },
+  { kind: 'units', label: 'Units' },
 ];
 
-const ITEMS: Record<TrayKind, Item[]> = { build: BUILD, units: UNITS, command: COMMAND };
-const TITLE: Record<TrayKind, string> = { build: 'Build', units: 'Units', command: 'Command' };
-
 /**
- * The card tray above the dock for building and recruiting: each card has a spinning model,
- * what it does, its cost (red when you can't afford it) and its key.
+ * The Build menu on the right: defences, support buildings and units, as tabs of cards with a
+ * spinning model, what each does and its cost (red when you can't afford it). Placing is instant.
  */
 export class Tray {
   private readonly root: HTMLElement;
@@ -310,14 +218,23 @@ export class Tray {
     this.sim = sim;
     this.controls = controls;
     root.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('[data-tray-close]')) {
+        this.show(null);
+        return;
+      }
       if ((e.target as HTMLElement).closest('[data-more]')) {
         this.toggle(null);
         this.onMore();
         return;
       }
+      const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tray-tab]');
+      if (tab) {
+        this.show(tab.dataset.trayTab as TrayKind);
+        return;
+      }
       const card = (e.target as HTMLElement).closest<HTMLElement>('[data-item]');
       if (!card) return;
-      const item = [...BUILD, ...UNITS, ...COMMAND].find((i) => i.id === card.dataset.item);
+      const item = [...ITEMS.defences, ...ITEMS.support, ...ITEMS.units].find((i) => i.id === card.dataset.item);
       if (!item) return;
       const w = sim.world;
       if (item.unlock && !sim.unlocked(item.unlock)) {
@@ -327,15 +244,7 @@ export class Tray {
       this.used.add(item.id);
       const a = item.action;
       if ('tool' in a) controls.setTool(a.tool);
-      else if ('unit' in a) controls.commission(a.unit);
-      else if ('instant' in a) {
-        if (a.instant === 'radio') sim.use('radio');
-        else sim.setCurfew(!w.curfew);
-        this.refreshedAt = 0;
-        return;
-      } else {
-        w.say('info', 'info', a.hint);
-      }
+      else controls.commission(a.unit);
       this.toggle(null);
     });
   }
@@ -345,26 +254,19 @@ export class Tray {
     return !i.unlock || this.sim.unlocked(i.unlock);
   }
 
-  /** The Command tray only appears once there is something in it. */
-  syncDock(): void {
-    const button = document.querySelector<HTMLElement>('[data-tray="command"]');
-    if (!button) return;
-    const any = COMMAND.some((i) => i.unlock && this.sim.unlocked(i.unlock));
-    if (button.hidden === !any) return;
-    button.hidden = !any;
-    if (any) {
-      button.classList.add('fresh');
-      setTimeout(() => button.classList.remove('fresh'), 6000);
-    }
-  }
-
   get current(): TrayKind | null {
     return this.open;
   }
 
+  /** Opens the menu on a tab, or closes it if it is already showing that tab. */
   toggle(kind: TrayKind | null): void {
-    this.open = kind === this.open ? null : kind;
-    for (const b of document.querySelectorAll<HTMLElement>('[data-tray]')) b.classList.toggle('open', b.dataset.tray === this.open);
+    this.show(kind === this.open ? null : kind);
+  }
+
+  show(kind: TrayKind | null): void {
+    this.open = kind;
+    for (const b of document.querySelectorAll<HTMLElement>('[data-tray]')) b.classList.toggle('open', this.open !== null);
+    document.body.classList.toggle('build-open', this.open !== null);
     this.root.hidden = this.open === null;
     if (!this.open) return;
     // Each time recruiting starts, units default to leaving from the command post.
@@ -376,7 +278,8 @@ export class Tray {
       ? `<button class="tray-card more" data-more data-tip="See what is still to earn, and how (K)"><span class="card-glyph">+${later.length}</span>
           <b>To earn</b><span class="blurb">${later.length} more in the capabilities tree</span></button>`
       : '';
-    this.root.innerHTML = `<header><h3>${TITLE[this.open]}</h3><span class="hq-stock" data-tip="Every order is paid from the command post's store. Lorries keep it topped up from other buildings"></span></header>
+    const tabs = TABS.map((t) => `<button data-tray-tab="${t.kind}" class="${t.kind === this.open ? 'active' : ''}">${t.label}</button>`).join('');
+    this.root.innerHTML = `<header><h3>Build</h3><button class="close" data-tray-close aria-label="Close">×</button></header><nav class="tray-tabs">${tabs}</nav>
       <div class="cards">${items
         .map(
           (i) => `<button class="tray-card" data-item="${i.id}">
@@ -392,11 +295,7 @@ export class Tray {
   }
 
   update(): void {
-    this.syncDock();
     if (!this.open) return;
-    const stock = this.root.querySelector('.hq-stock');
-    const html = `Command post ${costHtml(Object.fromEntries(RESOURCES.map((r) => [r, Math.floor(this.sim.world.stock[r])])))}`;
-    if (stock && stock.innerHTML !== html) stock.innerHTML = html;
     this.previews ??= new Previews(PREVIEW_W, PREVIEW_H);
     const seconds = performance.now() / 1000;
     for (const { kind, canvas } of this.canvases) this.previews.draw(kind, canvas, seconds);
@@ -410,8 +309,8 @@ export class Tray {
       const cost = item.cost(this.sim);
       const card = cards[k];
       if (card.dataset.tip !== item.tip) card.dataset.tip = item.tip;
-      card.classList.toggle('short', !affordable(cost, w.stock));
-      card.classList.toggle('active', ('tool' in item.action && this.controls.tool === item.action.tool) || (item.id === 'curfew' && w.curfew));
+      card.classList.toggle('short', !w.canAfford(cost));
+      card.classList.toggle('active', 'tool' in item.action && this.controls.tool === item.action.tool);
       const ready = w.cooldowns.get(item.id) ?? 0;
       const cooling = (card.querySelector('.cooldown') as HTMLElement);
       cooling.hidden = ready <= w.t;

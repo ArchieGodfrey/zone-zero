@@ -1,10 +1,10 @@
 # Zone Zero
 
-A zombie-outbreak city builder and tower defence on real streets. You run the city's response:
-by day, expand ward by ward, build and upgrade defences and work the economy; at dusk the night's
-wave is forecast with its route; at night it comes. Win by holding out for the relief column,
-eradicating the infection, or researching a cure. The plan behind it is in
-[docs/CITY.md](docs/CITY.md).
+A zombie-outbreak city builder and tower defence on real streets. You run the city's response
+from one district, with the rest of the city under fog. Nights run in real time as the infected
+march on your command post; days are paused for planning: build, explore the districts around
+you, and take them one by one. Win by reclaiming every district or by researching a cure. The plan
+is in [docs/DISTRICTS.md](docs/DISTRICTS.md).
 
 See [DESIGN.md](DESIGN.md) for the mechanics in detail and the ideas list.
 
@@ -67,10 +67,11 @@ only downloads a daily live if its map is missing (e.g. when running locally).
 | Shift+1–9 · 1–9 | Save the selected units as a control group · select it (twice: go there). The strip by the dock does the same by touch |
 | Ctrl+Z | Take back the last order within 8 s (also the Undo button) |
 | N | North up (or the compass button); free rotations settle onto the nearest 45° |
-| 1 – 9 | Select · Barricade · Checkpoint · Squad · Demolish · Watchtower · Gun nest · Siren · Depot (grouped in the dock's Build and Units menus) |
-| Tab · Shift+Tab | Next / previous of whichever chip above the dock is active. Hover a chip for a list of everything in it (click an entry to fly there and select it); click a chip to pin its list and make it what Tab cycles |
-| B · U · C | Build, Units and Command trays (locked cards say how to earn them) |
-| M · K · L | Politics (councils, Army powers, relief) · capabilities tree and plans in force · cycle map layers (Wards, Supplies, Threat, Vision, Plans) |
+| 1 · 2 · 4 · 6 · 7 · 9 | Select · Barricade · Squad · Watchtower · Gun nest · Depot |
+| Tab · Shift+Tab | Jump to the next / previous alert |
+| B · U | The Build menu on the right: Defences, Support and Units tabs |
+| Space | By day: survive the night. By night: pause |
+| M · K · L | Politics (councils, Army powers) · capabilities tree · cycle map layers (Wards, Supplies, Threat, Vision) |
 | V · F | 2D/3D · fit the city |
 | Enter · Backspace | Confirm everything planned (builds, squads, crews, vehicles), or finish a patrol route or corridor · remove the last item |
 | Space · Esc · O | Begin / pause · cancel (drafts first), or open the ☰ menu · debug overlays |

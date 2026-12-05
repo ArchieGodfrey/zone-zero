@@ -8,7 +8,6 @@ import { clearLine, distance, moveToward, wander } from './movement.ts';
 import { recordBreach } from './panic.ts';
 import { damageShelter, isOccupied } from './shelters.ts';
 import { damageSquad } from './squads.ts';
-import { damageCrew, indoors } from './logistics.ts';
 import { activeSirens, damageStructure } from './structures.ts';
 import { damageVehicle } from './vehicles.ts';
 import type { World, Zombie } from './world.ts';
@@ -118,9 +117,7 @@ function nearestTarget(w: World, z: Zombie): { at: { x: number; y: number }; hit
       bestD = d;
     }
   };
-  for (const c of w.crews) if (!c.dead && !indoors(w, c)) consider(c, () => damageCrew(w, c));
-  // A helicopter in the air is out of reach.
-  for (const v of w.vehicles) if (!v.dead && !(v.kind === 'heli' && v.path)) consider(v, () => damageVehicle(w, v));
+  for (const v of w.vehicles) if (!v.dead) consider(v, () => damageVehicle(w, v));
   for (const s of w.structures) if (!s.dead) consider(s, () => damageStructure(w, s));
   return best;
 }
@@ -128,9 +125,41 @@ function nearestTarget(w: World, z: Zombie): { at: { x: number; y: number }; hit
 const ROAM_PACE = 0.7;
 const MARCH_REACHED_M = 2.5;
 const MARCH_LOST_M = 8;
+/** How far off its route a marching group turns aside for an occupied door, in cells. */
+const MARCH_REACH_CELLS = 2;
+
+function occupiedDoorNear(w: World, cell: number): number {
+  const { grid } = w;
+  const cx = cell % grid.w;
+  const cy = Math.floor(cell / grid.w);
+  let best = -1;
+  let bestD = Infinity;
+  for (let dy = -MARCH_REACH_CELLS; dy <= MARCH_REACH_CELLS; dy++) {
+    for (let dx = -MARCH_REACH_CELLS; dx <= MARCH_REACH_CELLS; dx++) {
+      const x = cx + dx;
+      const y = cy + dy;
+      if (x < 0 || y < 0 || x >= grid.w || y >= grid.h) continue;
+      const c = y * grid.w + x;
+      const shelter = w.doorOf[c];
+      const occupied = (shelter >= 0 && isOccupied(w.shelters[shelter])) || !!occupiedHomeAt(w, c);
+      const d = dx * dx + dy * dy;
+      if (occupied && d < bestD) {
+        best = c;
+        bestD = d;
+      }
+    }
+  }
+  return best;
+}
 
 /** A wave walks its route; once it reaches the end (or the route is gone) it hunts like any other. */
 function march(w: World, z: Zombie, step: number, cell: number): boolean {
+  // Anyone sheltering beside the route is broken in on first; empty buildings are passed by.
+  const door = occupiedDoorNear(w, cell);
+  if (door >= 0 && door !== cell) {
+    advance(w, z, door, step, cell);
+    return true;
+  }
   const route = z.march as number[];
   let at = z.marchAt ?? 0;
   while (at < route.length && Math.hypot(w.grid.centreX(route[at]) - z.x, w.grid.centreY(route[at]) - z.y) < MARCH_REACHED_M) at++;

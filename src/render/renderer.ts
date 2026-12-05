@@ -1,5 +1,4 @@
 import { nodeByRef, nodes, wantOf } from '../sim/supplies.ts';
-import { indoors } from '../sim/logistics.ts';
 import { RESOURCES, type Resource } from '../sim/types.ts';
 import { zombieClusters } from '../sim/hotspots.ts';
 import {
@@ -19,11 +18,12 @@ import { GUN_NEST, NIGHT as NIGHT_RULES, SETPIECES, SIREN_PREVIEW_M, SUPPORT, SQ
 import type { Hotspot } from '../sim/hotspots.ts';
 import type { Find, Home, Shelter, Squad, Structure, SupplyRoute, Vehicle, World } from '../sim/world.ts';
 import { Agents } from './agents.ts';
+import { FogClouds } from './fog.ts';
 import { Badges, CRITICAL, FIND_MARKER_Z } from './badges.ts';
 import { Buildings } from './buildings.ts';
 import { CameraRig } from './camera.ts';
 import { minuteOfDay } from '../sim/clock.ts';
-import { baseFor, nearestBase } from '../sim/logistics.ts';
+import { baseFor } from '../sim/logistics.ts';
 import { settings } from '../ui/settings.ts';
 import { Ground, type DebugOverlay } from './ground.ts';
 import { ALERT_COLOR, COLOR, STRUCTURE_COLOR, WORLD } from './palette.ts';
@@ -47,7 +47,7 @@ export type Selection =
   | null;
 
 /** A lens over the map that shows one kind of information and hides the markers of the others. */
-export type MapLayer = 'supplies' | 'threat' | 'vision' | 'plans' | 'wards';
+export type MapLayer = 'supplies' | 'threat' | 'vision' | 'wards';
 
 export interface View {
   debug: DebugOverlay;
@@ -99,6 +99,9 @@ const ROUTE_DASH_MS = 700;
 const LANE_DASH = 6;
 const LANE_STEP_MS = 120;
 const LANE_COLOUR = 0xff3b47;
+/** Transport routes are drawn in steps this many cells long, each red if the dead are near it. */
+const TRANSPORT_STEP = 4;
+const TRANSPORT_THREAT_M = 25;
 /** Below this zoom the borders between wards show even off the Wards layer. */
 const WARD_LINES_BELOW_ZOOM = 1.1;
 const ACCENT = 0xe8de34;
@@ -109,7 +112,6 @@ const FLING_DECAY_MS = 260;
 const FOLLOW_EASE_MS = 160;
 /** A free rotation that ends within this of a 45° step settles onto it. */
 const SNAP_RAD = (8 * Math.PI) / 180;
-const SECTOR_COLOUR = 0xb48cff;
 const SUPPLY_OK = 0x7fd39a;
 const SUPPLY_LOW = 0xf2c94c;
 const SUPPLY_SHORT = 0xff4d4d;
@@ -119,8 +121,6 @@ const PICK_ROUTE_PX = 10;
 export const RESOURCE_COLOUR: Record<Resource, number> = { supplies: 0xc8a46e + 0x7fd47f + 0xff9f43, ammo: 0xf2c94c, medicine: 0xff5c7a };
 const HORDE_COLOUR = 0xff3b3b;
 const CONVOY_COLOUR = 0x8fd3ff;
-const CORRIDOR_COLOUR = 0x7bd88f;
-const PLAN_COLOUR = 0xffa040;
 const SUSPECT_COLOUR = 0xff5c7a;
 const SEALED_COLOUR = 0x9aa0a6;
 const DRAFT_REACH: Record<StructureKind, number> = {
@@ -169,6 +169,7 @@ export class Renderer {
   private readonly doors: Doors;
   private readonly agents: Agents;
   private readonly units: Units;
+  private readonly fog: FogClouds;
   private readonly badges: Badges;
   private readonly overhead = new Sketch({ onTop: true, renderOrder: 1000 });
   private readonly screen: HTMLCanvasElement;
@@ -217,6 +218,7 @@ export class Renderer {
     this.doors = new Doors(this.scene, w);
     this.agents = new Agents(this.scene);
     this.units = new Units(this.scene);
+    this.fog = new FogClouds(this.scene, w);
     this.scene.add(this.overhead.mesh);
 
     this.screen = document.createElement('canvas');
@@ -352,20 +354,23 @@ export class Renderer {
     this.drawAlerts(view.alerts, now);
     this.drawSelection(w, view, building);
     this.units.sync(w, marks, zoom, this.animMs, sel?.kind === 'group' ? new Set(sel.vehicles) : NO_VEHICLES);
+    this.fog.sync(w);
     this.drawShots(w);
     if (settings.routeArcs) this.drawRoutes(w);
     this.drawRoutePreview(view, now);
-    this.drawSight(w);
+    // Vision cones matter only at night; by day nothing moves, so they would only clutter the plan.
+    if (w.phase === 'night') this.drawSight(w);
     this.drawDrafts(w, view.drafts);
     this.drawSendTo(w);
     this.drawWards(w, view.layer === 'wards');
+    if (view.layer !== 'supplies') this.drawTransport(w);
     if (sel?.kind === 'structure' && !sel.structure.dead) {
       const st = sel.structure;
-      const reach = st.kind === 'gunNest' ? nestRange(st) : st.kind === 'watchtower' ? towerVision(st) : 6;
+      const reach = st.kind === 'gunNest' ? nestRange(st) : st.kind === 'watchtower' ? towerVision(st) : DRAFT_REACH[st.kind];
       this.ground.marks.ring(st.x, st.y, 4, 0.3, 3 / this.zoom, ACCENT, 0.95, 24);
       this.ground.marks.ring(st.x, st.y, reach, 0.3, 2 / this.zoom, ACCENT, 0.45, 64);
     }
-    this.drawPlans(w, view.layer === 'plans');
+    this.drawPlans(w);
     if (view.lassoArea) {
       this.overhead.poly(view.lassoArea, 0.3, ACCENT, 0.12);
     }
@@ -643,26 +648,13 @@ export class Renderer {
     for (const [x, y] of ring) overhead.quad(x - ox, y - oy, 0, x + ox, y + oy, 0, x + ox, y + oy, height, x - ox, y - oy, height, 0xffffff, 0.6);
   }
 
-  /** Animated arcs from each crew, squad and vehicle on the move to where it is going. */
+  /** Animated arcs from each squad and vehicle on the move to where it is going. */
   /** Dashes run on sim time, so they hold still while the game is paused. */
   private drawRoutes(w: World): void {
     const px = 1 / this.zoom;
     const phase = (this.animMs % ROUTE_DASH_MS) / ROUTE_DASH_MS;
     const arc = (x0: number, y0: number, x1: number, y1: number, colour: number, alpha: number) =>
       this.overhead.arc(x0, y0, x1, y1, Math.min(40, Math.hypot(x1 - x0, y1 - y0) * 0.22), 2.5 * px, 9 * px, colour, alpha, ROUTE_ARC_SEGMENTS, phase);
-    const busy = new Set<number>();
-    for (const c of w.crews) {
-      if (c.dead || c.state !== 'travel') continue;
-      const job = w.jobs.find((j) => j.id === c.jobId);
-      if (!job || job.cells.length === 0) continue;
-      busy.add(job.id);
-      arc(c.x, c.y, w.grid.centreX(job.cells[0]), w.grid.centreY(job.cells[0]), COLOR.crew, 0.9);
-    }
-    for (const job of w.jobs) {
-      if (busy.has(job.id) || job.crewId >= 0 || job.cells.length === 0) continue;
-      const base = nearestBase(w, job.x, job.y);
-      arc(base.x, base.y, job.x, job.y, COLOR.crew, 0.35);
-    }
     const toEnd = (u: { x: number; y: number; path: number[] | null; pathIndex: number }, colour: number) => {
       if (!u.path || u.pathIndex >= u.path.length) return;
       const end = u.path[u.path.length - 1];
@@ -696,7 +688,6 @@ export class Renderer {
     const nightVision = w.equipment.has('nightvision');
     for (const s of w.squads) if (!s.dead) cone(s, VISION.squad * (nightVision || s.elite ? 1 : night), COLOR.squad);
     for (const v of w.vehicles) if (!v.dead) cone(v, VEHICLES[v.kind].vision * (v.kind === 'car' ? Math.max(night, 0.75) : night), COLOR[v.kind]);
-    for (const c of w.crews) if (!c.dead && !indoors(w, c)) cone(c, VISION.crew * night, COLOR.crew);
   }
 
   /** Areas sent to one particular shelter: a slow arc from the area to it. */
@@ -736,14 +727,9 @@ export class Renderer {
     }
   }
 
-  private drawPlans(w: World, planning: boolean): void {
+  private drawPlans(w: World): void {
     const marks = this.ground.marks;
     const px = 1 / this.zoom;
-    for (const s of planning ? w.sectors : []) {
-      marks.line(s.polygon, 0.21, 2.5 * px, SECTOR_COLOUR, 0.8, true, false);
-      marks.poly(s.polygon, 0.19, SECTOR_COLOUR, 0.06);
-    }
-    for (const c of planning ? w.corridors : []) marks.line(c.points, 0.2, 5, CORRIDOR_COLOUR, 0.35);
     // Orders queued with Shift: a line on from the current post through each one.
     const queued = (from: { x: number; y: number }, queue: { x: number; y: number }[], colour: number) => {
       if (queue.length === 0) return;
@@ -753,23 +739,6 @@ export class Renderer {
     };
     for (const s of w.squads) if (!s.dead) queued({ x: s.postX, y: s.postY }, s.queue, COLOR.squad);
     for (const v of w.vehicles) if (!v.dead) queued(v.post ?? v, v.queue, COLOR[v.kind]);
-    for (const p of planning ? w.plans : []) {
-      if (p.trigger.kind !== 'threat') continue;
-      marks.ring(p.trigger.x, p.trigger.y, p.trigger.radius, 0.2, 1.5 * px, PLAN_COLOUR, 0.45, 64);
-      if (p.action.kind === 'barricade') {
-        const a = p.action;
-        marks.line(
-          [
-            [a.x0, a.y0],
-            [a.x1, a.y1],
-          ],
-          0.22,
-          2.5,
-          PLAN_COLOUR,
-          0.35,
-        );
-      }
-    }
     const phase = (this.animMs % (ROUTE_DASH_MS * 2)) / (ROUTE_DASH_MS * 2);
     for (const f of w.forecasts) {
       if (!f.announced || f.done) continue;
@@ -779,6 +748,13 @@ export class Renderer {
       marks.ring(f.x, f.y, SETPIECES[f.kind].spreadM * 2, 0.3, 3 * px, colour, 0.85, 48);
       if (f.kind === 'horde') this.drawLane(w, waveRoute(w, f), px);
     }
+    // Groups already on the march: the rest of their route, from the rearmost of them.
+    const marches = new Map<number[], number>();
+    for (const z of w.zombies) {
+      if (z.dead || !z.march) continue;
+      marches.set(z.march, Math.min(marches.get(z.march) ?? Infinity, z.marchAt ?? 0));
+    }
+    for (const [route, at] of marches) this.drawLane(w, route.slice(at), px);
     for (const h of w.homes) {
       if (!h.active || h.breached) continue;
       if (h.suspected && w.explored[h.cell]) marks.ring(h.x, h.y, 5, 0.3, 2.5 * px, SUSPECT_COLOUR, 0.9, 24);
@@ -790,9 +766,12 @@ export class Renderer {
   private drawLane(w: World, route: number[], px: number): void {
     const { grid } = w;
     const offset = Math.floor((this.animMs / LANE_STEP_MS) % LANE_DASH);
+    // Only the part of a route on explored ground is known: it seems to come in from the fog.
+    const known = (c: number) => w.knownCells.length === 0 || w.knownCells[c] === 1;
     for (let k = offset; k + LANE_DASH / 2 < route.length; k += LANE_DASH) {
       const a = route[k];
       const b = route[k + LANE_DASH / 2];
+      if (!known(a) || !known(b)) continue;
       this.overhead.segment(grid.centreX(a), grid.centreY(a), grid.centreX(b), grid.centreY(b), 0.32, Math.max(2.5, 7 * px), LANE_COLOUR, 0.9);
     }
     const end = route[route.length - 1];
@@ -840,6 +819,27 @@ export class Renderer {
       const j = v.job;
       const to = j && nodeByRef(w, j.stage === 'collect' ? j.from : j.to);
       if (j && to) marks.segment(v.x, v.y, to.x, to.y, 0.27, 1.2 * px, RESOURCE_COLOUR[j.resource], 0.5);
+    }
+  }
+
+  /**
+   * Transport routes between districts, always shown: the road a lorry takes, in its cargo's
+   * colour, and red along any stretch with the dead seen close by, where a lorry would be lost.
+   */
+  private drawTransport(w: World): void {
+    const marks = this.ground.marks;
+    const px = 1 / this.zoom;
+    for (const r of w.routes) {
+      if (!r.path || r.path.length < 2) continue;
+      const colour = RESOURCE_COLOUR[r.resource];
+      for (let k = 0; k + TRANSPORT_STEP < r.path.length; k += TRANSPORT_STEP) {
+        const a = r.path[k];
+        const b = r.path[k + TRANSPORT_STEP];
+        const ax = w.grid.centreX(a);
+        const ay = w.grid.centreY(a);
+        const threatened = !!w.zombieHash.nearest(ax, ay, TRANSPORT_THREAT_M, (z) => !z.dead && z.visible);
+        marks.segment(ax, ay, w.grid.centreX(b), w.grid.centreY(b), 0.26, (threatened ? 4 : 2.5) * px, threatened ? LANE_COLOUR : colour, threatened ? 0.95 : 0.6);
+      }
     }
   }
 
@@ -914,13 +914,9 @@ export class Renderer {
         marks.ring(d.x, d.y, 3, 0.24, 2 * px, 0xffffff, 0.95, 20);
         continue;
       }
-      if (d.kind === 'crew') {
-        marks.ring(d.x, d.y, 6, 0.24, 2.5 * px, COLOR.crew, 0.9, 24);
-        continue;
-      }
       const squad = d.tool === 'squad' || d.tool === 'militia' || d.tool === 'sniper' || d.tool === 'k9';
-      const colour = squad ? COLOR.squad : d.tool === 'checkpoint' ? COLOR.checkpoint : STRUCTURE_COLOR[d.tool as StructureKind];
-      const reach = squad ? SQUAD.leash : d.tool === 'checkpoint' ? 6 : DRAFT_REACH[d.tool as StructureKind];
+      const colour = squad ? COLOR.squad : STRUCTURE_COLOR[d.tool as StructureKind];
+      const reach = squad ? SQUAD.leash : DRAFT_REACH[d.tool as StructureKind];
       marks.disc(d.x, d.y, 2.5, 0.22, colour, 0.8, 20);
       marks.ring(d.x, d.y, 2.5, 0.24, 2 * px, 0xffffff, 0.95, 20);
       marks.ring(d.x, d.y, reach, 0.2, 2 * px, colour, 0.5, 64);

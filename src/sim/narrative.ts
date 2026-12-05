@@ -56,9 +56,9 @@ export function headline(w: World, kind: HeadlineKind, place = ''): void {
 
 export function briefingFor(places: string[], residents: number, shelters: number, cityKm: number): string[] {
   return [
-    `Day 1, 06:00. Paramedics report patients turning violent ${listPlaces(places)}.`,
-    `You are the Director of Civil Contingencies for ${cityKm.toFixed(1)} km of city: ${residents.toLocaleString()} residents and ${shelters} public buildings that can be opened as shelters. Outside what your people can see, the city is unknown.`,
-    'The Army can spare help for only a few districts. Earn its confidence with evidence and results, and hold out until its relief column arrives at dawn on day 8.',
+    `Day 1, dusk. Reports are coming in of people turning violent ${listPlaces(places)}, and the infected are heading this way.`,
+    `You are the Director of Civil Contingencies, running the city's response from one district. ${cityKm.toFixed(1)} km of city lies beyond it: ${residents.toLocaleString()} residents and ${shelters} public buildings, all under fog until someone goes to look.`,
+    'Get through tonight. Then, by day, explore the districts around you, take them district by district and put out every outbreak, or find a hospital and research a cure.',
   ];
 }
 

@@ -15,24 +15,12 @@ export type UnlockId =
   | 'sniper'
   | 'k9'
   | 'apc'
-  | 'heli'
-  | 'decoy'
   // Command abilities
   | 'radio'
-  | 'fireworks'
-  | 'firebreak'
-  | 'closeBridge'
   | 'vaccinate'
   | 'curfew'
-  // Planning
-  | 'patrols'
-  | 'corridors'
-  | 'contingency'
-  | 'fallback'
-  | 'sectors'
   // Building actions and passives
   | 'sealHome'
-  | 'specialise'
   | 'tipLine'
   | 'thermal'
   | 'watch'
@@ -118,50 +106,17 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     sources: [{ kind: 'policy' }, { kind: 'authority', at: 90 }, { kind: 'building', poi: 'police' }],
   },
   apc: {
-    requires: ['decoy'],
+    requires: ['sniper'],
     name: 'Armoured carrier',
     group: 'units',
     effect: 'Carries a squad, shrugs off attacks and ploughs through zombies',
     sources: [{ kind: 'authority', at: 150 }],
-  },
-  heli: {
-    requires: ['sniper'],
-    name: 'Helicopter',
-    group: 'units',
-    effect: 'Flies straight over everything: drops a squad anywhere, or lifts people off a shelter roof',
-    sources: [{ kind: 'authority', at: 220 }],
-  },
-  decoy: {
-    name: 'Decoy car',
-    group: 'units',
-    effect: 'A car with its siren on: zombies follow it wherever it drives',
-    sources: [{ kind: 'building', poi: 'fuel' }],
   },
   radio: {
     name: 'Radio broadcast',
     group: 'command',
     effect: 'A calm word from the authorities: panic drops sharply',
     sources: [{ kind: 'building', poi: 'community' }],
-  },
-  fireworks: {
-    requires: ['noiseTrap'],
-    name: 'Fireworks',
-    group: 'command',
-    effect: 'A short, loud lure anywhere on the map. Frightens people too',
-    sources: [{ kind: 'equipment', id: 'flares' }],
-  },
-  firebreak: {
-    name: 'Firebreak',
-    group: 'command',
-    effect: 'A crew knocks down a house to open a gap or block an alley',
-    sources: [{ kind: 'building', poi: 'fire' }],
-  },
-  closeBridge: {
-    requires: ['firebreak'],
-    name: 'Close a bridge',
-    group: 'command',
-    effect: 'Wall off a bridge with fortified barricades in one order',
-    sources: [{ kind: 'building', poi: 'fire' }],
   },
   vaccinate: {
     requires: ['research'],
@@ -177,49 +132,11 @@ export const UNLOCKS: Record<UnlockId, Unlock> = {
     effect: 'After dark everyone goes indoors, and the night frightens people less',
     sources: [{ kind: 'policy' }, { kind: 'building', poi: 'police' }],
   },
-  patrols: {
-    name: 'Patrol routes',
-    group: 'planning',
-    effect: 'Give a squad a loop of stops to walk, holding each in turn',
-    sources: [{ kind: 'start' }],
-  },
-  corridors: {
-    name: 'Evacuation corridors',
-    group: 'planning',
-    effect: 'Draw a route that buses and vehicles prefer',
-    sources: [{ kind: 'building', poi: 'fuel' }],
-  },
-  contingency: {
-    name: 'Contingency plans',
-    group: 'planning',
-    effect: 'Area orders and sirens that wait until zombies come near',
-    sources: [{ kind: 'request' }],
-  },
-  fallback: {
-    requires: ['fortifiedWall', 'contingency'],
-    name: 'Fallback lines',
-    group: 'planning',
-    effect: 'A barricade line built automatically when zombies approach it',
-    sources: [{ kind: 'building', poi: 'fire' }],
-  },
-  sectors: {
-    requires: ['patrols'],
-    name: 'Sector command',
-    group: 'planning',
-    effect: 'Name parts of the city, set their squads’ stance, and watch each one get cleared',
-    sources: [{ kind: 'request' }],
-  },
   sealHome: {
     name: 'Seal homes',
     group: 'passive',
     effect: 'Lock down a home with a suspected carrier: lost if they turn, but nothing gets out',
     sources: [{ kind: 'policy' }, { kind: 'building', poi: 'police' }],
-  },
-  specialise: {
-    name: 'Shelter roles',
-    group: 'passive',
-    effect: 'Turn a shelter into a barracks, workshop or quarantine ward',
-    sources: [{ kind: 'building', poi: 'school' }],
   },
   tipLine: {
     requires: ['watch'],

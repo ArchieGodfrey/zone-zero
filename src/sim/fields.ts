@@ -1,5 +1,4 @@
 import { CELL } from '../map/grid.ts';
-import { checkpointSources } from './checkpoints.ts';
 import { isHealthy } from './civilians.ts';
 import { nightStrength } from './clock.ts';
 import { FIELD_BUDGET_PER_TICK, NIGHT, SIREN, SQUAD, VIRUS, ZOMBIE } from './config.ts';
@@ -28,8 +27,8 @@ export function updateFields(w: World, dt: number): void {
     const zoneCells = (z.x1 - z.x0) * (z.y1 - z.y0);
     w.fieldTimer = ZOMBIE.fieldInterval * Math.max(1, zoneCells / ZOMBIE_FIELD_REFERENCE_CELLS);
     beginZombieField(w);
-    // Sirens, noise traps and decoy cars all draw zombies the same way.
-    const lures = [...activeSirens(w).map((s) => s.cell), ...w.vehicles.filter((v) => v.kind === 'decoy' && !v.dead).map((v) => w.grid.cellAt(v.x, v.y))];
+    // Sirens and noise traps draw zombies the same way.
+    const lures = activeSirens(w).map((s) => s.cell);
     if (lures.length > 0 && !w.sirenField.busy) w.sirenField.begin(lures, SIREN.reachCost);
     if (w.squads.length > 0 && !w.huntField.busy) {
       w.huntField.begin(
@@ -52,8 +51,7 @@ export function beginRouteFields(w: World): void {
     w.homesDirty = true;
     if (!w.exitField.busy) {
       w.routesDirty = false;
-      const checkpoints = checkpointSources(w);
-      w.exitField.begin(checkpoints.length > 0 ? checkpoints : w.exitCells);
+      w.exitField.begin(w.exitCells);
     }
   }
   if (w.sheltersDirty && !w.shelterField.busy && w.t - w.sheltersBuiltAt >= ROUTE_REBUILD_GAP_S) {
@@ -138,7 +136,6 @@ function beginZombieField(w: World): void {
   };
   for (const c of w.civilians) if (!c.dead && isHealthy(c)) add(grid.cellAt(c.x, c.y), 0);
   for (const s of w.squads) if (!s.dead) add(grid.cellAt(s.x, s.y), 0);
-  for (const c of w.crews) if (!c.dead) add(grid.cellAt(c.x, c.y), 0);
   for (const v of w.vehicles) if (!v.dead) add(grid.cellAt(v.x, v.y), 0);
   for (const s of w.structures) if (!s.dead && s.kind === 'gunNest') add(s.cell, GUN_NEST_NOISE);
   for (const s of w.shelters) if (isOccupied(s)) for (const d of s.doors) add(d, ZOMBIE.shelterNoiseCost);

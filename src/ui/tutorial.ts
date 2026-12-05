@@ -17,8 +17,8 @@ const TOUCH = matchMedia('(pointer: coarse)').matches;
 /** Kept short on purpose: everything else is taught by a hint the first time it matters. */
 const STEPS: Step[] = [
   {
-    title: 'Welcome, Director',
-    body: 'An outbreak has started in this city. Day 1 is the calm before it spreads: time is stopped until you begin, so look around and plan.',
+    title: 'Night is falling',
+    body: 'An outbreak has started somewhere in the city, and the infected are heading for your command post. You hold one district; everything past its edge is under fog. Time is stopped until you begin.',
   },
   {
     title: 'Getting around',
@@ -27,23 +27,22 @@ const STEPS: Step[] = [
       : 'Drag to pan and scroll to zoom. Right-drag to rotate and tilt. Click to select; click the map to send what you selected. Right-click lets go.',
   },
   {
-    title: 'The rhythm of a day',
-    body: 'By day you build and expand. At dusk the night\'s wave is forecast, with the route it will take drawn on the map: barricades turn it. At night it comes. At dawn your wards pay you, defences cost their upkeep, and the Minister sets the day\'s brief.',
+    title: 'The red line',
+    body: 'That is the route the infected will take into your district. They break into every occupied building beside it before moving on: move people out of its way, or put barricades and gun nests across it.',
   },
   {
-    target: '[data-layer="wards"]',
-    title: 'Wards',
-    body: 'The city is split into wards; you start with one. Secure a public building in a neighbouring ward and annex it with authority: it pays at dawn and you can build in it. Every ward you hold is one the waves can come for.',
+    target: '[data-tray="defences"]',
+    title: 'Build',
+    body: 'Defences, support buildings and units, in one menu. Placing is instant and is paid from the stores of the district you build in, shown top left.',
+  },
+  {
+    title: 'Night and day',
+    body: 'Nights run in real time. At dawn time stops: plan, build, and send exploration parties into the districts next to yours, then press Survive the night.',
   },
   {
     target: '[data-story="mission"]',
     title: 'Ways to win',
-    body: 'Hold out until the relief column comes (sooner with the councils\' favour), eradicate every zombie and carrier, or research a cure. Policies lean towards each. You lose if every ward you hold falls.',
-  },
-  {
-    target: '[data-tool="area"]',
-    title: 'Orders to the public',
-    body: `People go about their day until told otherwise, and every trip out is a chance to be bitten. ${TOUCH ? 'Pick Area and drag' : 'Shift+drag (or pick Area)'} a circle to keep an area at home or send it to a shelter. Orders cost authority and lower that ward\'s compliance: keep them local.`,
+    body: 'Take every district and put out every outbreak, or find a hospital and research a cure. You lose if your command post falls.',
   },
   { target: '#briefing [data-begin]', title: 'Begin', body: `${TOUCH ? 'Tap Begin' : 'Press Begin, or Space,'} when you're ready. Tips will appear as new things come up.` },
 ];

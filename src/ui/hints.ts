@@ -15,17 +15,9 @@ interface Hint {
   when: (sim: Sim) => boolean;
 }
 
-const TOUCH = matchMedia('(pointer: coarse)').matches;
 
 /** Taught the first time each comes up, instead of all at once in the tour. */
 const HINTS: Hint[] = [
-  {
-    id: 'alerts',
-    target: '#cycle',
-    title: 'Keeping track',
-    body: `These chips count alerts, hordes, your units, shelters and finds. ${TOUCH ? 'Tap one for a list' : 'Hover one for a list; Tab jumps between them'}.`,
-    when: (sim) => sim.world.status === 'running' && sim.world.t > 20,
-  },
   {
     id: 'plan',
     target: '#plan',
@@ -65,7 +57,7 @@ const HINTS: Hint[] = [
     target: '[data-story="policies"]',
     title: 'Policies',
     body: 'Authority also buys policies: four trees, each leaning towards a way to win. Later policies open as you hold more wards.',
-    when: (sim) => sim.world.authority >= 35 && sim.world.status === 'running',
+    when: (sim) => sim.world.wards.filter((k) => k.known).length > 1,
   },
   {
     id: 'night',
@@ -85,7 +77,7 @@ const HINTS: Hint[] = [
     target: '[data-story="army"]',
     title: 'Politics',
     body: 'The neighbouring councils each want something. Meet their requests for favour, which buys convoys and loaned squads, and brings the relief column sooner. Authority also buys Army powers.',
-    when: (sim) => sim.world.stage >= 1,
+    when: (sim) => sim.world.wards.filter((k) => k.known).length > 1,
   },
 ];
 

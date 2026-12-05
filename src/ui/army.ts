@@ -1,6 +1,6 @@
 import { canRequest, REQUESTS, type RequestId } from '../sim/army.ts';
-import { canCallHelp, describeRequest, HELP_TEXT, reliefDay, type HelpId } from '../sim/councils.ts';
-import { ARMY, AUTHORITY, CAMPAIGN, COUNCILS } from '../sim/config.ts';
+import { canCallHelp, describeRequest, HELP_TEXT, type HelpId } from '../sim/councils.ts';
+import { ARMY, AUTHORITY, COUNCILS } from '../sim/config.ts';
 import { reviewAuthority } from '../sim/director.ts';
 import { objectiveStatus } from '../sim/objectives.ts';
 import type { Sim } from '../sim/sim.ts';
@@ -95,7 +95,6 @@ export class ArmyPanel {
     const w = this.sim.world;
     return `
       <header><div><span class="kicker">Politics</span><h2>${Math.floor(w.authority)} <small>authority</small></h2></div></header>
-      <p class="hint">The relief column is due at dawn on <b>day ${reliefDay(w)}</b>. Every ${COUNCILS.favourPerReliefDay} favour the councils give you brings it a day sooner (never before day ${CAMPAIGN.reliefEarliest}).</p>
       <section><h3>Neighbouring councils</h3>${this.councils()}</section>
       <section><h3>Army powers</h3><div class="requests">${this.requests()}</div></section>
       <section><h3>Next dawn review (projected)</h3>${this.projection()}</section>

@@ -196,7 +196,6 @@ export interface Shelter extends Point {
   /** A facility with something special inside, paid out the first time it is secured. */
   landmark?: Landmark;
   landmarkClaimed?: boolean;
-  speciality: Speciality | null;
 }
 
 export interface Home extends Point {
@@ -223,11 +222,6 @@ export interface Home extends Point {
   demolished?: boolean;
   releaseTimer: number;
   targetShelter: number;
-}
-
-export interface Checkpoint extends Point {
-  id: number;
-  cells: number[];
 }
 
 export type FindKind = 'cache' | 'survivors' | 'intel' | 'equipment' | 'vehicle';
@@ -271,40 +265,6 @@ export type CouncilRequest =
   | { kind: 'supplies'; amount: number; deadline: number }
   | { kind: 'wards'; count: number; deadline: number }
   | { kind: 'contain'; count: number; since: number; deadline: number };
-
-/** A firebreak job knocks down the home whose id is in `hp`. */
-export type JobKind = 'barricade' | 'checkpoint' | 'firebreak' | StructureKind;
-
-/** A construction order: paid for when placed, built on site by a work crew. */
-export interface Job extends Point {
-  id: number;
-  kind: JobKind;
-  /** Cells still to build, in order: a barricade's line, or the single cell of anything else. */
-  cells: number[];
-  /** Seconds of work left on the current cell (or on the whole structure). */
-  work: number;
-  crewId: number;
-  /** For barricades: the hit points each cell gets. */
-  hp: number;
-}
-
-export type CrewState = 'idle' | 'travel' | 'work' | 'return';
-
-export interface Crew extends Point {
-  /** Until when it keeps facing a threat it turned to (see vision.ts). */
-  alertUntil?: number;
-  id: number;
-  hp: number;
-  state: CrewState;
-  jobId: number;
-  path: number[] | null;
-  pathIndex: number;
-  heading: number;
-  vx: number;
-  vy: number;
-  lastHitAt: number;
-  dead: boolean;
-}
 
 export interface Structure extends Point {
   id: number;
@@ -431,6 +391,8 @@ export interface Ward extends Point {
   name: string;
   cells: number;
   status: 'unclaimed' | 'claimed' | 'developed';
+  /** Explored: its fog lifted, by being your own district or by a party's report. */
+  known: boolean;
   /** Fear from what has happened here, on top of the city's; compliance is what is left. */
   panic: number;
   neighbours: number[];
@@ -452,48 +414,12 @@ export interface Outbreak extends Point {
   trueY: number;
 }
 
-export type Speciality = 'barracks' | 'workshop' | 'quarantine';
-
-/** A rule the player set up in advance: when the trigger happens, the action is carried out (once). */
-export interface Plan {
-  id: number;
-  trigger: PlanTrigger;
-  action: PlanAction;
-  label: string;
-  fired: boolean;
-}
-
-export type PlanTrigger =
-  /** Any zombie (seen or not) comes within `radius` of a point. */
-  | { kind: 'threat'; x: number; y: number; radius: number }
-  | { kind: 'panic'; above: number };
-
-export type PlanAction =
-  | { kind: 'directive'; polygon: Pt[]; directive: Directive; target: number }
-  | { kind: 'barricade'; x0: number; y0: number; x1: number; y1: number; fortified: boolean }
-  | { kind: 'siren'; shelter: number }
-  | { kind: 'broadcast' };
-
-/** A named stretch of the city with its own standing orders, and a status the player can watch. */
-export interface Sector extends Point {
-  id: number;
-  name: string;
-  polygon: Pt[];
-  stance: Stance;
-}
-
-/** A drawn route that vehicles prefer, e.g. for evacuation buses. */
-export interface Corridor {
-  id: number;
-  points: Pt[];
-}
-
 export interface Bash extends Point {
   t: number;
 }
 
 export type Status = 'preparing' | 'running' | 'won' | 'lost';
-export type WinRoute = 'relief' | 'eradicate' | 'cure';
+export type WinRoute = 'eradicate' | 'cure';
 export type SetPieceKind = 'convoy' | 'horde';
 
 /** A scheduled event, announced hours before it arrives at one side of the city. */
@@ -536,7 +462,6 @@ export interface Mods {
   earlyWarning: boolean;
   virusIntel: boolean;
   eradicateEarlier: number;
-  reliefEarlier: number;
   samplesSaved: number;
 }
 
@@ -560,7 +485,6 @@ const DEFAULT_MODS: Mods = {
   earlyWarning: false,
   virusIntel: false,
   eradicateEarlier: 0,
-  reliefEarlier: 0,
   samplesSaved: 0,
 };
 
@@ -616,7 +540,6 @@ export class World {
   /** Further homes for door cells shared by neighbouring buildings (the first is in homeDoorOf). */
   readonly sharedHomeDoors = new Map<number, number[]>();
   /** Checkpoint id for each cell a checkpoint covers, else -1. */
-  readonly checkpointOf: Int32Array;
   /** Area directives painted by the player; see directiveCode. */
   readonly directiveGrid: Uint8Array;
   /** Scratch buffer: cells within sensing range of a zombie, rebuilt with each zombie field. */
@@ -631,9 +554,6 @@ export class World {
   squads: Squad[] = [];
   shelters: Shelter[] = [];
   homes: Home[] = [];
-  checkpoints: Checkpoint[] = [];
-  jobs: Job[] = [];
-  crews: Crew[] = [];
   structures: Structure[] = [];
   vehicles: Vehicle[] = [];
   /** Bumped when structures or blueprints change, so the renderer redraws them. */
@@ -662,9 +582,6 @@ export class World {
   vaccineResearch = 0;
   /** Samples from the infected (quarantined carriers, treated patients, zombies put down): research needs them. */
   samples = 0;
-  plans: Plan[] = [];
-  sectors: Sector[] = [];
-  corridors: Corridor[] = [];
   /** Nightly curfew in force. */
   curfew = false;
   /** When each command ability can be used again, by id. */
@@ -673,7 +590,6 @@ export class World {
   progressTimer = 0;
   planTimer = 0;
   /** Cells on an evacuation corridor (1), which vehicles prefer. */
-  corridorMask: Uint8Array = new Uint8Array(0);
   bashes: Bash[] = [];
   exitCells: number[] = [];
   /** Where supply runs deliver: a door of the HQ building. */
@@ -694,9 +610,15 @@ export class World {
   /** 0 by day, 1 at full night; refreshed every tick. */
   dark = 0;
   nightfallsSeen = 0;
+  /** Night runs in real time; the day is a paused planning phase that ends when the player is ready. */
+  phase: 'day' | 'night' = 'night';
+  /** The most people ever living in the districts you hold: losing three quarters of it loses the run. */
+  peakPeople = 0;
   wards: Ward[] = [];
   /** Ward index per cell; -1 for water. Empty until the campaign starts. */
   wardOf: Int16Array | null = null;
+  /** 1 for cells in known wards (and water): the only places anyone of yours can see. */
+  knownCells: Uint8Array = new Uint8Array(0);
   /** Counters as night fell, so dawn can report what the night cost. */
   nightMark = { kills: 0, turned: 0, homesBreached: 0, sheltersOverrun: 0 };
   visionTimer = 0;
@@ -704,8 +626,6 @@ export class World {
   startPopulation = 0;
   authority = 0;
   councils: Council[] = [];
-  /** All the favour councils have ever given: it brings the relief column sooner. */
-  favourEarned = 0;
   /** Policies adopted in each tree, in order. */
   policies: Record<'martial' | 'health' | 'engineering' | 'comms', number> = { martial: 0, health: 0, engineering: 0, comms: 0 };
   readonly requestReadyAt: Record<string, number> = {};
@@ -784,9 +704,7 @@ export class World {
     const cells = grid.w * grid.h;
     this.doorOf = new Int16Array(cells).fill(-1);
     this.homeDoorOf = new Int32Array(cells).fill(-1);
-    this.checkpointOf = new Int32Array(cells).fill(-1);
     this.directiveGrid = new Uint8Array(cells);
-    this.corridorMask = new Uint8Array(cells);
     this.senseMask = new Uint8Array(cells);
     this.visible = new Uint8Array(cells);
     this.explored = new Uint8Array(cells);
@@ -804,19 +722,47 @@ export class World {
     this.events.emit(this.t, kind, severity, text, at);
   }
 
-  canAfford(cost: Cost): boolean {
-    return RESOURCES.every((r) => this.stock[r] >= (cost[r] ?? 0));
+  /**
+   * The stores a district can spend, for orders placed at `at` (the command post's district if
+   * none): set up with the wards, so a district pays from its own buildings.
+   */
+  storesFor: (at?: Point) => Stock[] = () => [this.stock];
+
+  /** What a district has in all: the sum of its stores. */
+  poolAt(at?: Point): Stock {
+    const total = emptyStock();
+    for (const s of this.storesFor(at)) for (const r of RESOURCES) total[r] += s[r];
+    return total;
   }
 
-  /** Pays the cost if the player can act and afford it, else explains why not. */
-  spend(cost: Cost, what: string): boolean {
+  canAfford(cost: Cost, at?: Point): boolean {
+    const pool = this.poolAt(at);
+    return RESOURCES.every((r) => pool[r] >= (cost[r] ?? 0));
+  }
+
+  /** Pays the cost from the district at `at` if the player can act and it can afford it, else explains why not. */
+  spend(cost: Cost, what: string, at?: Point): boolean {
     if (!this.canAct) return false;
-    if (!this.canAfford(cost)) {
-      const short = RESOURCES.filter((r) => this.stock[r] < (cost[r] ?? 0));
+    const stores = this.storesFor(at);
+    if (stores.length === 0) {
+      this.say('info', 'warn', `Nothing to pay for ${what} with here: that district isn't yours`);
+      return false;
+    }
+    if (!this.canAfford(cost, at)) {
+      const pool = this.poolAt(at);
+      const short = RESOURCES.filter((r) => pool[r] < (cost[r] ?? 0));
       this.say('info', 'warn', `Not enough ${short.join(' and ')} for ${what}`);
       return false;
     }
-    for (const r of RESOURCES) this.stock[r] -= cost[r] ?? 0;
+    for (const r of RESOURCES) {
+      let owed = cost[r] ?? 0;
+      for (const s of stores) {
+        if (owed <= 0) break;
+        const take = Math.min(owed, s[r]);
+        s[r] -= take;
+        owed -= take;
+      }
+    }
     return true;
   }
 

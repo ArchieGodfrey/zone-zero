@@ -16,7 +16,7 @@ export const STRUCTURE_TEXT: Record<StructureKind, { name: string; effect: strin
   fieldHospital: { name: 'Field hospital', effect: 'Cures infected people nearby before they turn (1 medicine each)' },
   foodPoint: { name: 'Food point', effect: 'Hands out food, calming the city' },
   generator: { name: 'Floodlit generator', effect: `Lights the street: full view ${SUPPORT.generator.vision} m around, night and day` },
-  requisition: { name: 'Requisition post', effect: `Collects supplies from the streets around it by day (${SUPPORT.requisition.suppliesPerSec * 60} a minute), sent to the command post` },
+  requisition: { name: 'Requisition post', effect: `Collects ${SUPPORT.requisition.suppliesAtDawn} supplies from the streets around it each day, delivered at dawn` },
   noiseTrap: { name: 'Noise trap', effect: `Rattles for ${SUPPORT.noiseTrap.sounds} s every minute, drawing zombies in` },
 };
 
@@ -122,9 +122,6 @@ function support(w: World, s: Structure, dt: number): void {
       s.cooldown = 1 / SUPPORT.fieldHospital.curesPerSec;
       return;
     }
-    case 'requisition':
-      if (w.dark < 0.3) w.gain({ supplies: SUPPORT.requisition.suppliesPerSec * dt });
-      return;
     case 'foodPoint': {
       const need = SUPPORT.foodPoint.rationsPerSec * dt;
       if (s.store.supplies < need) return;

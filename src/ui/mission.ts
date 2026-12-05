@@ -1,9 +1,8 @@
-import { reliefDay } from '../sim/councils.ts';
 import { heldWards } from '../sim/wards.ts';
 import { samplesNeeded } from '../sim/progress.ts';
 import { elapsedMinutes } from '../sim/clock.ts';
 import { CAMPAIGN, CURE } from '../sim/config.ts';
-import { hiddenCarriers, safeInZone } from '../sim/director.ts';
+import { safeInZone } from '../sim/director.ts';
 import { researchBlocker } from '../sim/progress.ts';
 import type { Sim } from '../sim/sim.ts';
 import { esc } from './dom.ts';
@@ -27,7 +26,6 @@ export function missionMiniHtml(sim: Sim): string {
   if (next) parts.push(`<span class="${next.kind}">${next.kind === 'horde' ? '⚠ Horde' : '⇲ Survivors'} in ${span(Math.max(0, next.arriveAt - now))}</span>`);
   if (w.endless) parts.push(`<b>Endless</b> day ${w.stage + 1}`);
   else {
-    parts.push(`Relief in <b>${span(Math.max(0, (reliefDay(w) - 1) * MINUTES_PER_DAY - now))}</b>`);
     parts.push(`<b>${w.outbreaks.filter((o) => o.contained).length}/${w.outbreaks.length}</b> contained`);
     if (w.vaccineResearch > 0) parts.push(`cure <b>${Math.floor(w.vaccineResearch * 100)}%</b>`);
   }
@@ -45,30 +43,16 @@ export function missionHtml(sim: Sim): string {
   if (w.endless) {
     routes.push(`<li class="route"><b>Endless</b> <em>day ${w.stage + 1}</em><span>Keep the city standing as long as you can.</span></li>`);
   } else {
-    const day = reliefDay(w);
-    const relief = (day - 1) * MINUTES_PER_DAY;
-    const elapsed = elapsedMinutes(w);
-    routes.push(
-      `<li class="route" data-tip="Survive until the Army's relief column arrives at dawn on day ${day}. Favour with the neighbouring councils brings it sooner (never before day ${CAMPAIGN.reliefEarliest}).">
-        <b>Relief</b> <em>${span(Math.max(0, relief - elapsed))} left</em>${bar(elapsed / relief)}
-        <span>The relief column arrives at dawn on day ${day}${day < CAMPAIGN.reliefDay ? `, ${CAMPAIGN.reliefDay - day} day${CAMPAIGN.reliefDay - day === 1 ? '' : 's'} early thanks to the councils` : ''}.</span>
-        <span class="how">How: hold your wards through the waves, and win the councils' favour.</span></li>`,
-    );
-
     const total = w.outbreaks.length;
     const contained = w.outbreaks.filter((o) => o.contained).length;
-    const unconfirmed = w.outbreaks.filter((o) => !o.contained && !o.precise).length;
-    const from = CAMPAIGN.eradicationFromDay - w.mods.eradicateEarlier;
-    const early = w.stage + 1 < from;
-    const found = w.stats.quarantined + w.stats.cured;
-    const hidden = hiddenCarriers(w);
-    // Intelligence only has a rough idea: the exact number stays secret.
-    const estimate = hidden === 0 ? 'none known' : `about ${Math.max(5, Math.round(hidden / 5) * 5)}`;
+    const held = heldWards(w).length;
+    const known = w.wards.filter((k) => k.known).length;
+    const progress = (held / Math.max(1, w.wards.length) + contained / Math.max(1, total)) / 2;
     routes.push(
-      `<li class="route" data-tip="Win by leaving no zombie and no carrier anywhere in the city, from day ${from}. Carriers hide among the people: shelters that screen arrivals, K9 teams, testing tents and squads clearing buildings find them.">
-        <b>Eradicate</b> <em>${found} carriers found · ${estimate} hidden</em>${bar(found / Math.max(1, found + hidden))}
-        <span>${early ? `Counts from day ${from}. ` : ''}${contained}/${total} outbreaks contained${unconfirmed ? `, ${unconfirmed} unconfirmed` : ''}.</span>
-        <span class="how">How: shelter the city in screened buildings, sweep with K9 and testing tents, clear outbreaks.</span></li>`,
+      `<li class="route" data-tip="Win by holding every district in the city with no outbreak left running. Explore the districts next to yours, secure a building in each, annex it, and put its outbreaks out.">
+        <b>Reclaim the city</b> <em>${held} of ${w.wards.length} districts</em>${bar(progress)}
+        <span>${known} explored · ${contained}/${total} outbreaks contained.</span>
+        <span class="how">How: explore outward, secure and annex each district, clear its outbreaks, hold what you take.</span></li>`,
     );
 
     const hospital = w.shelters.some((s) => s.kind === 'hospital' && s.secured);

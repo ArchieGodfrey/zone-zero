@@ -1,4 +1,4 @@
-import { ARMY, CAMPAIGN, COUNCILS } from './config.ts';
+import { ARMY, COUNCILS } from './config.ts';
 import { createSquad } from './squads.ts';
 import { heldWards } from './wards.ts';
 import type { Council, CouncilRequest, World } from './world.ts';
@@ -36,7 +36,6 @@ export function describeRequest(w: World, r: CouncilRequest): string {
 function meet(w: World, c: Council): void {
   c.favour += COUNCILS.favourPerRequest;
   c.met++;
-  w.favourEarned += COUNCILS.favourPerRequest;
   w.gainAuthority(COUNCILS.authorityPerRequest, 'objectives');
   w.say('secured', 'good', `${c.name} council thanks you: +${COUNCILS.favourPerRequest} favour`);
   c.request = newRequest(w);
@@ -89,7 +88,3 @@ export function callHelp(w: World, c: Council, id: HelpId): boolean {
   }
   return true;
 }
-
-/** The relief column's day: earlier the more favour the councils owe you, never before day 6. */
-export const reliefDay = (w: World) =>
-  Math.max(CAMPAIGN.reliefEarliest, CAMPAIGN.reliefDay - Math.floor(w.favourEarned / COUNCILS.favourPerReliefDay) - w.mods.reliefEarlier);

@@ -8,7 +8,8 @@ export const SHOT_TTL = 0.12;
 /** Shared per-tick budget, in expanded cells, for rebuilding pathfinding maps. */
 export const FIELD_BUDGET_PER_TICK = 60_000;
 
-export const STARTING_STOCK: Stock = { supplies: 640, ammo: 220, medicine: 10 };
+/** The command post's own store at the start; the rest of what a district has is in its buildings. */
+export const STARTING_STOCK: Stock = { supplies: 150, ammo: 120, medicine: 5 };
 
 export const COST = {
   barricade: { supplies: 3 },
@@ -64,7 +65,7 @@ export const HOME = {
   errandStay: [4, 14] as [number, number],
   /** Homes this far beyond a running outbreak's edge keep their people in. */
   errandOutbreakClearance: 200,
-  breachZombieShare: 0.35,
+  breachZombieShare: 0.25,
   maxBreachZombies: 8,
   maxBreachSurvivors: 20,
 } as const;
@@ -153,19 +154,20 @@ export const SHELTER = {
  * Nothing is produced: stores only run down, so what matters is moving them to where they're needed.
  */
 export const STORES: Partial<Record<PoiKind, Partial<Record<Resource, number>>>> = {
-  supermarket: { supplies: 4.3 },
-  school: { supplies: 1.5 },
-  community: { supplies: 1 },
-  hardware: { supplies: 9 },
-  fire: { supplies: 4 },
-  police: { ammo: 3 },
-  pharmacy: { medicine: 1.5 },
-  hospital: { medicine: 2 },
-  fuel: { supplies: 15 },
+  // A district's stores are its buildings', so these set how rich each district is to hold.
+  supermarket: { supplies: 0.6 },
+  school: { supplies: 0.25 },
+  community: { supplies: 0.15 },
+  hardware: { supplies: 1.4 },
+  fire: { supplies: 0.6 },
+  police: { ammo: 0.8 },
+  pharmacy: { medicine: 0.4 },
+  hospital: { medicine: 0.5 },
+  fuel: { supplies: 2.2 },
 };
 
 /** Every shelter keeps a small larder, per place of capacity, on top of its kind's stores. */
-export const LARDER_RATIONS = 0.5;
+export const LARDER_RATIONS = 0.25;
 
 /** Moving supplies between buildings. */
 export const SUPPLY = {
@@ -257,7 +259,8 @@ export const SUPPORT = {
   fieldHospital: { radius: 18, curesPerSec: 0.25 },
   foodPoint: { panicReliefPerSec: 0.08, rationsPerSec: 0.03 },
   /** Requisitions from the streets around it by day: income at the cost of a defence built instead. */
-  requisition: { suppliesPerSec: 0.3 },
+  /** Requisitions from the streets around it: paid at dawn, at the cost of a defence built instead. */
+  requisition: { suppliesAtDawn: 120 },
   generator: { vision: 45 },
   noiseTrap: { every: 60, sounds: 10 },
 } as const;
@@ -288,7 +291,7 @@ export const SIREN_PREVIEW_M = 400;
 /** A siren draws every zombie within earshot for its duration, then falls silent and is removed. */
 export const SIREN = { seconds: 60, reachCost: 1600, recharge: 120 } as const;
 
-export type VehicleKind = 'car' | 'van' | 'bus' | 'apc' | 'heli' | 'decoy' | 'lorry';
+export type VehicleKind = 'car' | 'van' | 'apc' | 'lorry';
 
 /** Every vehicle carries its own fuel and refills at any building with fuel nearby. */
 export const FUEL_TANK = 40;
@@ -315,13 +318,8 @@ export const VEHICLES = {
   van: { cost: { supplies: 85 } as Cost, speed: 8, hp: 12, vision: 30, fuelPerSec: 0.04, boardRange: 10 },
   /** Armoured carrier: a van that can take a beating and run zombies down. */
   apc: { cost: { supplies: 190 } as Cost, speed: 7, hp: 24, vision: 35, fuelPerSec: 0.06, ramDamage: 0.1 },
-  /** Flies straight over everything; lifts people off a shelter or carries a squad. */
-  heli: { cost: { supplies: 260 } as Cost, speed: 18, hp: 8, vision: 70, fuelPerSec: 0.15, capacity: 12 },
-  /** Drives with its siren on: zombies follow it. */
-  decoy: { cost: { supplies: 45 } as Cost, speed: 8, hp: 3, vision: 30, fuelPerSec: 0.03 },
   /** Unarmed and slow, it moves supplies between buildings by itself (see supplies.ts). */
   lorry: { cost: { supplies: 90 } as Cost, speed: 7, hp: 8, vision: 20, fuelPerSec: 0.04, capacity: 60 },
-  bus: { cost: { supplies: 110 } as Cost, speed: 6.5, hp: 10, vision: 25, fuelPerSec: 0.05, capacity: 30, loadPerSec: 2.5, pickupRadius: 60 },
 } as const;
 
 export const PANIC = {
@@ -356,17 +354,13 @@ export const PANIC = {
 export const CHECKPOINT = { maxEdgeCells: 8, detectIncubating: 0.6, refundShare: 0.5 } as const;
 
 export const CAMPAIGN = {
-  /** The relief column arrives at 06:00 on this day; reaching it wins the run. */
-  reliefDay: 8,
-  /** Favour with the councils brings it sooner, but never before this day. */
-  reliefEarliest: 6,
   /** Eradicating every zombie and carrier wins early, from this day on. */
   eradicationFromDay: 4,
   breachesAllowed: 12,
   /** The run is lost if fewer than this share of the starting population is still safe. */
   fallenBelowShare: 0.25,
-  /** The reported attack: zombies visible at the first site when the run opens. */
-  visibleZombies: 2,
+  /** The first outbreak: zombies that set out from its building for the command post on night 1. */
+  visibleZombies: 8,
   /** Residents near the first site already carrying the infection, unseen until they turn. */
   hiddenCarriers: 5,
   /**
@@ -422,7 +416,6 @@ export const COUNCILS = {
   favourPerRequest: 20,
   favourLostOnLapse: 5,
   authorityPerRequest: 6,
-  favourPerReliefDay: 60,
   help: {
     convoy: { favour: 20, supplies: { supplies: 160, ammo: 60 } as Cost },
     squad: { favour: 30, seconds: 300 },
@@ -459,9 +452,9 @@ export const WARDS = {
 
 export const SETPIECES = {
   /** Survivors arrive at the cordon, a few of them already infected. */
-  convoy: { announceHour: 7, arriveHour: 12, people: 30, carrierShare: 0.1, incubation: [60, 150] as [number, number], spreadM: 12 },
-  /** The night's wave: forecast at dusk, arriving as night falls; in endless, one a night, growing. */
-  horde: { announceHour: 18, arriveHour: 21, size: 60, growth: 20, spreadM: 25 },
+  convoy: { announceHour: 6, arriveHour: 19, people: 30, carrierShare: 0.1, incubation: [60, 150] as [number, number], spreadM: 12 },
+  /** The night's wave: forecast at dawn so the day can be spent getting ready; it comes at nightfall. */
+  horde: { announceHour: 6, arriveHour: 21, size: 60, growth: 20, spreadM: 25 },
 } as const;
 
 /** The week's set pieces, by day (1 is the first): a rhythm of tests building to the last night. */
@@ -469,12 +462,12 @@ export const SETPIECE_SCHEDULE: { kind: 'convoy' | 'horde'; day: number; size: n
   { kind: 'convoy', day: 2, size: 30 },
   { kind: 'convoy', day: 4, size: 40 },
   { kind: 'convoy', day: 6, size: 40 },
-  // A wave every night; nights 3, 5 and 7 are the big ones.
-  ...[12, 18, 40, 28, 65, 45, 100].map((size, i) => ({ kind: 'horde' as const, day: i + 1, size })),
+  // A wave every night after the first, which belongs to the first outbreak; nights 3, 5 and 7 are big.
+  ...[12, 28, 20, 45, 32, 70].map((size, i) => ({ kind: 'horde' as const, day: i + 2, size })),
 ];
 
 /** Nights with a wave this size or more are announced as big nights. */
-export const BIG_WAVE = 40;
+export const BIG_WAVE = 28;
 
 /** Private cars on the roads when the day begins: life going on, until fear sends it home. */
 export const TRAFFIC = {
@@ -535,6 +528,10 @@ export const CLOCK = {
   /** In-game minutes per simulated second. */
   minutesPerSecond: 2,
   startMinute: 6 * 60,
+  /** The run opens at dusk on day 1: the first night is spent surviving the first outbreak. */
+  openMinute: 18 * 60,
+  /** Pressing Survive the night skips the day to here. */
+  nightfallMinute: 18 * 60,
   duskStart: 19 * 60,
   nightStart: 21 * 60,
   dawnStart: 5 * 60,
@@ -598,6 +595,13 @@ export const VIRUS = {
   swarmSize: 1.3,
 } as const;
 
+/** Exploration parties into a neighbouring district: bigger ones cost more and come back more often. */
+export const PARTIES = {
+  small: { cost: { supplies: 40, ammo: 10 } as Cost, chance: 0.5, people: 4 },
+  medium: { cost: { supplies: 80, ammo: 25 } as Cost, chance: 0.75, people: 8 },
+  large: { cost: { supplies: 140, ammo: 45 } as Cost, chance: 0.9, people: 14 },
+} as const;
+
 export const EXPLORE = {
   findsPerKm2: 12.5,
   shares: { cache: 0.5, survivors: 0.2, intel: 0.12, vehicle: 0.08, equipment: 0.1 },
@@ -606,7 +610,7 @@ export const EXPLORE = {
   cacheDistanceBonus: 2.5,
   survivors: [4, 14],
   /** What an abandoned vehicle find turns out to be, picked evenly. */
-  vehicles: ['car', 'car', 'van', 'lorry', 'bus'] as const,
+  vehicles: ['car', 'car', 'van', 'lorry'] as const,
   collectRadius: 10,
   intelRevealSeconds: 45,
   intelRevealRadius: 90,

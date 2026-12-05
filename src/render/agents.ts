@@ -1,4 +1,3 @@
-import { indoors } from '../sim/logistics.ts';
 import {
   BoxGeometry,
   CapsuleGeometry,
@@ -42,7 +41,6 @@ const STALKER_COLOR = new Color(0x9aa0b4);
 const BOSS_SIZE = 2.2;
 /** Zombies glow faintly so they still read as danger in the dark. */
 const ZOMBIE_GLOW = 0x4a0008;
-const CREW_COLOR = new Color(COLOR.crew);
 const LOOK_COLOR = Object.fromEntries(Object.entries(INTENT_COLOR).map(([k, v]) => [k, new Color(v)])) as Record<CivilianLook, Color>;
 
 export function figureGeometry(): BufferGeometry {
@@ -150,7 +148,7 @@ export class Agents {
 
   /** `ghosts`: also draw silhouettes through buildings. `animS` only runs while the game does. */
   sync(w: World, zoom: number, animS: number, ghosts: boolean, selected: ReadonlySet<Squad>): void {
-    this.people.begin(w.civilians.length + w.squads.length * 4 + w.crews.length);
+    this.people.begin(w.civilians.length + w.squads.length * 4);
     this.zombies.begin(w.zombies.length);
     const base = Math.min(MAX_SCALE, Math.max(BASE_SCALE, MIN_FIGURE_PX / (FIGURE_HEIGHT_M * zoom)));
     const t = animS;
@@ -200,7 +198,6 @@ export class Agents {
         place(this.people, s.x + Math.cos(a) * spread, s.y + Math.sin(a) * spread, s.vx, s.vy, s.id + k, colour);
       }
     }
-    for (const c of w.crews) if (!c.dead && !indoors(w, c)) place(this.people, c.x, c.y, c.vx, c.vy, c.id, CREW_COLOR);
     this.people.end(ghosts);
     this.zombies.end(ghosts);
 

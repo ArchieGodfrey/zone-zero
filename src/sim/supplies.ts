@@ -192,7 +192,7 @@ function routeJob(w: World, v: Vehicle, byRef: Map<string, SupplyNode>, incoming
 }
 
 function sendTo(w: World, v: Vehicle, cell: number): void {
-  v.path = findDrivePath(w.grid, w.grid.cellAt(v.x, v.y), cell, w.corridors.length > 0 ? w.corridorMask : undefined);
+  v.path = findDrivePath(w.grid, w.grid.cellAt(v.x, v.y), cell);
   v.pathIndex = 0;
   v.state = v.path ? 'driving' : 'idle';
   if (!v.path) v.job = null;

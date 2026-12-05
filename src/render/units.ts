@@ -1,48 +1,22 @@
 import {
   BoxGeometry,
-  CapsuleGeometry,
-  Color,
   ConeGeometry,
   CylinderGeometry,
-  DynamicDrawUsage,
   Group,
-  InstancedMesh,
-  Matrix4,
   Mesh,
-  MeshBasicMaterial,
   MeshLambertMaterial,
   TorusGeometry,
   type BufferGeometry,
   type Material,
   type Object3D,
 } from 'three';
-import { CELL } from '../map/grid.ts';
 import type { Pt } from '../map/types.ts';
 import type { StructureKind, VehicleKind } from '../sim/config.ts';
-import { workFor } from '../sim/logistics.ts';
-import type { Job, JobKind, Structure, Vehicle, World } from '../sim/world.ts';
+import type { Structure, Vehicle, World } from '../sim/world.ts';
 import { COLOR, STRUCTURE_COLOR } from './palette.ts';
 import type { Sketch } from './sketch.ts';
 
-const MAX_BLUEPRINTS = 4096;
-const HELI_ALTITUDE_M = 22;
 const VEHICLE_TURN_RATE = 0.2;
-/** Footprint and height of what each order will become, for its blueprint. */
-const BLUEPRINT_SIZE: Record<JobKind, [number, number, number]> = {
-  barricade: [CELL, 1.4, CELL],
-  checkpoint: [2.4, 2.4, 2.4],
-  watchtower: [3, 9.5, 3],
-  gunNest: [3.6, 1.2, 3.6],
-  siren: [1.2, 6, 1.2],
-  depot: [6, 3, 5],
-  testingTent: [4, 2.6, 4],
-  fieldHospital: [6, 3, 5],
-  foodPoint: [4, 2.2, 3],
-  requisition: [4.5, 2.6, 3.5],
-  generator: [2, 5, 2],
-  noiseTrap: [1.2, 1.2, 1.2],
-  firebreak: [CELL, 0.5, CELL],
-};
 const SIREN_PULSE_MS = 900;
 const SIREN_REACH_M = 45;
 
@@ -142,15 +116,6 @@ export function buildVehicle(kind: VehicleKind): Group {
     g.add(part(new BoxGeometry(6, 2, 2.7), lambert(COLOR.apc), 0, 1.3, 0));
     g.add(part(new BoxGeometry(2.2, 0.8, 2.2), lambert(0x4a5838), -0.4, 2.6, 0));
     g.add(part(new BoxGeometry(1.8, 0.2, 0.2), METAL, 1.2, 2.7, 0));
-  } else if (kind === 'heli') {
-    g.add(part(new CapsuleGeometry(1.1, 3, 4, 10).rotateZ(Math.PI / 2), lambert(COLOR.heli), 0, 1.4, 0));
-    g.add(part(new BoxGeometry(4.5, 0.4, 0.4), lambert(COLOR.heli), -3.2, 1.6, 0));
-    g.add(part(new BoxGeometry(11, 0.08, 0.5), METAL, 0, 2.7, 0), part(new BoxGeometry(0.5, 0.08, 11), METAL, 0, 2.7, 0));
-    g.add(part(new BoxGeometry(1.2, 0.8, 1.6), GLASS, 1.4, 1.6, 0));
-  } else if (kind === 'decoy') {
-    g.add(part(new BoxGeometry(4.4, 0.9, 1.9), lambert(COLOR.decoy), 0, 0.75, 0));
-    g.add(part(new BoxGeometry(2.3, 0.7, 1.7), GLASS, -0.2, 1.5, 0));
-    g.add(part(new ConeGeometry(0.4, 0.7, 8, 1, true).rotateZ(-Math.PI / 2), lambert(0xf2c94c, 0xf2c94c), 0.6, 2.1, 0));
   } else if (kind === 'lorry') {
     g.add(part(new BoxGeometry(1.8, 2.0, 2.3), lambert(COLOR.lorry), 2.9, 1.3, 0));
     g.add(part(new BoxGeometry(0.5, 0.8, 2.1), GLASS, 3.6, 1.75, 0));
@@ -168,29 +133,16 @@ export function buildVehicle(kind: VehicleKind): Group {
   return g;
 }
 
-/** Your structures and vehicles as small models, and unbuilt orders as see-through blueprints. */
+/** Your structures and vehicles as small models. */
 export class Units {
   private readonly parent: Object3D;
   private readonly structures = new Map<number, Group>();
   private readonly vehicles = new Map<number, Group>();
   private readonly traffic = new Map<number, Group>();
-  private readonly blueprints: InstancedMesh;
-  private readonly progress: InstancedMesh;
   private structureVersion = -1;
 
   constructor(parent: Object3D) {
     this.parent = parent;
-    const box = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    this.blueprints = new InstancedMesh(box, new MeshBasicMaterial({ transparent: true, opacity: 0.28, depthWrite: false }), MAX_BLUEPRINTS);
-    this.progress = new InstancedMesh(box, new MeshLambertMaterial({ transparent: true, opacity: 0.85 }), MAX_BLUEPRINTS);
-    for (const mesh of [this.blueprints, this.progress]) {
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-      mesh.setColorAt(0, new Color(0xffffff));
-      mesh.count = 0;
-      mesh.frustumCulled = false;
-      parent.add(mesh);
-    }
-    this.blueprints.renderOrder = 6;
   }
 
   sync(w: World, marks: Sketch, zoom: number, animMs: number, selected: ReadonlySet<Vehicle>): void {
@@ -199,7 +151,6 @@ export class Units {
       this.syncStructures(w.structures);
     }
     this.syncVehicles(w, marks, zoom, selected);
-    this.syncBlueprints(w, marks, zoom);
     this.drawSirens(w, marks, zoom, animMs);
   }
 
@@ -239,9 +190,7 @@ export class Units {
       const target = -v.heading;
       const turn = Math.atan2(Math.sin(target - g.rotation.y), Math.cos(target - g.rotation.y));
       g.rotation.y += turn * VEHICLE_TURN_RATE;
-      const length = v.kind === 'bus' ? 10 : v.kind === 'van' || v.kind === 'apc' ? 6 : v.kind === 'heli' ? 11 : 4.4;
-      // A flying helicopter is drawn in the air.
-      g.position.y = v.kind === 'heli' && v.path ? HELI_ALTITUDE_M : 0;
+      const length = v.kind === 'van' || v.kind === 'apc' ? 6 : 4.4;
       if (selected.has(v)) {
         marks.ring(v.x, v.y, length / 2 + 12 * px, 0.2, 2.5 * px, 0xffffff, 1);
         if (v.path && v.pathIndex < v.path.length) {
@@ -286,57 +235,6 @@ export class Units {
     }
   }
 
-  private syncBlueprints(w: World, marks: Sketch, zoom: number): void {
-    const px = 1 / zoom;
-    const m = new Matrix4();
-    const colour = new Color();
-    let n = 0;
-    let p = 0;
-    const working = new Set(w.crews.filter((c) => !c.dead && c.state === 'work').map((c) => c.jobId));
-    for (const job of w.jobs) {
-      const [sx, sy, sz] = BLUEPRINT_SIZE[job.kind];
-      const tint = blueprintColour(job);
-      colour.setHex(tint);
-      job.cells.forEach((cell, k) => {
-        const x = w.grid.centreX(cell);
-        const y = w.grid.centreY(cell);
-        const half = CELL / 2;
-        marks.line(
-          [
-            [x - half, y - half],
-            [x + half, y - half],
-            [x + half, y + half],
-            [x - half, y + half],
-          ],
-          0.15,
-          1.5 * px,
-          tint,
-          0.9,
-          true,
-          false,
-        );
-        if (n >= MAX_BLUEPRINTS) return;
-        m.makeScale(sx, sy, sz).setPosition(x, 0, y);
-        this.blueprints.setMatrixAt(n, m);
-        this.blueprints.setColorAt(n, colour);
-        n++;
-        if (k === 0 && working.has(job.id) && p < MAX_BLUEPRINTS) {
-          const done = Math.max(0.05, 1 - job.work / workFor(job.kind));
-          m.makeScale(sx * 0.98, sy * done, sz * 0.98).setPosition(x, 0, y);
-          this.progress.setMatrixAt(p, m);
-          this.progress.setColorAt(p, colour);
-          p++;
-        }
-      });
-    }
-    this.blueprints.count = n;
-    this.progress.count = p;
-    for (const mesh of [this.blueprints, this.progress]) {
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
-  }
-
   private drawSirens(w: World, marks: Sketch, zoom: number, animMs: number): void {
     const px = 1 / zoom;
     for (const s of w.structures) {
@@ -349,9 +247,3 @@ export class Units {
   }
 }
 
-function blueprintColour(job: Job): number {
-  if (job.kind === 'barricade') return COLOR.barricadeTop;
-  if (job.kind === 'checkpoint') return COLOR.checkpoint;
-  if (job.kind === 'firebreak') return COLOR.danger;
-  return STRUCTURE_COLOR[job.kind];
-}

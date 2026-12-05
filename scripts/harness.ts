@@ -5,9 +5,9 @@ import { canCallHelp } from '../src/sim/councils.ts';
 import type { PathIndex } from '../src/sim/defences.ts';
 import { canAdopt } from '../src/sim/policies.ts';
 import { waveRoute } from '../src/sim/setpieces.ts';
-import { canAnnex, heldWards, wardAt } from '../src/sim/wards.ts';
+import { canAnnex, explorable, heldWards, wardAt } from '../src/sim/wards.ts';
 import { clockText } from '../src/sim/clock.ts';
-import { TICK } from '../src/sim/config.ts';
+import { PARTIES, TICK } from '../src/sim/config.ts';
 import { atHome, score, sheltered } from '../src/sim/director.ts';
 import { zombieClusters } from '../src/sim/hotspots.ts';
 import { Sim } from '../src/sim/sim.ts';
@@ -112,6 +112,17 @@ class Autopilot {
     this.politics();
   }
 
+  /** By day: one exploration party into the nearest unexplored district, then fortify and expand. */
+  day(): void {
+    const { sim } = this;
+    const w = sim.world;
+    const next = w.wards.filter((k) => explorable(w, k)).sort((a, b) => Math.hypot(a.x - w.hq.x, a.y - w.hq.y) - Math.hypot(b.x - w.hq.x, b.y - w.hq.y))[0];
+    if (next && w.canAfford(PARTIES.medium.cost)) sim.sendParty(next, 'medium');
+    this.expand();
+    this.fortify();
+    this.politics();
+  }
+
   /** Clears a public building in a neighbouring ward, then annexes any ward that can be. */
   private expand(): void {
     const { sim } = this;
@@ -174,6 +185,11 @@ export function runScenario(opts: RunOptions): RunSummary {
   let simMs = 0;
   let seen = 0;
   while (w.t < total && w.status === 'running') {
+    // The day is paused: the pilot plans, then (with or without one) the next night begins.
+    if (w.phase === 'day') {
+      pilot?.day();
+      sim.surviveNight();
+    }
     pilot?.tick();
     const start = performance.now();
     sim.step(TICK);

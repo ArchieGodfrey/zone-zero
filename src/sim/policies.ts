@@ -43,7 +43,7 @@ export const POLICY_TREES: Record<TreeId, { name: string; leans: string; policie
   },
   engineering: {
     name: 'Civil engineering',
-    leans: 'Holding out',
+    leans: 'Defence',
     policies: [
       { name: 'Reinforced barricades', effect: 'New barricades hold 50% longer', apply: (w) => (w.mods.barricadeHp *= 1.5) },
       { name: 'Fortified walls', effect: 'Unlocks fortified walls', apply: unlock('fortifiedWall') },
@@ -57,14 +57,7 @@ export const POLICY_TREES: Record<TreeId, { name: string; leans: string; policie
         },
       },
     ],
-    finisher: {
-      name: 'Hold the line',
-      effect: 'Defence upkeep halved, and the relief column comes a day sooner',
-      apply: (w) => {
-        w.mods.upkeep *= 0.5;
-        w.mods.reliefEarlier += 1;
-      },
-    },
+    finisher: { name: 'Hold the line', effect: 'Defence upkeep halved', apply: (w) => (w.mods.upkeep *= 0.5) },
   },
   comms: {
     name: 'Communications',

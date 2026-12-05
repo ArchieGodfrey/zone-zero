@@ -1,15 +1,13 @@
 import type { Renderer } from '../render/renderer.ts';
-import { canAnnex, compliance } from '../sim/wards.ts';
+import { canAnnex, compliance, explorable } from '../sim/wards.ts';
 import type { Ward, World } from '../sim/world.ts';
 import { esc } from './dom.ts';
 
-/** Below this zoom ward names show by themselves; closer in, only on the Wards layer. */
-const SHOW_BELOW_ZOOM = 1.1;
 const REFRESH_MS = 400;
 
 /**
- * A label at the middle of every ward: its name, whether it is yours, and its compliance. Wards you
- * could annex now are marked. Clicking one opens its panel.
+ * A label at the middle of every district you know (and of the unexplored ones next to them): its
+ * name, whether it is yours, and its compliance. Clicking one opens its panel.
  */
 export class WardLabels {
   private readonly root: HTMLElement;
@@ -30,7 +28,7 @@ export class WardLabels {
 
   private wards: Ward[] = [];
 
-  update(w: World, renderer: Renderer, layerOn: boolean): void {
+  update(w: World, renderer: Renderer): void {
     this.wards = w.wards;
     while (this.labels.length < w.wards.length) {
       const b = document.createElement('button');
@@ -39,9 +37,6 @@ export class WardLabels {
       this.root.append(b);
       this.labels.push(b);
     }
-    const show = layerOn || renderer.zoom < SHOW_BELOW_ZOOM;
-    this.root.hidden = !show;
-    if (!show) return;
     const refresh = performance.now() - this.refreshedAt > REFRESH_MS;
     if (refresh) this.refreshedAt = performance.now();
     w.wards.forEach((ward, k) => {
@@ -49,6 +44,15 @@ export class WardLabels {
       const p = renderer.groundToScreen(ward.x, ward.y);
       b.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -50%)`;
       if (!refresh) return;
+      // Districts out of reach stay nameless under the fog; the next ones out invite a party.
+      const reachable = explorable(w, ward);
+      b.hidden = !ward.known && !reachable;
+      if (!ward.known) {
+        b.dataset.status = 'unknown';
+        const html = '<b>Unexplored</b><small>Send a party</small>';
+        if (b.innerHTML !== html) b.innerHTML = html;
+        return;
+      }
       const open = ward.status === 'unclaimed' && canAnnex(w, ward).ok;
       b.dataset.status = open ? 'open' : ward.status;
       const html = `<b>${esc(ward.name)}</b><small>${ward.status === 'unclaimed' ? (open ? 'Can annex' : 'Not yours') : ward.status === 'developed' ? 'Developed' : 'Yours'} · ${compliance(w, ward)}%</small>`;

@@ -1,3 +1,4 @@
+import { wardAt, wardRadius } from '../sim/wards.ts';
 import { pointInPolygon } from '../map/geom.ts';
 import type { Pt } from '../map/types.ts';
 import { ABILITY, SQUAD } from '../sim/config.ts';
@@ -13,8 +14,6 @@ import { isCompact } from './compact.ts';
 import { recordUndo } from './undo.ts';
 
 const REFRESH_MS = 300;
-/** A contingency plan on an area trips when zombies come this far beyond its edge. */
-const PLAN_REACH_M = 60;
 const ANCHOR_GAP_PX = 14;
 const EDGE_PX = 12;
 
@@ -107,15 +106,10 @@ export class OrderBar {
     const pending = this.controls.pending;
     const sel = this.controls.selection;
     const tool = this.controls.tool;
-    if (tool === 'patrol' || tool === 'corridor') {
-      const stops = this.controls.route.length;
-      return `<div class="hint">Click each stop${stops ? ` (${stops} so far)` : ''}, then finish <span class="hint-actions">${stops ? '<button class="primary" data-order="finish">Finish ⏎</button>' : ''}<button data-order="cancel">Cancel</button></span></div>`;
-    }
-    if (tool === 'fallback') return '<div class="hint">Drag the line to fall back to. It is built, and paid for, only when zombies come near <span class="hint-actions"><button data-order="cancel">Cancel</button></span></div>';
     if (tool === 'area') return '<div class="hint">Drag a circle over the area <span class="hint-actions"><button data-order="cancel">Cancel</button></span></div>';
     if (pending) {
       const carsOnly = pending === 'drive' && sel?.kind === 'group' && sel.vehicles.every((v) => v.kind === 'car');
-      const hint = carsOnly ? 'Click where it should patrol: it drives there, then circles the streets around it' : PENDING_HINT[pending];
+      const hint = carsOnly ? 'Click a district: the car drives there and patrols its streets' : PENDING_HINT[pending];
       return `<div class="hint">${hint} <span class="hint-actions"><button data-order="cancel">Cancel</button></span></div>`;
     }
     if (sel?.kind !== 'group') return '';
@@ -158,7 +152,7 @@ export class OrderBar {
     for (const v of vehicles) counts.set(VEHICLE_TEXT[v.kind].name, (counts.get(VEHICLE_TEXT[v.kind].name) ?? 0) + 1);
     const label = [...counts].map(([name, n]) => `${n} ${name.toLowerCase()}`).join(' · ');
     const mode = this.controls.unitMode;
-    const fighters = squads.length > 0 || vehicles.some((v) => v.kind !== 'bus' && v.kind !== 'lorry');
+    const fighters = squads.length > 0 || vehicles.some((v) => v.kind !== 'lorry');
     const pickers = squads.length > 0 || vehicles.some((v) => v.kind === 'car');
     const modes: [string, string, string, string, boolean][] = [
       ['move', '➜', 'Move', 'Click the map to send them there (the default)', true],
@@ -173,6 +167,7 @@ export class OrderBar {
       .join('');
     const extra: string[] = [];
     if (squads.length) {
+      extra.push(`<button data-order="district" data-tip="Post them at the middle of the district they are in, hunting anything inside its borders.">Hold district</button>`);
       const refund = scaleCost(this.sim.squadCost, SQUAD.disbandRefund * squads.length);
       extra.push(`<button data-order="supply" data-tip="Then click a building with supplies: they carry what it can spare to the nearest base until told otherwise.">Supply run…</button>`);
       extra.push(`<button data-order="disband" data-tip="Send them home and get half the cost back.">Disband ${costHtml(refund)}</button>`);
@@ -185,13 +180,6 @@ export class OrderBar {
   private planning(): string {
     const sim = this.sim;
     const buttons: string[] = [];
-    if (sim.unlocked('contingency')) {
-      buttons.push(
-        `<button data-order="plan-shelter" data-tip="A plan that waits: the moment zombies come within ${PLAN_REACH_M} m of this area, everyone in it goes to shelter.">Shelter when zombies near</button>`,
-        `<button data-order="plan-stay" data-tip="A plan that waits: the moment zombies come within ${PLAN_REACH_M} m of this area, everyone in it goes indoors and stays there.">Stay home when zombies near</button>`,
-      );
-    }
-    if (sim.unlocked('sectors')) buttons.push(`<button data-order="sector" data-tip="Name this area as a sector: set its squads' stance together and watch it get cleared.">Make it a sector</button>`);
     if (sim.unlocked('vaccinate')) buttons.push(`<button data-order="vaccinate" data-tip="Everyone within ${ABILITY.vaccinate.radius} m of the middle becomes immune.">Vaccinate ${costHtml(ABILITY.vaccinate.cost)}</button>`);
     return buttons.length ? `<div class="planning"><span class="label">Plans</span>${buttons.join('')}</div>` : '';
   }
@@ -200,7 +188,6 @@ export class OrderBar {
     const button = (e.target as HTMLElement).closest('button');
     const sel = this.controls.selection;
     const order = button?.dataset.order;
-    if (order === 'finish') return this.controls.finishRoute();
     if (order === 'cancel') return this.controls.cancel();
     if (!button || sel?.kind !== 'group') return;
     const directive = button.dataset.directive;
@@ -210,22 +197,15 @@ export class OrderBar {
     } else if (order === 'disband') {
       this.sim.disbandSquads(sel.squads);
       this.controls.select(sel.area || sel.vehicles.length ? { ...sel, squads: [] } : null);
+    } else if (order === 'district') {
+      const lead = sel.squads.find((s) => !s.dead);
+      const ward = lead ? wardAt(this.sim.world, lead) : undefined;
+      if (ward) this.sim.patrolArea(sel.squads, [], ward.x, ward.y, wardRadius(ward));
     } else if (button.dataset.mode) {
       this.controls.setUnitMode(button.dataset.mode as UnitMode);
-    } else if (order === 'sector' && sel.area) {
-      if (this.sim.addSector(sel.area, 'hunt')) this.controls.select(null);
     } else if (order === 'vaccinate' && sel.area) {
       const c = centre(sel.area);
       if (this.sim.use('vaccinate', c.x, c.y)) this.controls.select(null);
-    } else if ((order === 'plan-shelter' || order === 'plan-stay') && sel.area) {
-      const c = centre(sel.area);
-      const r = Math.max(...sel.area.map(([x, y]) => Math.hypot(x - c.x, y - c.y))) + PLAN_REACH_M;
-      const directive: Directive = order === 'plan-shelter' ? 'shelter' : 'stay';
-      const label = `${directive === 'shelter' ? 'Shelter' : 'Stay home'} ${this.sim.world.places.describe(c.x, c.y)} when zombies come near`;
-      if (this.sim.addPlan({ kind: 'threat', x: c.x, y: c.y, radius: r }, { kind: 'directive', polygon: sel.area, directive, target: -1 }, label)) {
-        this.sim.world.say('info', 'good', `Planned: ${label}`, c);
-        this.controls.select(null);
-      }
     } else if (order === 'defend' || order === 'supply' || order === 'send-to' || order === 'drive') {
       this.controls.beginPending(order);
     } else if (directive && sel.area) {

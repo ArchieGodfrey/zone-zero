@@ -1,13 +1,10 @@
-import { CELL, ROAD, WATER } from '../map/grid.ts';
 import { pointInPolygon } from '../map/geom.ts';
-import { ABILITY, BARRICADE } from './config.ts';
-import { addJob } from './logistics.ts';
-import { addPanic, relievePanic } from './panic.ts';
-import { completeStructure } from './structures.ts';
+import { ABILITY } from './config.ts';
+import { relievePanic } from './panic.ts';
 import { isUnlocked, type UnlockId } from './unlocks.ts';
-import type { Home, Shelter, Speciality, World } from './world.ts';
+import type { Home, World } from './world.ts';
 
-export type AbilityId = 'radio' | 'fireworks' | 'firebreak' | 'closeBridge' | 'vaccinate';
+export type AbilityId = 'radio' | 'vaccinate';
 
 /** Whether an ability is unlocked and off cooldown; says why not if `say`. */
 export function ready(w: World, id: AbilityId, say = true): boolean {
@@ -28,60 +25,6 @@ export function radioBroadcast(w: World): boolean {
   if (!use(w, 'radio', 'a broadcast')) return false;
   relievePanic(w, ABILITY.radio.relief, 'radio');
   w.say('info', 'good', 'A calm message goes out on every channel');
-  return true;
-}
-
-/** A short, loud lure anywhere: a siren with no building, that also frightens people. */
-export function fireworks(w: World, x: number, y: number): boolean {
-  const cell = w.grid.nearestOpen(w.grid.cellAt(x, y), 4);
-  if (cell < 0 || !use(w, 'fireworks', 'fireworks')) return false;
-  const s = completeStructure(w, 'siren', cell);
-  s.until = w.t + ABILITY.fireworks.seconds;
-  s.building = -2;
-  addPanic(w, ABILITY.fireworks.panic, 'fireworks');
-  return true;
-}
-
-/** A crew walks out and knocks down the home at a point. */
-export function firebreak(w: World, home: Home | undefined): boolean {
-  if (!home || !home.active || home.demolished) return false;
-  if (w.jobs.some((j) => j.kind === 'firebreak' && j.hp === home.id)) return false;
-  const door = home.doors.find((d) => w.grid.open(d)) ?? home.doors[0];
-  if (door === undefined || !use(w, 'firebreak', 'a firebreak')) return false;
-  addJob(w, 'firebreak', [door], home.id);
-  return true;
-}
-
-/**
- * Walls off the bridge nearest a point: every road cell with water close on both sides, in a
- * fortified barricade order a crew builds.
- */
-export function closeBridge(w: World, x: number, y: number): boolean {
-  if (!ready(w, 'closeBridge')) return false;
-  const { grid } = w;
-  const r = Math.ceil(ABILITY.closeBridge.searchRadius / CELL);
-  const cx = Math.floor(x / CELL);
-  const cy = Math.floor(y / CELL);
-  const cells: number[] = [];
-  for (let gy = cy - r; gy <= cy + r; gy++) {
-    for (let gx = cx - r; gx <= cx + r; gx++) {
-      if (gx < 2 || gy < 2 || gx >= grid.w - 2 || gy >= grid.h - 2) continue;
-      const i = gy * grid.w + gx;
-      if (grid.terrain[i] !== ROAD || !grid.inZone(i)) continue;
-      const water = (dx: number, dy: number) => grid.terrain[(gy + dy) * grid.w + gx + dx] === WATER;
-      const across = (water(-1, 0) || water(-2, 0)) && (water(1, 0) || water(2, 0));
-      const along = (water(0, -1) || water(0, -2)) && (water(0, 1) || water(0, 2));
-      if (across || along) cells.push(i);
-    }
-  }
-  if (cells.length === 0) {
-    w.say('info', 'warn', 'No bridge there');
-    return false;
-  }
-  const cost = { supplies: (ABILITY.closeBridge.cost.supplies ?? 0) * cells.length };
-  if (!w.spend(cost, 'closing the bridge')) return false;
-  addJob(w, 'barricade', cells, Math.min(255, Math.round(BARRICADE.hp * 2 * w.mods.barricadeHp)));
-  w.say('info', 'info', `A crew is on its way to close the bridge ${w.places.describe(x, y)}`, { x, y });
   return true;
 }
 
@@ -117,20 +60,6 @@ export function sealHome(w: World, h: Home): boolean {
   w.say('info', 'warn', `A home ${w.places.describe(h.x, h.y)} has been sealed`, h);
   return true;
 }
-
-export function specialise(w: World, s: Shelter, role: Speciality): boolean {
-  if (!isUnlocked(w, 'specialise') || s.speciality || !s.active || s.overrun) return false;
-  s.speciality = role;
-  if (role === 'quarantine') s.screening = true;
-  w.say('info', 'good', `${s.name} is now a ${SPECIALITY_TEXT[role].name.toLowerCase()}`, s);
-  return true;
-}
-
-export const SPECIALITY_TEXT: Record<Speciality, { name: string; effect: string }> = {
-  barracks: { name: 'Barracks', effect: 'Squads nearby heal three times as fast, and it counts as a base' },
-  workshop: { name: 'Workshop', effect: 'Produces 50% more' },
-  quarantine: { name: 'Quarantine ward', effect: 'Screens arrivals, and anyone who turns inside is contained (a sample for research)' },
-};
 
 /** A polygon's homes, for orders that work on an area. */
 export const homesIn = (w: World, polygon: [number, number][]) => w.homes.filter((h) => h.active && pointInPolygon(h.x, h.y, polygon));

@@ -106,7 +106,6 @@ export function createShelters(w: World): void {
       sirenReadyAt: 0,
       securedFor: 0,
       secured: false,
-      speciality: null,
     });
   }
 }
@@ -190,15 +189,10 @@ export function updateShelters(w: World, dt: number): void {
     if (s.incubating.length > 0) {
       let turned = 0;
       s.incubating = s.incubating.map((t) => t - dt).filter((t) => (t > 0 ? true : (turned++, false)));
-      if (turned > 0 && s.speciality === 'quarantine') {
-        // Held in isolation: they turn, but nobody else is caught and nothing gets out.
-        w.stats.turned += turned;
-        w.samples += turned;
-      } else if (turned > 0) insideOutbreak(w, s, turned);
+if (turned > 0) insideOutbreak(w, s, turned);
     }
     if (s.overrun) continue;
 
-    produce(w, s, dt);
     if (s.hungry) starve(w, s, dt);
     if (w.t - s.lastAttackedAt > SHELTER.regenDelay) s.hp = Math.min(maxHp(w, s), s.hp + SHELTER.regenPerSec * dt);
     if (effectiveGuards(s) > 0) guard(w, s, dt);
@@ -272,7 +266,7 @@ export function upgradeOptions(w: World, s: Shelter): UpgradeOption[] {
 
 export function applyUpgrade(w: World, s: Shelter, id: UpgradeId): boolean {
   const option = upgradeOptions(w, s).find((o) => o.id === id);
-  if (!option || option.cost === null || !w.spend(option.cost, option.label.toLowerCase())) return false;
+  if (!option || option.cost === null || !w.spend(option.cost, option.label.toLowerCase(), s)) return false;
   switch (id) {
     case 'repair':
       s.overrun = false;
@@ -344,17 +338,6 @@ function consumeRations(w: World, dt: number): void {
   if (hungry > 0) addPanic(w, PANIC.starvingPerSec * Math.min(1, hungry / 3) * dt, 'hunger');
   w.starving = hungry > 0;
 }
-
-/** Stores only run down; the one exception is a workshop, which turns salvage into supplies. */
-function produce(w: World, s: Shelter, dt: number): void {
-  if (s.speciality !== 'workshop') return;
-  const staffing = Math.min(1, headcount(s) / SHELTER.fullStaff);
-  const amount = WORKSHOP_MATERIALS_PER_SEC * staffing * dt;
-  storeOf(w, s).supplies += amount;
-  w.stats.gathered.supplies += amount;
-}
-
-const WORKSHOP_MATERIALS_PER_SEC = 0.4;
 
 function starve(w: World, s: Shelter, dt: number): void {
   if (s.occupants <= 0) return;

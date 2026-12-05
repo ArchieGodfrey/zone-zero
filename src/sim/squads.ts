@@ -129,9 +129,8 @@ function recover(w: World, s: Squad, dt: number): void {
     w.say('info', 'warn', `A squad is falling back ${w.places.describe(base.x, base.y)} to ${dry ? 'rearm' : 'recover'}`, s);
   }
   const atBase = bases(w).some((b) => Math.hypot(b.x - s.x, b.y - s.y) < SQUAD.baseRadius);
-  const barracks = w.shelters.some((b) => b.speciality === 'barracks' && !b.overrun && Math.hypot(b.x - s.x, b.y - s.y) < BARRACKS_RADIUS_M);
-  if ((atBase || barracks) && s.hp < max && w.t - s.lastHitAt > SQUAD.healDelay) {
-    s.hp = Math.min(max, s.hp + SQUAD.healPerSec * (barracks ? 3 : 1) * dt);
+  if (atBase && s.hp < max && w.t - s.lastHitAt > SQUAD.healDelay) {
+    s.hp = Math.min(max, s.hp + SQUAD.healPerSec * dt);
   }
   if (s.returnTo && s.hp >= max && (s.elite || s.pack >= SQUAD.pack * 0.5)) {
     const post = s.returnTo;
@@ -140,8 +139,6 @@ function recover(w: World, s: Squad, dt: number): void {
     w.say('info', 'good', 'A recovered squad is returning to its post', s);
   }
 }
-
-const BARRACKS_RADIUS_M = 30;
 
 /** K9 teams: carriers on the street nearby are taken into quarantine; homes with one are flagged. */
 function sniff(w: World, s: Squad): void {
