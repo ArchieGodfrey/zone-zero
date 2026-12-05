@@ -73,7 +73,7 @@ export class HomePanel {
       : `<button class="measure wide primary-measure" data-scientist ${gone || auth < SCIENTISTS.cost ? 'disabled' : ''}><b>Send a scientist</b><span>Walks from the nearest hospital, takes samples for the labs and walks them back. The dead can catch them.</span><em>${SCIENTISTS.cost}</em></button>`;
     const terminate = clearing
       ? '<p class="danger"><b>A squad is on its way to clear it.</b></p>'
-      : `<button class="measure wide harsh" data-terminate ${gone || auth < MEASURES.terminate.cost ? 'disabled' : ''}><b>${MEASURES.terminate.name}</b><span>A squad clears the house: everyone inside dies, sick or not. Trust in ${esc(d.name)} falls hard.</span><em>${MEASURES.terminate.cost}</em></button>`;
+      : `<button class="measure wide harsh" data-terminate ${gone || auth < MEASURES.terminate.cost ? 'disabled' : ''}><b>${MEASURES.terminate.name}</b><span>A squad clears the house: everyone inside dies, sick or not.<small class="trust-cost">Trust in ${esc(d.name)} −${Math.round(MEASURES.terminate.trust * 100)}% at once</small></span><em>${MEASURES.terminate.cost}</em></button>`;
     return `<header><h2>A sick household</h2><button class="close" data-close aria-label="Close">×</button></header>
       <p class="muted">${esc(capital(w.places.describe(h.x, h.y)))}, ${esc(d.name)}</p>
       <dl>

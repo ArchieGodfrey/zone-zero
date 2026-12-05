@@ -1,6 +1,7 @@
 import type { World } from '../../core/world.ts';
 import type { District } from '../city/types.ts';
 import { MEASURES } from './config.ts';
+import type { MeasureId } from './types.ts';
 
 export const measuresOf = (w: World, d: District) => w.measures.byDistrict[d.id];
 export const trustOf = (w: World, d: District) => w.measures.byDistrict[d.id].trust;
@@ -26,4 +27,12 @@ export function averageTrust(w: World): number {
 export function fortifyCost(w: World, d: District): { homes: number; cost: number } {
   const homes = w.city.homes.filter((h) => h.district === d.id && !h.breached && h.residents + h.infected + h.ill.length > 0).length;
   return { homes, cost: Math.ceil(homes * MEASURES.actions.fortify.perHome) };
+}
+
+const STANDING: MeasureId[] = ['testing', 'curfew', 'quarantine'];
+
+/** Trust a district loses each second to its standing measures, as they are or with `flip` switched the other way. */
+export function trustDrain(w: World, d: District, flip?: MeasureId): number {
+  const m = w.measures.byDistrict[d.id];
+  return STANDING.reduce((n, id) => n + ((id === flip ? !m[id] : m[id]) ? MEASURES.standing[id].trust : 0), 0);
 }

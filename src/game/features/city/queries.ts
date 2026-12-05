@@ -7,6 +7,14 @@ export const districtAt = (w: World, x: number, y: number): District | undefined
   return id >= 0 ? w.city.districts[id] : undefined;
 };
 
+/** The district at a point, or the nearest one when the point is on water or off the map's districts. */
+export const districtNear = (w: World, x: number, y: number): District | undefined => {
+  const here = districtAt(w, x, y);
+  if (here) return here;
+  const cell = w.grid.nearestOpen(w.grid.cellAt(x, y), 40);
+  return cell >= 0 && w.city.districtOf[cell] >= 0 ? w.city.districts[w.city.districtOf[cell]] : undefined;
+};
+
 export const homesIn = (w: World, d: District): Home[] => w.city.homes.filter((h) => h.district === d.id);
 export const sheltersIn = (w: World, d: District): Shelter[] => w.city.shelters.filter((s) => s.district === d.id);
 

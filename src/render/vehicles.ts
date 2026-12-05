@@ -15,6 +15,9 @@ const BUS_COLOUR = new Color(0xc8352b);
 const TRAIN_COLOUR = new Color(0xb9c6da);
 const BREAKOUT_COLOUR = new Color(COLOR.quarantine);
 const SICK = new Color(COLOR.sick);
+const SQUAD = new Color(COLOR.squad);
+/** Metres a helicopter flies above the rooftops. */
+const HELI_ALT_M = 28;
 /** On-screen sizes of the zoomed-out blocks, in pixels: length by width. */
 const BLOCK_PX: Record<VehicleKind, [number, number]> = { car: [5, 5], bus: [13, 5], train: [26, 6] };
 /** Zoomed out, each kind reads by one bright colour rather than its paint. */
@@ -50,6 +53,16 @@ const MODELS: Record<VehicleKind, Part[]> = {
     [[CARRIAGE_M - 1, 0.3, 2.9], [0, 3.5, 0], 0.7],
   ],
 };
+
+/** A squad's helicopter: cabin, tail boom, fin and rotor. */
+const HELI: Part[] = [
+  [[3.6, 1.8, 2], [0, 0, 0], 1],
+  [[1.2, 1, 1.8], [1.6, -0.1, 0], 0.3],
+  [[4, 0.4, 0.4], [-3.6, 0.3, 0], 1],
+  [[0.6, 1.2, 0.2], [-5.5, 0.8, 0], 1],
+  [[9, 0.1, 0.5], [0, 1.15, 0], 0.4],
+  [[0.5, 0.1, 9], [0, 1.15, 0], 0.4],
+];
 
 class Fleet {
   mesh: InstancedMesh;
@@ -103,6 +116,9 @@ class Fleet {
 export class Vehicles {
   private readonly fleets: Record<VehicleKind, Fleet>;
   private readonly markers: Fleet;
+  /** Response teams on their way: a car on the roads, or a helicopter in the air. */
+  private readonly squadCars: Fleet;
+  private readonly helis: Fleet;
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
   private readonly up = new Vector3(0, 1, 0);
@@ -117,6 +133,13 @@ export class Vehicles {
       train: new Fleet(parent, voxels(MODELS.train), body),
     };
     this.markers = new Fleet(parent, new BoxGeometry(1.2, 1.2, 1.2), new MeshBasicMaterial());
+    this.squadCars = new Fleet(parent, voxels(MODELS.car), body);
+    this.helis = new Fleet(parent, voxels(HELI), body);
+  }
+
+  /** Whether a squad is drawn as its vehicle rather than as soldiers on foot. */
+  static riding(s: { transit: boolean; team: string }): boolean {
+    return s.transit && s.team !== 'foot';
   }
 
   sync(w: World, counters: Counters | null, zoom: number): void {
@@ -146,9 +169,23 @@ export class Vehicles {
         this.markers.push(this.m, SICK);
       }
     }
+    this.squadCars.begin(w.squads.list.length);
+    this.helis.begin(w.squads.list.length);
+    for (const s of w.squads.list) {
+      if (s.dead || !Vehicles.riding(s)) continue;
+      if (s.team === 'heli') {
+        this.place(s.x, s.y, s.heading, HELI_ALT_M / SCALE);
+        this.helis.push(this.m, SQUAD);
+      } else {
+        this.place(s.x, s.y, s.heading);
+        this.squadCars.push(this.m, SQUAD);
+      }
+    }
     const visible = counters === null;
     for (const f of Object.values(this.fleets)) f.end(visible);
     this.markers.end(visible);
+    this.squadCars.end(visible);
+    this.helis.end(visible);
   }
 
   private place(x: number, y: number, heading: number, lift = 0): void {

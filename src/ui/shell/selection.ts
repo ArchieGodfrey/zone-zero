@@ -4,10 +4,13 @@ export class Selection {
   squads = new Set<number>();
   hospital: number | null = null;
   home: number | null = null;
+  /** The district was picked by looking at it up close, not by a click: zooming out lets it go. */
+  byView = false;
 
-  selectDistrict(id: number | null): void {
+  selectDistrict(id: number | null, byView = false): void {
     this.clear();
     this.district = id;
+    this.byView = byView;
   }
 
   selectSquads(ids: number[]): void {
@@ -30,5 +33,6 @@ export class Selection {
     this.squads = new Set();
     this.hospital = null;
     this.home = null;
+    this.byView = false;
   }
 }

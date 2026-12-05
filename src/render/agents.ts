@@ -44,8 +44,12 @@ const ROT_COLOR = new Color(0x6b7a4a);
 const CORPSE_COLOR = new Color(0x4a1a1e);
 const BLOOD = 0x5a0a10;
 const LUNGE_S = 0.35;
-/** Below this zoom (pixels per metre) everyone is drawn as a counter on the map; above it, as a figure. */
-const FIGURES_FROM_ZOOM = 2.2;
+/**
+ * Below this zoom (pixels per metre) everyone is drawn as a counter on the map; above it, as a
+ * figure, and the district signs give way to the card of the district in view.
+ */
+export const CLOSE_ZOOM = 2.2;
+const FIGURES_FROM_ZOOM = CLOSE_ZOOM;
 /** Counters' sizes on screen, in pixels across. */
 const COUNTER_PX = { healthy: 2.5, sick: 4, zombie: 3.5, squad: 11, scientist: 4.5 } as const;
 /** How far forward the sick hunch. */
@@ -204,7 +208,7 @@ export class Agents {
     const base = Math.min(MAX_SCALE, Math.max(BASE_SCALE, MIN_FIGURE_PX / (FIGURE_HEIGHT_M * zoom)));
     this.syncZombies(w, base * ZOMBIE_SCALE, animS);
     for (const s of w.squads.list) {
-      if (s.dead) continue;
+      if (s.dead || Vehicles.riding(s)) continue;
       const colour = selected.has(s.id) ? SELECTED_COLOR : SQUAD_COLOR;
       // A wedge: the leader at the point, three behind, the flag on the leader.
       const ahead = { x: Math.cos(s.heading), y: Math.sin(s.heading) };

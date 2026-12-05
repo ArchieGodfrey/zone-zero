@@ -9,6 +9,8 @@ import { buildGrid } from './map/grid.ts';
 import { loadMap, paramsFor, specFromParams, type MapSpec } from './map/loader.ts';
 import type { MapEntry } from './map/types.ts';
 import { Renderer } from './render/renderer.ts';
+import { CLOSE_ZOOM } from './render/agents.ts';
+import { districtNear } from './game/features/city/queries.ts';
 import { el } from './ui/dom.ts';
 import { DistrictPanel } from './ui/features/district.ts';
 import { DistrictLabels } from './ui/features/labels.ts';
@@ -109,6 +111,25 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   topBar.onSpeed = setSpeed;
   controls.onPause = () => (w.status === 'briefing' ? overlays.begin() : setSpeed(speed === 0 ? resume : 0));
 
+  /**
+   * Up close, the card follows the district in the middle of the view: it changes whenever the view
+   * moves into another district, unless a home, hospital or squads are open.
+   */
+  let centre = -1;
+  const followView = () => {
+    if (renderer.zoom < CLOSE_ZOOM) {
+      centre = -1;
+      if (selection.byView) selection.clear();
+      return;
+    }
+    const c = renderer.screenToGround(window.innerWidth / 2, window.innerHeight / 2);
+    const d = districtNear(w, c.x, c.y);
+    if (!d || d.id === centre) return;
+    centre = d.id;
+    if (selection.home !== null || selection.hospital !== null || selection.squads.size > 0) return;
+    selection.selectDistrict(d.id, true);
+  };
+
   let last = performance.now();
   let pending = 0;
   const tick = (now: number) => {
@@ -121,6 +142,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
       pending -= TICK;
     }
     controls.update();
+    followView();
     renderer.frame(
       w,
       { district: selection.district, squads: selection.squads, hospital: selection.hospital, home: selection.home, paused: speed === 0 || w.status !== 'running' },

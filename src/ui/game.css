@@ -517,3 +517,15 @@ body:not(.playing) .district-labels {
 .measure.harsh b {
   color: var(--danger);
 }
+
+.measure .trust-cost {
+  display: block;
+  margin-top: 3px;
+  color: var(--warn);
+  font-size: 11px;
+}
+.panel dd.trust-outlook {
+  grid-column: 1 / -1;
+  text-align: right;
+  font-size: 12px;
+}

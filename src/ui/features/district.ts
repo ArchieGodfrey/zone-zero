@@ -7,12 +7,18 @@ import { isClear, reported } from '../../game/features/infection/queries.ts';
 import { linesInto } from '../../game/features/transport/queries.ts';
 import { TRANSPORT } from '../../game/features/transport/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
-import { fortifyCost, measuresOf } from '../../game/features/measures/queries.ts';
+import { fortifyCost, measuresOf, trustDrain } from '../../game/features/measures/queries.ts';
 import type { MeasureId, TeamId } from '../../game/features/measures/types.ts';
 import { esc, percent, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
 const REFRESH_MS = 200;
+
+const rate = (perSecond: number) => `${(perSecond * 100).toFixed(1)}%/s`;
+const duration = (s: number) => {
+  const t = Math.max(0, Math.round(s));
+  return t < 60 ? `${t}s` : `${Math.floor(t / 60)}m ${String(t % 60).padStart(2, '0')}s`;
+};
 const STANDING: MeasureId[] = ['testing', 'curfew', 'quarantine'];
 const TEAMS: TeamId[] = ['foot', 'car', 'heli'];
 type Tab = 'standing' | 'now';
@@ -74,6 +80,7 @@ export class DistrictPanel {
         <dt>People</dt><dd>${(p.healthy + p.infected + p.sick).toLocaleString()}</dd>
         ${this.arrivals(d)}
         <dt>Trust</dt><dd><span class="bar ${m.trust < MEASURES.unrestBelow ? 'danger' : ''}"><i style="width:${percent(m.trust)}"></i></span> ${percent(m.trust)}</dd>
+        ${this.trustOutlook(d)}
       </dl>
       <nav class="tabs">
         <button data-tab="standing" class="${this.tab === 'standing' ? 'active' : ''}">Standing measures</button>
@@ -88,11 +95,24 @@ export class DistrictPanel {
     const buttons = STANDING.map((id) => {
       const spec = MEASURES.standing[id];
       const on = m[id];
+      // What turning it on would do to trust, alongside whatever else already runs here.
+      const drain = trustDrain(w, d, on ? undefined : id);
+      const cost = `<small class="trust-cost">Trust −${rate(spec.trust)}${on ? '' : drain > 0 ? ` · gone in ${duration(m.trust / drain)} with it on` : ''}</small>`;
       return `<button class="measure wide ${on ? 'on' : ''}" data-measure="${id}" data-on="${on ? 0 : 1}" ${!on && w.measures.authority < spec.start ? 'disabled' : ''}>
-        <b>${spec.name}</b><span>${esc(spec.blurb)}</span><em>${on ? `Running · ${spec.perSecond}/s · lift` : spec.start}</em></button>`;
+        <b>${spec.name}</b><span>${esc(spec.blurb)}${cost}</span><em>${on ? `Running · ${spec.perSecond}/s · lift` : spec.start}</em></button>`;
     }).join('');
     return `${this.advice(d)}<div class="measures one">${buttons}</div>
       <p class="hint">These run until lifted, costing authority as they go. Curfews and quarantines wear trust down; measures work only as well as people trust you.</p>`;
+  }
+
+  /** How fast trust is falling here, and how long until it is gone (or the quarantine leaks). */
+  private trustOutlook(d: District): string {
+    const w = this.sim.world;
+    const m = measuresOf(w, d);
+    const drain = trustDrain(w, d);
+    if (drain <= 0) return '';
+    const leak = m.quarantine && m.trust > TRANSPORT.breakout.trustBelow ? ` · leaks in ${duration((m.trust - TRANSPORT.breakout.trustBelow) / drain)}` : '';
+    return `<dd class="warn trust-outlook">Falling ${rate(drain)} · gone in ${duration(m.trust / drain)}${leak}</dd>`;
   }
 
   private arrivals(d: District): string {
@@ -126,9 +146,9 @@ export class DistrictPanel {
       <div class="measures three">${teams}</div>
       <h3>Act</h3>
       <div class="measures one">
-        <button class="measure wide" data-act="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}</span><em>${a.evacuate.cost}</em></button>
+        <button class="measure wide" data-act="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}<small class="trust-cost">Trust −${percent(a.evacuate.trust)} at once</small></span><em>${a.evacuate.cost}</em></button>
         <button class="measure wide" data-act="fortify" ${f.homes === 0 || auth < f.cost ? 'disabled' : ''}><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)} (${f.homes} homes)</span><em>${f.cost}</em></button>
-        <button class="measure wide" data-act="strike" ${auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}</b><span>${esc(a.strike.blurb)}</span><em>${a.strike.cost}</em></button>
+        <button class="measure wide" data-act="strike" ${auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}</b><span>${esc(a.strike.blurb)}<small class="trust-cost">Trust −${percent(a.strike.trust)} at once if people die</small></span><em>${a.strike.cost}</em></button>
       </div>`;
   }
 }

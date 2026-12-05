@@ -12,7 +12,8 @@ import { LabMarkers } from './labs.ts';
 import { Buildings, type Kind } from './buildings.ts';
 import { CameraRig } from './camera.ts';
 import { Ground, type Rgba } from './ground.ts';
-import { COLOR, WORLD } from './palette.ts';
+import { COLOR } from './palette.ts';
+import { fogEdges } from './edgefog.ts';
 import { Sketch } from './sketch.ts';
 import { Trees } from './trees.ts';
 
@@ -25,6 +26,11 @@ export interface View {
   home: number | null;
 }
 
+/** How far in from the map's edge the haze reaches. */
+const EDGE_FOG_M = 160;
+/** The mist the city fades into at its edges, and the sky beyond it. */
+const HAZE_DAY = new Color(0x9aa39c);
+const HAZE_NIGHT = new Color(0x40474c);
 const FLIGHT_MS = 450;
 const ROTATE_MS = 320;
 const MAX_ZOOM = 40;
@@ -103,6 +109,7 @@ export class Renderer {
   private following: (() => { x: number; y: number } | null) | null = null;
   /** Real time that only runs while the game does, for animation. */
   private animMs = 0;
+  private readonly haze = HAZE_DAY.clone();
   private paintedAt = -Infinity;
   private bordersKey = '';
 
@@ -114,7 +121,7 @@ export class Renderer {
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = PCFSoftShadowMap;
     this.canvas = this.gl.domElement;
-    this.scene.background = new Color(WORLD.sky);
+    this.scene.background = this.haze;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
     this.sun.shadow.bias = -0.0015;
@@ -130,6 +137,7 @@ export class Renderer {
     this.swarm = new SwarmGlow(this.scene, w);
     this.labs = new LabMarkers(this.scene, w);
     this.scene.add(this.overhead.mesh);
+    fogEdges(this.scene, w.map.size, this.haze, EDGE_FOG_M);
     stage.append(this.canvas);
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -424,6 +432,7 @@ export class Renderer {
     this.hemi.color.copy(DAY.sky).lerp(NIGHT.sky, dark).lerp(TWILIGHT_SKY, twilight * 0.85);
     this.hemi.groundColor.copy(DAY.groundLight).lerp(NIGHT.groundLight, dark);
     this.ground.setLight(dark);
+    this.haze.copy(HAZE_DAY).lerp(HAZE_NIGHT, w.dark);
 
     const { x, y } = this.rig.target;
     const ce = Math.cos(sky.elevation);

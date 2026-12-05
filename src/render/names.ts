@@ -1,3 +1,4 @@
+import { CLOSE_ZOOM } from './agents.ts';
 import { CanvasTexture, LinearFilter, Sprite, SpriteMaterial, type Object3D, type Raycaster } from 'three';
 import type { World } from '../game/core/world.ts';
 
@@ -53,7 +54,9 @@ export class DistrictNames {
   scaleFor(zoom: number): void {
     if (zoom === this.zoom) return;
     this.zoom = zoom;
+    const close = zoom >= CLOSE_ZOOM;
     this.sprites.forEach((sprite, k) => {
+      sprite.visible = !close;
       const width = Math.min(SCREEN_PX[1] / zoom, Math.max(SCREEN_PX[0] / zoom, this.widths[k]));
       sprite.scale.set(width, (width * CANVAS_H) / CANVAS_W, 1);
     });
@@ -71,7 +74,7 @@ export class DistrictNames {
 
   /** The district whose sign is under a ray, if any. */
   pick(ray: Raycaster): number | undefined {
-    const hit = ray.intersectObjects(this.sprites, false)[0];
+    const hit = ray.intersectObjects(this.sprites.filter((s) => s.visible), false)[0];
     return hit ? (hit.object.userData.district as number) : undefined;
   }
 }
