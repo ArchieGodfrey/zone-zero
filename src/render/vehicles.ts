@@ -19,6 +19,10 @@ const TESTING = new Color(COLOR.testing);
 const SQUAD = new Color(COLOR.squad);
 /** The red of the scientists' ambulance: stripes, roof cross and light bar. */
 const AMBULANCE_RED = new Color(0xe14b4b);
+/** The siren's other colour: the light bar flashes between red and blue. */
+const SIREN_BLUE = new Color(0x3f6cff);
+/** How long the bar holds one colour before switching, in real milliseconds. */
+const SIREN_HALF_PERIOD_MS = 450;
 /** Metres a helicopter flies above the rooftops. */
 const HELI_ALT_M = 28;
 /** On-screen sizes of the zoomed-out blocks, in pixels: length by width. */
@@ -156,7 +160,7 @@ export class Vehicles {
   private readonly booths: Fleet;
   /** People driving to a test centre. */
   private readonly visitorCars: Fleet;
-  /** Scientists' ambulances, and the red light bar on each roof that tells them apart. */
+  /** Scientists' ambulances, and the flashing siren bar on each roof that tells them apart. */
   private readonly vans: Fleet;
   private readonly vanLights: Fleet;
   private readonly m = new Matrix4();
@@ -241,11 +245,12 @@ export class Vehicles {
     }
     this.vans.begin(w.scientists.list.length);
     this.vanLights.begin(w.scientists.list.length);
+    const siren = sirenColour(performance.now());
     for (const s of w.scientists.list) {
       if (s.dead || !s.route || s.phase === 'sampling' || counters) continue;
       this.place(s.x, s.y, s.heading);
       this.vans.push(this.m, HEALTHY);
-      this.vanLights.push(this.m, AMBULANCE_RED);
+      this.vanLights.push(this.m, siren);
     }
     const visible = counters === null;
     this.vans.end(visible);
@@ -269,6 +274,15 @@ function colourOf(v: Vehicle): Color {
   if (v.confirmed) return SICK;
   if (v.sickAboard || (v.load && v.load.ill.length > 0)) return UNWELL;
   return HEALTHY;
+}
+
+/**
+ * The siren bar's colour at a moment of the real clock: red and blue alternating. It reads
+ * performance.now, never the sim's time, so the game's speed control — at 4x the world runs four
+ * times faster — never changes how fast the siren flashes.
+ */
+function sirenColour(nowMs: number): Color {
+  return ((nowMs / SIREN_HALF_PERIOD_MS) | 0) % 2 === 0 ? AMBULANCE_RED : SIREN_BLUE;
 }
 
 /** A point `back` metres behind the front of a vehicle along the way it has come, and the heading there. */
