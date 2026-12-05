@@ -1,7 +1,7 @@
 import { CELL } from '../map/grid.ts';
 import { infect, isHealthy } from './civilians.ts';
 import { zombieAttackFactor, zombieSpeedFactor } from './clock.ts';
-import { ZOMBIE } from './config.ts';
+import { CAMPAIGN, ZOMBIE } from './config.ts';
 import { UNREACHED } from './flowfield.ts';
 import { damageHome, occupiedHomeAt } from './homes.ts';
 import { clearLine, distance, moveToward, wander } from './movement.ts';
@@ -32,6 +32,10 @@ export function updateZombies(w: World, dt: number): void {
 function act(w: World, z: Zombie, dt: number): void {
   const { grid } = w;
   z.cooldown -= dt;
+  if (z.march && reachedEnd(w, z)) {
+    leak(w, z);
+    return;
+  }
   const speed = z.speed * zombieSpeedFactor(w);
   const cell = grid.cellAt(z.x, z.y);
   if (cell < 0 || grid.isEdge(cell)) {
@@ -110,6 +114,22 @@ function act(w: World, z: Zombie, dt: number): void {
   }
   if (w.zombies.length < ZOMBIE.hordePressureAt && nearCordon(w, z)) z.heading = Math.atan2(zoneCentreY(w) - z.y, zoneCentreX(w) - z.x);
   wander(w, z, speed * (w.dark > 0.3 ? 0.5 : DAY_LOITER) * dt, cell);
+}
+
+/** Seconds without getting further along its route before a zombie is stepped back onto it. */
+const MARCH_STUCK_S = 4;
+
+function reachedEnd(w: World, z: Zombie): boolean {
+  const route = z.march as number[];
+  const end = route[route.length - 1];
+  return Math.hypot(w.grid.centreX(end) - z.x, w.grid.centreY(end) - z.y) < MARCH_REACHED_M;
+}
+
+/** One of the dead walked its route to the end: it gets into the command post, which loses a life. */
+function leak(w: World, z: Zombie): void {
+  z.dead = true;
+  w.hqLives = Math.max(0, w.hqLives - (z.boss ? CAMPAIGN.bossLeak : 1));
+  w.say('shelter-attacked', 'danger', `The dead reached the command post: ${w.hqLives} lives left`, w.hq);
 }
 
 /** How far a new zombie looks for a route already being marched before walking one of its own. */
@@ -192,6 +212,13 @@ const MARCH_LOST_M = 8;
 /** How far off its route a marching group turns aside for an occupied door, in cells. */
 const MARCH_REACH_CELLS = 2;
 
+/** The command post is where a route ends, not something to break into on the way. */
+function isHqDoor(w: World, cell: number): boolean {
+  const hq = w.hqBuilding;
+  if (!hq) return false;
+  return hq.kind === 'shelter' ? w.doorOf[cell] === hq.id : w.homeDoorOf[cell] === hq.id;
+}
+
 function occupiedDoorNear(w: World, cell: number): number {
   const { grid } = w;
   const cx = cell % grid.w;
@@ -206,6 +233,7 @@ function occupiedDoorNear(w: World, cell: number): number {
       const c = y * grid.w + x;
       if (w.knownCells.length > 0 && !w.knownCells[c]) continue;
       const shelter = w.doorOf[c];
+      if (isHqDoor(w, c)) continue;
       const occupied = (shelter >= 0 && isOccupied(w.shelters[shelter])) || !!occupiedHomeAt(w, c);
       const d = dx * dx + dy * dy;
       if (occupied && d < bestD) {
@@ -235,6 +263,7 @@ export function routeTargets(w: World, route: readonly number[]): { homes: Set<n
         if (seen.has(c)) continue;
         seen.add(c);
         if (w.knownCells.length > 0 && !w.knownCells[c]) continue;
+        if (isHqDoor(w, c)) continue;
         const shelter = w.doorOf[c];
         if (shelter >= 0 && isOccupied(w.shelters[shelter])) shelters.add(shelter);
         const home = occupiedHomeAt(w, c);
@@ -263,6 +292,7 @@ function march(w: World, z: Zombie, step: number, cell: number): boolean {
     }
     at = best;
   }
+  if (at > (z.marchAt ?? 0) || z.marchSince === undefined) z.marchSince = w.t;
   z.marchAt = at;
   if (at >= route.length) {
     z.march = undefined;
@@ -273,7 +303,15 @@ function march(w: World, z: Zombie, step: number, cell: number): boolean {
   // route cell decides it, not where the crowd has pushed this one, so it matches what is marked.
   const door = occupiedDoorNear(w, route[at]);
   if (door >= 0 && door !== cell) {
+    z.marchSince = w.t;
     advance(w, z, door, step, cell);
+    return true;
+  }
+  // Caught on a tree or a corner: step onto the route and carry on.
+  if (w.t - z.marchSince > MARCH_STUCK_S) {
+    z.x = w.grid.centreX(route[at]);
+    z.y = w.grid.centreY(route[at]);
+    z.marchSince = w.t;
     return true;
   }
   advance(w, z, route[at], step, cell);

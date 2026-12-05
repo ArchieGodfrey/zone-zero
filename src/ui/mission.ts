@@ -29,6 +29,6 @@ export function missionHtml(sim: Sim): string {
   const held = heldWards(w).length;
   const win = `<li class="route"><b>Win</b> <em>${held} of ${w.wards.length} districts</em>${bar(held / Math.max(1, w.wards.length))}
     <span>Take every district, or research a cure at a hospital (${Math.floor(w.vaccineResearch * 100)}%).</span></li>`;
-  const lose = '<li class="danger-row"><b>Lose</b> <span>if the command post falls, or most of your people are lost.</span></li>';
+  const lose = `<li class="danger-row"><b>Lose</b> <em>♥ ${w.hqLives}</em><span>Each zombie that reaches the command post takes a life. Lose them all, or most of your people, and the run is over.</span></li>`;
   return `${coming ? `<ol class="coming">${coming}</ol>` : ''}<ol class="routes">${win}${lose}</ol>`;
 }

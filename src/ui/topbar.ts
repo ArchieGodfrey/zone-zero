@@ -72,7 +72,8 @@ export class TopBar {
     const phase = phaseAt(minuteOfDay(w));
     el('t-day').textContent = `Day ${w.stage + 1}`;
     const planning = w.status === 'running' && w.phase === 'day';
-    el('t-clock').textContent = w.status === 'preparing' ? 'Briefing' : planning ? '☀ Day: time stopped' : `${PHASE_ICON[phase]} ${clockText(w)}`;
+    const lives = `♥ ${w.hqLives}`;
+    el('t-clock').textContent = w.status === 'preparing' ? 'Briefing' : planning ? lives : `${PHASE_ICON[phase]} ${clockText(w)} · ${lives}`;
     el('topbar').dataset.phase = planning ? 'day' : phase;
     el('survive').hidden = !planning;
     (el('topbar').querySelector('.speed') as HTMLElement).hidden = planning;

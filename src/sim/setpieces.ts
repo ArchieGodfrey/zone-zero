@@ -3,8 +3,6 @@ import { CELL } from '../map/grid.ts';
 import { clockAt, elapsedMinutes } from './clock.ts';
 import { BARRICADE, BIG_WAVE, DEFENCE, SETPIECE_SCHEDULE, SETPIECES, VIRUS } from './config.ts';
 import { MinHeap, UNREACHED } from './flowfield.ts';
-import { isOccupied } from './shelters.ts';
-import { inTerritory } from './wards.ts';
 import { holdsFacility } from './landmarks.ts';
 
 const EARLY_WARNING_MIN = 14 * 60;
@@ -152,17 +150,13 @@ export const approachFrom = (w: World, f: Forecast) => {
 };
 
 const routes = new WeakMap<Forecast, { key: string; cells: number[] }>();
-const ROUTE_REFRESH_S = 5;
 
 /**
- * Where a wave will go: the cheapest walk from where it arrives to the nearest occupied public
- * building (or the command post), through barricades only where there is no way round. Barricades
- * built at dusk redraw it, which is the point: streets are lanes, and the player shapes them.
+ * Where a wave will go: the cheapest walk from where it arrives to the command post, through
+ * barricades only where there is no way round. It changes only when barricades do.
  */
 export function waveRoute(w: World, f: Forecast): number[] {
-  let held = 0;
-  for (const s of w.shelters) if (isOccupied(s)) held++;
-  const key = `${w.barricadeVersion}:${held}:${Math.floor(w.t / ROUTE_REFRESH_S)}`;
+  const key = `${w.barricadeVersion}`;
   const cached = routes.get(f);
   if (cached && cached.key === key) return cached.cells;
   const cells = findRoute(w, w.grid.nearestOpen(w.grid.cellAt(f.x, f.y), 8));
@@ -170,15 +164,13 @@ export function waveRoute(w: World, f: Forecast): number[] {
   return cells;
 }
 
-/** The walk the dead take from a cell to the nearest occupied building you hold, or the command post. */
+/** The walk the dead take from a cell to the command post. */
 export const routeFrom = (w: World, from: number) => findRoute(w, from);
 
 function findRoute(w: World, from: number): number[] {
   const { grid } = w;
   if (from < 0) return [];
   const goals = new Set<number>();
-  // Waves go for what you hold: the lit, occupied buildings in your territory.
-  for (const s of w.shelters) if (isOccupied(s) && inTerritory(w, s)) for (const d of s.doors) goals.add(d);
   const hq = grid.nearestOpen(grid.cellAt(w.hq.x, w.hq.y), 8);
   if (hq >= 0) goals.add(hq);
   const n = grid.w * grid.h;

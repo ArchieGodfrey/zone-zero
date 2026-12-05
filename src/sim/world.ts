@@ -2,7 +2,7 @@ import type { TrafficCar } from './traffic.ts';
 import type { UnlockId } from './unlocks.ts';
 import type { Grid } from '../map/grid.ts';
 import type { MapData, PoiKind, Pt } from '../map/types.ts';
-import { CIVILIAN, DEFENCE, STARTING_STOCK, VIRUS, ZOMBIE, type StructureKind, type VehicleKind } from './config.ts';
+import { CAMPAIGN, CIVILIAN, DEFENCE, STARTING_STOCK, VIRUS, ZOMBIE, type StructureKind, type VehicleKind } from './config.ts';
 import { EventLog, type EventKind, type Severity } from './events.ts';
 import { FlowField } from './flowfield.ts';
 import type { ObjectiveId } from './objectives.ts';
@@ -43,6 +43,8 @@ export interface Zombie extends Body {
   marchAt?: number;
   /** Reached the end of its route (or has none): it hunts from here on. */
   marchDone?: boolean;
+  /** When it last got further along its route, to unstick it from a tree or a corner. */
+  marchSince?: number;
   /** In view of an observer this tick; only visible zombies are drawn, counted and alerted on. */
   visible: boolean;
   /** Sighted at least once, which counts as evidence toward authority. */
@@ -625,6 +627,8 @@ export class World {
   phase: 'day' | 'night' = 'night';
   /** Waves that have set off since dawn. */
   wavesTonight = 0;
+  /** What the command post can still take from the dead reaching it; none left loses the run. */
+  hqLives: number = CAMPAIGN.hqLives;
   /** The most people ever living in the districts you hold: losing three quarters of it loses the run. */
   peakPeople = 0;
   wards: Ward[] = [];

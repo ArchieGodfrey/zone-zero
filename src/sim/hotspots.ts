@@ -80,24 +80,8 @@ export function zombieClusters(w: World, visibleOnly = false, bucketM: number = 
   return clusters.sort((a, b) => b.count - a.count);
 }
 
-/** Older, still uncontained outbreaks: listed and pinned, but not flagged as critical or arrowed. */
-const OLD_OUTBREAK_URGENCY = 1.8;
-
 export function alerts(w: World): Hotspot[] {
   const out: Hotspot[] = [];
-  // Every outbreak stays on the map until contained; only new ones are urgent.
-  for (const o of w.outbreaks) {
-    if (o.contained) continue;
-    out.push({
-      kind: 'outbreak',
-      x: o.x,
-      y: o.y,
-      urgency: w.t - o.t < ALERTS.outbreakSeconds ? 3 : OLD_OUTBREAK_URGENCY,
-      label: o.precise ? `Outbreak ${o.place}` : `Unconfirmed reports ${o.place}`,
-      radius: o.radius,
-      precise: o.precise,
-    });
-  }
   for (const st of w.strikes) out.push({ kind: 'strike', x: st.x, y: st.y, urgency: 3.5, label: 'Air strike inbound', at: st.at });
   for (const s of w.shelters) {
     if (s.active && w.t - s.lastAttackedAt < ALERTS.shelterSeconds) {

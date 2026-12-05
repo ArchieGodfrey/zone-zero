@@ -354,6 +354,9 @@ export const CAMPAIGN = {
   fallenBelowShare: 0.25,
   /** The first outbreak: zombies that set out from its building for the command post on night 1. */
   visibleZombies: 10,
+  /** Lives of the command post: each zombie that walks its route to the end takes one (a boss, five). */
+  hqLives: 25,
+  bossLeak: 5,
   minSiteEdgeMetres: 60,
   dawnBonus: { supplies: 210, ammo: 80, medicine: 5 } as Cost,
 } as const;

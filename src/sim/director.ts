@@ -114,8 +114,8 @@ function nightCleared(w: World): boolean {
   if (w.wavesTonight === 0) return false;
   const dawn = (w.stage + 1) * MINUTES_PER_DAY;
   if (w.forecasts.some((f) => f.kind === 'horde' && !f.done && f.arriveAt < dawn)) return false;
-  const known = w.knownCells;
-  return !w.zombies.some((z) => !z.dead && (z.march || known.length === 0 || known[w.grid.cellAt(z.x, z.y)]));
+  // Only the dead still walking a route hold up the dawn; a straggler with nowhere to go does not.
+  return !w.zombies.some((z) => !z.dead && z.march);
 }
 
 function nightfall(w: World): void {
@@ -195,7 +195,7 @@ export function checkOutcome(w: World): void {
   if (w.status !== 'running') return;
   if (w.ticks % 20 !== 0) return;
   const hq = w.hqBuilding?.kind === 'shelter' ? w.shelters[w.hqBuilding.id] : undefined;
-  if ((hq && hq.overrun) || (w.wards.length > 0 && heldWards(w).length === 0)) {
+  if ((hq && hq.overrun) || w.hqLives <= 0 || (w.wards.length > 0 && heldWards(w).length === 0)) {
     w.status = 'lost';
     w.say('run-lost', 'danger', 'The command post has fallen. The city is lost.');
     return;

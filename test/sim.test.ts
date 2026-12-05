@@ -343,6 +343,7 @@ describe('army', () => {
     for (const s of w.shelters) s.guards = 0;
     const z = w.spawnZombie(w.hq.x + 5, w.hq.y);
     z.speed = 0;
+    z.marchDone = true;
     const c = w.spawnCivilian(w.hq.x - 5, w.hq.y, 'home');
     c.speed = 0;
     assert.ok(sim.requestArmy('strike', w.hq.x, w.hq.y));
@@ -986,6 +987,37 @@ describe('outbreaks and routes', () => {
     for (const h of w.homes) if (!w.knownCells[h.cell] && h.residents === 0) h.residents = 5;
     run(sim, 60);
     assert.ok(w.homes.every((h) => !h.breached || w.knownCells[h.cell]), 'no home under the fog was broken into');
+  });
+
+  it('takes a life from the command post for each zombie that walks its route to the end', () => {
+    const sim = foggySim();
+    const w = sim.world;
+    sim.begin();
+    clearOutbreak(sim);
+    sim.surviveNight();
+    w.squads = [];
+    for (const s of w.shelters) s.guards = 0;
+    const route = routeFrom(w, w.grid.nearestOpen(w.grid.cellAt(w.hq.x + 60, w.hq.y), 8));
+    const z = w.spawnZombie(w.grid.centreX(route[0]), w.grid.centreY(route[0]));
+    z.march = route;
+    z.marchAt = 0;
+    const lives = w.hqLives;
+    run(sim, 60);
+    assert.ok(z.dead, 'it went in');
+    assert.equal(w.hqLives, lives - 1);
+  });
+
+  it('steps a zombie caught on something back onto its route', () => {
+    const sim = foggySim();
+    const w = sim.world;
+    startNight(sim);
+    const route = routeFrom(w, w.grid.nearestOpen(w.grid.cellAt(w.hq.x + 80, w.hq.y), 8));
+    const z = w.spawnZombie(w.grid.centreX(route[0]), w.grid.centreY(route[0]));
+    z.march = route;
+    z.marchAt = 0;
+    z.speed = 0;
+    run(sim, 6);
+    assert.ok((z.marchAt ?? 0) > 0, 'it moved on along the route');
   });
 
   it('ends the night once every one of the dead is down', () => {
