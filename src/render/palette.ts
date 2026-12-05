@@ -56,6 +56,8 @@ export const COLOR = {
   zombie: 0xff2d48,
   squad: 0x4ea8ff,
   selection: 0xffffff,
+  /** The UI's accent yellow (style.css `--accent`); the picked district's border and ground fill. */
+  accent: 0xe8de34,
   hq: 0xf2c94c,
   danger: 0xff4d4d,
   quarantine: 0xff4d4d,

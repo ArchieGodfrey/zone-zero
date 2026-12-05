@@ -15,7 +15,7 @@ import {
 import { CELL } from '../map/grid.ts';
 import type { MapData, RoadKind } from '../map/types.ts';
 import type { World } from '../game/core/world.ts';
-import { WORLD } from './palette.ts';
+import { COLOR, WORLD } from './palette.ts';
 import { Sketch } from './sketch.ts';
 
 const ROAD_WIDTH: Record<RoadKind, number> = { major: 11, minor: 7, local: 4.5, path: 1.8 };
@@ -23,8 +23,8 @@ const PAVEMENT_EXTRA: Record<RoadKind, number> = { major: 4, minor: 3.5, local: 
 const ROAD_ORDER: RoadKind[] = ['path', 'local', 'minor', 'major'];
 const OVERLAY_Z = 0.05;
 const SHADOW_OPACITY = 0.32;
-/** A faint wash of the selection colour laid over the district that is picked, on top of its own wash. */
-const SELECT_FILL: Rgba = [255, 255, 255, 36];
+/** The UI's accent yellow, washed over the district that is picked, on top of its own wash. */
+const SELECT_FILL: Rgba = [(COLOR.accent >> 16) & 0xff, (COLOR.accent >> 8) & 0xff, COLOR.accent & 0xff, 60];
 const NIGHT_GROUND = new Color(0x6a78a0);
 const WHITE = new Color(0xffffff);
 
