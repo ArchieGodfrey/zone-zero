@@ -11,20 +11,23 @@ export function trueInfection(w: World, d: District): number {
 }
 
 /**
- * What the response knows about a district: the sick there now, everyone who has turned, the
- * cases testing found, and the last test if it is recent.
+ * What the response knows about a district: the confirmed sick there now and those only unwell,
+ * everyone who has turned, the cases testing found, and the last test if it is recent.
  */
-export function reported(w: World, d: District): { sick: number; turned: number; cases: number; share: number | null } {
+export function reported(w: World, d: District): { sick: number; unwell: number; turned: number; cases: number; share: number | null } {
   const s = w.infection.byDistrict[d.id];
   const fresh = s.measuredAt >= 0 && w.t - s.measuredAt <= INFECTION.measurementSeconds;
-  const sick = peopleIn(w, d).sick;
-  return { sick, turned: s.turned, cases: sick + s.turned + s.found, share: fresh ? s.measured : null };
+  const p = peopleIn(w, d);
+  return { sick: p.confirmed, unwell: p.sick - p.confirmed, turned: s.turned, cases: p.confirmed + s.turned + s.found, share: fresh ? s.measured : null };
 }
 
-/** Tested clean, with nobody sick and none of the dead about: nothing known left to contain. */
+/**
+ * Tested clean, with nobody sick and none of the dead about: nothing known or hidden left to
+ * contain.
+ */
 export function isClear(w: World, d: District): boolean {
   const r = reported(w, d);
-  if (r.share === null || r.share > 0 || r.sick > 0) return false;
+  if (r.share === null || r.share > 0) return false;
   return !liveZombies(w).some((z) => {
     const cell = w.grid.cellAt(z.x, z.y);
     return cell >= 0 && w.city.districtOf[cell] === d.id;

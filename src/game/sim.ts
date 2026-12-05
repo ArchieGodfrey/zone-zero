@@ -15,12 +15,13 @@ import { zombies } from './features/zombies/feature.ts';
 import { virus } from './features/virus/feature.ts';
 import { transport } from './features/transport/feature.ts';
 import { scientists, sendScientist } from './features/scientists/feature.ts';
+import { testing } from './features/testing/feature.ts';
 
 /** Seconds of game time per tick: the sim always steps by this, whatever the frame rate. */
 export const TICK = 0.05;
 
 /** Set up in this order; ticked in this order (the city has no tick of its own). */
-const FEATURES: Feature[] = [city, zombies, virus, infection, measures, cure, squads, scientists, transport, campaign];
+const FEATURES: Feature[] = [city, zombies, virus, infection, measures, cure, squads, scientists, transport, testing, campaign];
 
 export type Action =
   | { kind: 'begin' }

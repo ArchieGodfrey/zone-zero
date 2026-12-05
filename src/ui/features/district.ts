@@ -4,7 +4,7 @@ import type { District } from '../../game/features/city/types.ts';
 import { CURE } from '../../game/features/cure/config.ts';
 import { isCured } from '../../game/features/cure/queries.ts';
 import { isClear, reported } from '../../game/features/infection/queries.ts';
-import { linesInto } from '../../game/features/transport/queries.ts';
+import { linesInto, outAndAbout } from '../../game/features/transport/queries.ts';
 import { TRANSPORT } from '../../game/features/transport/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
 import { fortifyCost, measuresOf, trustDrain } from '../../game/features/measures/queries.ts';
@@ -74,7 +74,8 @@ export class DistrictPanel {
         : `<b class="${r.share > CURE.controlBelow ? 'danger' : 'good'}">${percent(r.share)} infected</b> <span class="muted">(tested)</span>`;
     return `<header><h2>${esc(d.name)}</h2><button class="close" data-close aria-label="Close">×</button></header>
       <dl>
-        <dt>Sick now</dt><dd class="${r.sick ? 'warn' : ''}">${r.sick}</dd>
+        <dt>Confirmed sick</dt><dd class="${r.sick ? 'confirmed' : ''}" data-tip="Known cases: testing isolates them when they come in">${r.sick}</dd>
+        <dt>Unwell, untested</dt><dd class="${r.unwell ? 'unwell' : ''}" data-tip="Showing symptoms nobody has confirmed: testing will">${r.unwell}</dd>
         <dt>Turned so far</dt><dd class="${r.turned ? 'danger' : ''}">${r.turned}</dd>
         <dt>Infection</dt><dd>${infection}</dd>
         <dt>People</dt><dd>${(p.healthy + p.infected + p.sick).toLocaleString()}</dd>
@@ -99,7 +100,7 @@ export class DistrictPanel {
       const drain = trustDrain(w, d, on ? undefined : id);
       const cost = `<small class="trust-cost">Trust −${rate(spec.trust)}${on ? '' : drain > 0 ? ` · gone in ${duration(m.trust / drain)} with it on` : ''}</small>`;
       return `<button class="measure wide ${on ? 'on' : ''}" data-measure="${id}" data-on="${on ? 0 : 1}" ${!on && w.measures.authority < spec.start ? 'disabled' : ''}>
-        <b>${spec.name}</b><span>${esc(spec.blurb)}${cost}</span><em>${on ? `Running · ${spec.perSecond}/s · lift` : spec.start}</em></button>`;
+        <b>${spec.name}</b><span>${esc(spec.blurb)}${cost}</span><em>${on ? (id === 'quarantine' && m.sealedAt === null ? `Quarantining… ${outAndAbout(w, d)} still out` : `Running · ${spec.perSecond}/s · lift`) : spec.start}</em></button>`;
     }).join('');
     return `${this.advice(d)}<div class="measures one">${buttons}</div>
       <p class="hint">These run until lifted, costing authority as they go. Curfews and quarantines wear trust down; measures work only as well as people trust you.</p>`;
@@ -127,7 +128,8 @@ export class DistrictPanel {
     const w = this.sim.world;
     const m = measuresOf(w, d);
     if (!m.quarantine) return '';
-    if (isClear(w, d)) return '<p class="advice good"><b>No known cases.</b> Testing came back clean: safe to lift the quarantine.</p>';
+    if (m.quarantine && m.sealedAt === null) return '<p class="advice"><b>Quarantining…</b> Everyone is heading home; the border closes once they are in.</p>';
+    if (isClear(w, d)) return '<p class="advice good"><b>No cases left.</b> Testing came back clean: safe to lift the quarantine.</p>';
     if (m.trust < TRANSPORT.breakout.trustBelow) return '<p class="advice danger"><b>The quarantine is leaking.</b> Trust is too low to hold it: carloads are breaking out.</p>';
     return '';
   }

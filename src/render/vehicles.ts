@@ -4,6 +4,7 @@ import type { Point } from '../game/core/types.ts';
 import type { World } from '../game/core/world.ts';
 import type { Vehicle, VehicleKind } from '../game/features/transport/types.ts';
 import type { Counters } from './counters.ts';
+import { activeBooths } from '../game/features/testing/queries.ts';
 import { COLOR } from './palette.ts';
 
 /** Vehicles are drawn a little larger than life, like the figures, so they read from above. */
@@ -15,6 +16,9 @@ const BUS_COLOUR = new Color(0xc8352b);
 const TRAIN_COLOUR = new Color(0xb9c6da);
 const BREAKOUT_COLOUR = new Color(COLOR.quarantine);
 const SICK = new Color(COLOR.sick);
+const UNWELL = new Color(COLOR.unwell);
+const TESTING = new Color(COLOR.testing);
+const VISITOR_CAR = new Color(0xd8dde4);
 const SQUAD = new Color(COLOR.squad);
 /** Metres a helicopter flies above the rooftops. */
 const HELI_ALT_M = 28;
@@ -53,6 +57,14 @@ const MODELS: Record<VehicleKind, Part[]> = {
     [[CARRIAGE_M - 1, 0.3, 2.9], [0, 3.5, 0], 0.7],
   ],
 };
+
+/** A testing booth: a cabin with a barrier arm across the road. */
+const BOOTH: Part[] = [
+  [[2.6, 3.4, 2.6], [0, 1.7, -3.6], 1],
+  [[2.9, 0.6, 2.9], [0, 3.6, -3.6], 0.4],
+  [[0.35, 0.35, 7], [0.9, 1.4, 0], 1.2],
+  [[0.4, 1.4, 0.4], [0.9, 0.7, 3.4], 0.6],
+];
 
 /** A squad's helicopter: cabin, tail boom, fin and rotor. */
 const HELI: Part[] = [
@@ -119,6 +131,9 @@ export class Vehicles {
   /** Response teams on their way: a car on the roads, or a helicopter in the air. */
   private readonly squadCars: Fleet;
   private readonly helis: Fleet;
+  private readonly booths: Fleet;
+  /** People driving to a test centre. */
+  private readonly visitorCars: Fleet;
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
   private readonly up = new Vector3(0, 1, 0);
@@ -135,6 +150,8 @@ export class Vehicles {
     this.markers = new Fleet(parent, new BoxGeometry(1.2, 1.2, 1.2), new MeshBasicMaterial());
     this.squadCars = new Fleet(parent, voxels(MODELS.car), body);
     this.helis = new Fleet(parent, voxels(HELI), body);
+    this.booths = new Fleet(parent, voxels(BOOTH), body);
+    this.visitorCars = new Fleet(parent, voxels(MODELS.car), body);
   }
 
   /** Whether a squad is drawn as its vehicle rather than as soldiers on foot. */
@@ -145,13 +162,13 @@ export class Vehicles {
   sync(w: World, counters: Counters | null, zoom: number): void {
     const list = w.transport.vehicles;
     for (const f of Object.values(this.fleets)) f.begin(list.length * CARRIAGES);
-    this.markers.begin(list.length);
+    this.markers.begin(list.length + w.testing.visitors.length);
     for (const v of list) {
       if (v.dead) continue;
       const colour = colourOf(v);
       if (counters) {
         const [l, wd] = BLOCK_PX[v.kind];
-        counters.blocks.pushRect(v.x, v.y, v.heading, l / zoom, wd / zoom, v.sickAboard ? SICK : v.breakout ? BREAKOUT_COLOUR : BLOCK_COLOUR[v.kind]);
+        counters.blocks.pushRect(v.x, v.y, v.heading, l / zoom, wd / zoom, v.confirmed ? SICK : v.sickAboard ? UNWELL : v.breakout ? BREAKOUT_COLOUR : BLOCK_COLOUR[v.kind]);
         continue;
       }
       if (v.kind === 'train') {
@@ -166,7 +183,7 @@ export class Vehicles {
       }
       if (v.sickAboard) {
         this.place(v.x, v.y, v.heading, v.kind === 'car' ? 3.2 : 5);
-        this.markers.push(this.m, SICK);
+        this.markers.push(this.m, v.confirmed ? SICK : UNWELL);
       }
     }
     this.squadCars.begin(w.squads.list.length);
@@ -181,7 +198,33 @@ export class Vehicles {
         this.squadCars.push(this.m, SQUAD);
       }
     }
+    const booths = activeBooths(w);
+    this.booths.begin(booths.length);
+    for (const b of booths) {
+      if (counters) {
+        counters.blocks.pushRect(b.x, b.y, b.heading, 4 / zoom, 4 / zoom, TESTING);
+        continue;
+      }
+      this.place(b.x, b.y, b.heading);
+      this.booths.push(this.m, TESTING);
+    }
+    this.visitorCars.begin(w.testing.visitors.length);
+    for (const v of w.testing.visitors) {
+      if (v.dead || !v.driving) continue;
+      if (counters) {
+        counters.blocks.pushRect(v.x, v.y, v.heading, BLOCK_PX.car[0] / zoom, BLOCK_PX.car[1] / zoom, v.carries === 'confirmed' ? SICK : v.carries === 'unwell' ? UNWELL : BLOCK_COLOUR.car);
+        continue;
+      }
+      this.place(v.x, v.y, v.heading);
+      this.visitorCars.push(this.m, VISITOR_CAR);
+      if (v.carries === 'unwell' || v.carries === 'confirmed') {
+        this.place(v.x, v.y, v.heading, 3.2);
+        this.markers.push(this.m, v.carries === 'confirmed' ? SICK : UNWELL);
+      }
+    }
     const visible = counters === null;
+    this.booths.end(visible);
+    this.visitorCars.end(visible);
     for (const f of Object.values(this.fleets)) f.end(visible);
     this.markers.end(visible);
     this.squadCars.end(visible);

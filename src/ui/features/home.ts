@@ -1,5 +1,5 @@
 import type { Sim } from '../../game/sim.ts';
-import { headcount } from '../../game/features/city/queries.ts';
+import { confirmedIn, headcount } from '../../game/features/city/queries.ts';
 import type { Home } from '../../game/features/city/types.ts';
 import { CURE } from '../../game/features/cure/config.ts';
 import { knowsTurning } from '../../game/features/cure/queries.ts';
@@ -57,6 +57,7 @@ export class HomePanel {
     const auth = w.measures.authority;
     const people = headcount(h);
     const sick = h.ill.length;
+    const confirmed = confirmedIn(h);
     const longest = sick ? Math.max(...h.ill.map((i) => w.t - i.since)) : 0;
     // Nobody turns before the grace period ends, whatever their own clock says.
     const soonest = sick ? Math.max(Math.min(...h.ill.map((i) => i.turnsAt)), INFECTION.graceSeconds) - w.t : 0;
@@ -74,10 +75,13 @@ export class HomePanel {
     const terminate = clearing
       ? '<p class="danger"><b>A squad is on its way to clear it.</b></p>'
       : `<button class="measure wide harsh" data-terminate ${gone || auth < MEASURES.terminate.cost ? 'disabled' : ''}><b>${MEASURES.terminate.name}</b><span>A squad clears the house: everyone inside dies, sick or not.<small class="trust-cost">Trust in ${esc(d.name)} −${Math.round(MEASURES.terminate.trust * 100)}% at once</small></span><em>${MEASURES.terminate.cost}</em></button>`;
-    return `<header><h2>A sick household</h2><button class="close" data-close aria-label="Close">×</button></header>
+    const title = confirmed ? 'A sick household' : 'An unwell household';
+    return `<header><h2>${title}</h2><button class="close" data-close aria-label="Close">×</button></header>
       <p class="muted">${esc(capital(w.places.describe(h.x, h.y)))}, ${esc(d.name)}</p>
       <dl>
-        <dt>Sick</dt><dd class="${sick ? 'warn' : ''}">${sick} of ${people}</dd>
+        <dt>Confirmed sick</dt><dd class="${confirmed ? 'confirmed' : ''}">${confirmed}</dd>
+        <dt>Unwell, untested</dt><dd class="${sick - confirmed ? 'unwell' : ''}">${sick - confirmed}</dd>
+        <dt>Living here</dt><dd>${people}</dd>
         <dt>Sick for</dt><dd>${sick ? duration(longest) : '–'}</dd>
         <dt>Turns</dt><dd>${turns}</dd>
       </dl>

@@ -15,7 +15,13 @@ export function contactFactor(w: World, d: District): number {
 /** A quarantine holds while people trust it; below the unrest line, they slip through. */
 export function isSealed(w: World, d: District): boolean {
   const m = w.measures.byDistrict[d.id];
-  return m.quarantine && m.trust >= MEASURES.unrestBelow;
+  return m.quarantine && m.sealedAt !== null && m.trust >= MEASURES.unrestBelow;
+}
+
+/** A quarantine is ordered but people are still on their way home: the border is not yet closed. */
+export function isQuarantining(w: World, d: District): boolean {
+  const m = w.measures.byDistrict[d.id];
+  return m.quarantine && m.sealedAt === null;
 }
 
 export function averageTrust(w: World): number {

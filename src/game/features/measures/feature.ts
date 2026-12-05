@@ -1,9 +1,9 @@
 import type { Feature } from '../../core/feature.ts';
 import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
-import { hasRoom, headcount, homesIn, peopleIn } from '../city/queries.ts';
+import { hasRoom, headcount, homesIn } from '../city/queries.ts';
 import type { District, Home, Shelter } from '../city/types.ts';
-import { isolate } from '../infection/api.ts';
+import { outAndAbout } from '../transport/queries.ts';
 import { trueInfection } from '../infection/queries.ts';
 import { createSquad, damageSquad } from '../squads/api.ts';
 import { damageZombie } from '../zombies/api.ts';
@@ -24,7 +24,7 @@ export const measures: Feature = {
   init(w) {
     w.measures = {
       authority: MEASURES.startAuthority,
-      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, isolateCarry: 0 })),
+      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0 })),
       strikes: [],
       struck: 0,
     };
@@ -51,7 +51,8 @@ export const measures: Feature = {
       m.turnedSeen = turned;
       if (!m.curfew && !m.quarantine) m.trust += (MEASURES.restingTrust - m.trust) * MEASURES.trustRecovery * dt;
       m.trust = Math.max(0, Math.min(1, m.trust));
-      if (m.testing) test(w, d, dt);
+      if (m.testing) measure(w, d);
+      if (m.quarantine && m.sealedAt === null) seal(w, d);
     }
     const due = st.strikes.filter((s) => s.at <= w.t);
     if (due.length === 0) return;
@@ -60,19 +61,20 @@ export const measures: Feature = {
   },
 };
 
-/** Testing measures the true infection and isolates some of the cases it finds. */
-function test(w: World, d: District, dt: number): void {
-  const m = w.measures.byDistrict[d.id];
+/** Testing gives a running estimate of the true infection; finding and confirming cases is the testing feature's. */
+function measure(w: World, d: District): void {
   const s = w.infection.byDistrict[d.id];
   s.measured = trueInfection(w, d);
   s.measuredAt = w.t;
-  const p = peopleIn(w, d);
-  const cases = p.infected + p.sick;
-  m.isolateCarry += Math.min(cases, Math.max(cases * MEASURES.isolateRate, MEASURES.isolateFloor)) * m.trust * dt;
-  const n = Math.floor(m.isolateCarry);
-  if (n <= 0) return;
-  m.isolateCarry -= n;
-  s.found += isolate(w, d, n);
+}
+
+/** The border holds once everyone who was out is home, or once the wait runs out. */
+function seal(w: World, d: District): void {
+  const m = w.measures.byDistrict[d.id];
+  const out = outAndAbout(w, d);
+  if (out > 0 && w.t - m.orderedAt < MEASURES.sealWithinSeconds) return;
+  m.sealedAt = w.t;
+  w.say('measure', 'info', `${d.name} is sealed: the quarantine holds${out > 0 ? `, with ${out} still out` : ''}`, d, d.id);
 }
 
 export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): boolean {
@@ -81,7 +83,11 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): b
   const spec = MEASURES.standing[id];
   if (on && !spendAuthority(w, spec.start, spec.name)) return false;
   m[id] = on;
-  w.say('measure', 'info', `${spec.name} ${on ? 'ordered' : 'lifted'} in ${d.name}`, d, d.id);
+  if (id === 'quarantine') {
+    m.sealedAt = null;
+    m.orderedAt = w.t;
+  }
+  w.say('measure', 'info', id === 'quarantine' && on ? `Quarantine ordered in ${d.name}: everyone is heading home` : `${spec.name} ${on ? 'ordered' : 'lifted'} in ${d.name}`, d, d.id);
   return true;
 }
 

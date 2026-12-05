@@ -7,6 +7,8 @@ export const INFECTION = {
   crossShare: 0.12,
   /** Mean seconds from infection to falling sick, unseen. */
   incubationSeconds: 90,
+  /** How contagious a known case is, keeping away from others at home, against one nobody has confirmed. */
+  isolatedContagion: 0.15,
   /** How long each sick person has before they turn, at random between these. */
   sickSeconds: [90, 150] as [number, number],
   /** Nobody turns in the first this-many seconds: time to set up once the first sick are reported. */

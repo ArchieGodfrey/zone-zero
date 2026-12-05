@@ -41,6 +41,8 @@ export const HOME_TINT = {
   empty: 0xa2a6ae,
   breached: 0xb0483a,
   sick: 0x9be07a,
+  unwell: 0xf3c27c,
+  testCentre: 0x9fd8ff,
 };
 
 export const COLOR = {
@@ -54,7 +56,10 @@ export const COLOR = {
   testing: 0x7fd3ff,
   cured: 0x7bd88f,
   healthy: 0xf4f8ff,
-  sick: 0xd8ff3a,
+  /** Confirmed sick: tested, isolated at home. */
+  sick: 0x6cff5a,
+  /** Showing symptoms nobody has confirmed. */
+  unwell: 0xffb340,
   scientist: 0x5fe0d0,
 };
 

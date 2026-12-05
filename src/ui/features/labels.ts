@@ -3,7 +3,7 @@ import type { NameSign } from '../../render/names.ts';
 import type { Sim } from '../../game/sim.ts';
 import { isCured } from '../../game/features/cure/queries.ts';
 import { reported } from '../../game/features/infection/queries.ts';
-import { isSealed } from '../../game/features/measures/queries.ts';
+import { isQuarantining, isSealed } from '../../game/features/measures/queries.ts';
 import { linesInto } from '../../game/features/transport/queries.ts';
 import { percent } from '../dom.ts';
 
@@ -28,11 +28,12 @@ export class DistrictLabels {
     renderer.syncNames(
       w.city.districts.map((d): NameSign => {
         const r = reported(w, d);
-        const tone = isCured(w, d) ? 'cured' : isSealed(w, d) ? 'sealed' : r.cases > 0 ? 'cases' : 'quiet';
-        const parts = [r.sick ? `${r.sick} sick` : '', r.turned ? `${r.turned} turned` : '', r.share !== null ? `${percent(r.share)} tested` : ''].filter(Boolean);
+        const quarantining = isQuarantining(w, d);
+        const tone = isCured(w, d) ? 'cured' : isSealed(w, d) || quarantining ? 'sealed' : r.cases > 0 ? 'cases' : 'quiet';
+        const parts = [r.sick ? `${r.sick} sick` : '', r.unwell ? `${r.unwell} unwell` : '', r.turned ? `${r.turned} turned` : '', r.share !== null ? `${percent(r.share)} tested` : ''].filter(Boolean);
         const station = linesInto(w, d).some((l) => l.kind !== 'bus') ? 'Station · ' : '';
         const detail = station + (tone === 'cured' ? 'Cured' : parts.length ? parts.join(' · ') : 'No reports');
-        return { name: d.name, detail: tone === 'sealed' ? `Quarantined · ${detail}` : detail, tone, selected: selected === d.id };
+        return { name: d.name, detail: quarantining ? `Quarantining… · ${detail}` : tone === 'sealed' ? `Quarantined · ${detail}` : detail, tone, selected: selected === d.id };
       }),
     );
   }

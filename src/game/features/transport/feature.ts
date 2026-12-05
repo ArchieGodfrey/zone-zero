@@ -3,12 +3,13 @@ import { walkPath } from '../../core/movement.ts';
 import { findPath } from '../../core/pathfind.ts';
 import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
-import { headcount, peopleIn } from '../city/queries.ts';
+import { confirmedIn, headcount, peopleIn } from '../city/queries.ts';
 import type { District, Home } from '../city/types.ts';
 import { contactFactor, isSealed, trustOf } from '../measures/queries.ts';
 import { virusMod } from '../virus/queries.ts';
 import { TRANSPORT } from './config.ts';
 import { findLines } from './lines.ts';
+import { roadBetween } from './api.ts';
 import type { Line, Load, Vehicle, VehicleKind } from './types.ts';
 
 /**
@@ -64,6 +65,7 @@ function moveWalkers(w: World, dt: number): void {
 
 function setOutOnFoot(w: World, d: District, dt: number): void {
   const st = w.transport;
+  if (w.measures.byDistrict[d.id].quarantine) return;
   const p = peopleIn(w, d);
   const people = p.healthy + p.infected + p.sick;
   st.walkCarry[d.id] += ((TRANSPORT.walk.perThousand * people * contactFactor(w, d)) / 1000) * dt;
@@ -73,7 +75,8 @@ function setOutOnFoot(w: World, d: District, dt: number): void {
     const from = homeToLeave(w, d);
     if (!from) continue;
     const to = homeNear(w, d.id, from, TRANSPORT.walk.rangeM);
-    if (to) walk(w, d.id, from, to, w.rng.next() < from.ill.length / Math.max(1, headcount(from)));
+    // The confirmed stay isolated at home; those only unwell still go about.
+    if (to) walk(w, d.id, from, to, w.rng.next() < (from.ill.length - confirmedIn(from)) / Math.max(1, headcount(from)));
   }
 }
 
@@ -105,13 +108,13 @@ function homeNear(w: World, district: number, from: Point, range: number): Home 
 
 function drive(w: World, d: District, dt: number): void {
   const st = w.transport;
-  if (isSealed(w, d)) return;
+  if (w.measures.byDistrict[d.id].quarantine) return;
   const p = peopleIn(w, d);
   const people = p.healthy + p.infected + p.sick;
   if (people === 0) return;
   const rate = (TRANSPORT.drive.perThousand * people * contactFactor(w, d)) / 1000;
   for (const to of d.neighbours) {
-    if (isSealed(w, w.city.districts[to])) continue;
+    if (w.measures.byDistrict[to].quarantine) continue;
     const key = `${d.id},${to}`;
     let carry = (st.driveCarry.get(key) ?? 0) + rate * dt;
     while (carry >= 1) {
@@ -119,7 +122,7 @@ function drive(w: World, d: District, dt: number): void {
       const cars = st.vehicles.filter((v) => v.kind === 'car').length;
       const route = cars < TRANSPORT.drive.max ? roadBetween(w, d.id, to) : null;
       // A car carries a couple of people: the chance one is visibly sick.
-      if (route) addVehicle(w, 'car', route, d.id, to, null, w.rng.next() < (2 * p.sick) / people, false);
+      if (route) addVehicle(w, 'car', route, d.id, to, null, w.rng.next() < (2 * (p.sick - p.confirmed)) / people, false);
     }
     st.driveCarry.set(key, Math.min(carry, 1));
   }
@@ -128,7 +131,7 @@ function drive(w: World, d: District, dt: number): void {
 /** While a quarantine has lost the people's trust, a carload gets out now and then, taking whatever it carries with it. */
 function breakOut(w: World, d: District, dt: number): void {
   const st = w.transport;
-  if (!w.measures.byDistrict[d.id].quarantine || trustOf(w, d) >= TRANSPORT.breakout.trustBelow || d.neighbours.length === 0) {
+  if (!isSealedOrdered(w, d) || trustOf(w, d) >= TRANSPORT.breakout.trustBelow || d.neighbours.length === 0) {
     st.breakoutCarry[d.id] = 0;
     return;
   }
@@ -164,7 +167,7 @@ function takeAboard(w: World, h: Home, n: number): Load {
 }
 
 function addVehicle(w: World, kind: VehicleKind, route: Point[], from: number, to: number, load: Load | null, sickAboard: boolean, breakout: boolean): Vehicle {
-  const v: Vehicle = { id: w.newId(), x: route[0].x, y: route[0].y, dead: false, kind, route, at: 1, heading: 0, from, to, load, sickAboard, breakout, dwell: 0, leaving: false };
+  const v: Vehicle = { id: w.newId(), x: route[0].x, y: route[0].y, dead: false, kind, route, at: 1, heading: 0, from, to, load, sickAboard, breakout, checked: false, confirmed: false, dwell: 0, leaving: false };
   w.transport.vehicles.push(v);
   return v;
 }
@@ -287,19 +290,5 @@ function comeUp(w: World, line: Line, n: number): void {
   }
 }
 
-/** The street route between the middles of two neighbouring districts, found once and kept. */
-function roadBetween(w: World, a: number, b: number): Point[] | null {
-  const key = `${a},${b}`;
-  const known = w.transport.roads.get(key);
-  if (known !== undefined) return known;
-  const hub = (id: number) => {
-    const d = w.city.districts[id];
-    return w.grid.nearestOpen(w.grid.cellAt(d.x, d.y), 15);
-  };
-  const from = hub(a);
-  const to = hub(b);
-  const cells = from >= 0 && to >= 0 ? findPath(w.grid, from, to, false) : null;
-  const route = cells && cells.length > 0 ? [from, ...cells].map((c) => ({ x: w.grid.centreX(c), y: w.grid.centreY(c) })) : null;
-  w.transport.roads.set(key, route);
-  return route;
-}
+/** A quarantine that has taken hold, whether or not trust still holds it. */
+const isSealedOrdered = (w: World, d: District) => w.measures.byDistrict[d.id].quarantine && w.measures.byDistrict[d.id].sealedAt !== null;

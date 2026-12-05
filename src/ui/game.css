@@ -529,3 +529,10 @@ body:not(.playing) .district-labels {
   text-align: right;
   font-size: 12px;
 }
+
+.panel dd.unwell {
+  color: #ffb340;
+}
+.panel dd.confirmed {
+  color: #b8f03a;
+}

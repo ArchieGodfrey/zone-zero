@@ -14,14 +14,12 @@ export const MEASURES = {
   /** Below this trust, people slip across even a quarantined border. */
   unrestBelow: 0.3,
   standing: {
-    testing: { name: 'Testing', start: 20, perSecond: 0.3, trust: 0.001, blurb: 'Finds the hidden infection here, and isolates the cases it finds' },
+    testing: { name: 'Testing', start: 20, perSecond: 0.3, trust: 0.0015, blurb: 'Opens a test centre people visit, and booths on the roads out: confirms the sick and finds hidden cases' },
     curfew: { name: 'Curfew', start: 25, perSecond: 0.2, trust: 0.006, blurb: 'Halves contact inside the district' },
-    quarantine: { name: 'Quarantine', start: 50, perSecond: 0.4, trust: 0.005, blurb: 'Seals its borders: no spread, no people and no dead get across' },
+    quarantine: { name: 'Quarantine', start: 50, perSecond: 0.4, trust: 0.004, blurb: 'Sends everyone home, then seals its borders: no spread, no people and no dead get across' },
   } satisfies Record<MeasureId, { name: string; start: number; perSecond: number; trust: number; blurb: string }>,
-  /** Share of a district's infected and sick that testing isolates each second, at full trust. */
-  isolateRate: 0.03,
-  /** Cases a second testing isolates at least, at full trust, so a handful does not linger for minutes. */
-  isolateFloor: 0.2,
+  /** A quarantine holds once everyone out is home, or after this long whoever is still out. */
+  sealWithinSeconds: 20,
   /** How much contact a curfew takes away, at full trust. */
   curfewCut: 0.5,
   actions: {

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { peopleIn } from '../../src/game/features/city/queries.ts';
 import { MEASURES } from '../../src/game/features/measures/config.ts';
-import { contactFactor, isSealed } from '../../src/game/features/measures/queries.ts';
+import { contactFactor, isQuarantining, isSealed } from '../../src/game/features/measures/queries.ts';
+import { outAndAbout } from '../../src/game/features/transport/queries.ts';
 import { reported, trueInfection } from '../../src/game/features/infection/queries.ts';
 import { spawnZombie } from '../../src/game/features/zombies/api.ts';
 import { fallSick } from '../../src/game/features/infection/api.ts';
@@ -40,24 +41,36 @@ describe('standing measures', () => {
     const w = sim.world;
     const d = w.city.districts[0];
     sim.apply({ kind: 'measure', district: d.id, measure: 'quarantine', on: true });
+    run(sim, MEASURES.sealWithinSeconds + 1);
     assert.ok(isSealed(w, d));
     w.measures.byDistrict[d.id].trust = MEASURES.unrestBelow / 2;
     assert.ok(!isSealed(w, d));
   });
 
-  it('testing reveals the true infection and isolates cases, hidden and sick', () => {
+  it('a quarantine sends everyone home first, and holds once they are in', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    run(sim, 30);
+    const d = w.city.districts.find((x) => outAndAbout(w, x) > 0) ?? w.city.districts[0];
+    const out = new Set(w.transport.walkers.map((c) => c.id));
+    sim.apply({ kind: 'measure', district: d.id, measure: 'quarantine', on: true });
+    assert.ok(isQuarantining(w, d), 'quarantining while people are out');
+    assert.ok(!isSealed(w, d), 'the border is not closed yet');
+    run(sim, MEASURES.sealWithinSeconds + 1);
+    assert.ok(isSealed(w, d), 'sealed once they are home or the wait runs out');
+    assert.ok(w.transport.walkers.filter((c) => c.district === d.id).every((c) => out.has(c.id)), 'nobody new goes out');
+  });
+
+  it('testing gives a running estimate of the true infection', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     const home = occupiedHome(w);
     home.infected = 20;
-    fallSick(w, home, 5);
     const d = w.city.districts[home.district];
     sim.apply({ kind: 'measure', district: d.id, measure: 'testing', on: true });
     run(sim, 0.1);
     const r = reported(w, d);
     assert.ok(r.share !== null && Math.abs(r.share - trueInfection(w, d)) < 0.05);
-    run(sim, 10);
-    assert.ok(w.infection.byDistrict[d.id].found > 0);
   });
 });
 

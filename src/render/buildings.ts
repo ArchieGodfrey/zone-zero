@@ -1,3 +1,4 @@
+import { isTestCentre } from '../game/features/testing/queries.ts';
 import { BufferAttribute, BufferGeometry, Mesh, MeshLambertMaterial, ShapeUtils, Vector2, type Object3D, type Raycaster } from 'three';
 import { polygonCentroid } from '../map/geom.ts';
 import type { Pt } from '../map/types.ts';
@@ -83,7 +84,7 @@ export class Buildings {
     this.refreshedAt = now;
     let changed = false;
     for (const e of this.entries) {
-      const tint = e.kind === 'home' ? homeTint(w.city.homes[e.id]) : shelterTint(w.city.shelters[e.id]);
+      const tint = isTestCentre(w, e.kind, e.id) ? HOME_TINT.testCentre : e.kind === 'home' ? homeTint(w.city.homes[e.id]) : shelterTint(w.city.shelters[e.id]);
       const boost = selected && selected.kind === e.kind && selected.id === e.id ? 1.3 : 1;
       if (tint === e.tint && boost === e.boost) continue;
       e.tint = tint;
@@ -203,7 +204,8 @@ export function mix(a: number, b: number, t: number): number {
 
 function homeTint(h: Home): number {
   if (h.breached) return HOME_TINT.breached;
-  if (h.ill.length > 0) return HOME_TINT.sick;
+  if (h.ill.some((i) => i.confirmed)) return HOME_TINT.sick;
+  if (h.ill.length > 0) return HOME_TINT.unwell;
   if (h.residents + h.infected === 0) return HOME_TINT.empty;
   return HOME_TINT.occupied;
 }

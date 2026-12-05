@@ -20,6 +20,7 @@ import type { Sketch } from './sketch.ts';
 import { COLOR } from './palette.ts';
 import { Counters } from './counters.ts';
 import { Vehicles } from './vehicles.ts';
+import { activeBooths } from '../game/features/testing/queries.ts';
 
 const FIGURE_HEIGHT_M = 1.9;
 /** Figures never shrink below this many pixels tall, so crowds still read when zoomed out. */
@@ -35,7 +36,8 @@ const FORMATION_M = 1.3;
 const GHOST_OPACITY = 0.28;
 const SQUAD_COLOR = new Color(COLOR.squad);
 const HEALTHY_COLOR = new Color(COLOR.healthy);
-const SICK_COLOR = new Color(COLOR.sick);
+const UNWELL_COLOR = new Color(COLOR.unwell);
+const KNOWN_COLOR = new Color(COLOR.sick);
 const SCIENTIST_COLOR = new Color(COLOR.scientist);
 const SELECTED_COLOR = new Color(0xffffff);
 const ZOMBIE_COLOR = new Color(COLOR.zombie);
@@ -202,7 +204,7 @@ export class Agents {
     this.counters.begin(0, 0);
     this.counters.end();
     this.vehicles.sync(w, null, zoom);
-    this.people.begin(w.squads.list.length * 4 + w.transport.walkers.length + w.scientists.list.length);
+    this.people.begin(w.squads.list.length * 4 + w.transport.walkers.length + w.testing.visitors.length + w.scientists.list.length);
     this.zombies.begin(w.zombies.list.length + this.corpses.size);
     this.flags.begin(w.squads.list.length);
     const base = Math.min(MAX_SCALE, Math.max(BASE_SCALE, MIN_FIGURE_PX / (FIGURE_HEIGHT_M * zoom)));
@@ -229,7 +231,12 @@ export class Agents {
     }
     for (const c of w.transport.walkers) {
       if (c.dead) continue;
-      this.figure(this.people, c.id, c.x, c.y, c.heading, c.sick ? SLUMP : 0, base * (c.sick ? 0.95 : 1), animS, c.sick ? SICK_COLOR : HEALTHY_COLOR);
+      this.figure(this.people, c.id, c.x, c.y, c.heading, c.sick ? SLUMP : 0, base * (c.sick ? 0.95 : 1), animS, c.sick ? UNWELL_COLOR : HEALTHY_COLOR);
+    }
+    for (const v of w.testing.visitors) {
+      if (v.dead || v.driving) continue;
+      const ill = v.carries === 'unwell' || v.carries === 'confirmed';
+      this.figure(this.people, v.id, v.x, v.y, v.heading, ill ? SLUMP : 0, base, animS, v.carries === 'confirmed' ? KNOWN_COLOR : ill ? UNWELL_COLOR : HEALTHY_COLOR);
     }
     for (const s of w.scientists.list) {
       if (!s.dead) this.figure(this.people, s.id, s.x, s.y, s.heading, 0, base * 1.05, animS, SCIENTIST_COLOR);
@@ -252,13 +259,19 @@ export class Agents {
   private syncCounters(w: World, zoom: number, animS: number, selected: ReadonlySet<number>): void {
     const px = 1 / zoom;
     const { dots, darts } = this.counters;
-    this.counters.begin(w.transport.walkers.length + w.scientists.list.length + w.zombies.list.length, w.squads.list.length, w.transport.vehicles.length);
+    this.counters.begin(w.transport.walkers.length + w.testing.visitors.length + w.scientists.list.length + w.zombies.list.length, w.squads.list.length, w.transport.vehicles.length + w.testing.visitors.length + activeBooths(w).length);
     this.vehicles.sync(w, this.counters, zoom);
     const pulse = 1 + 0.25 * Math.sin(animS * 5);
     for (const c of w.transport.walkers) {
       if (c.dead) continue;
-      if (c.sick) dots.push(c.x, c.y, 0, COUNTER_PX.sick * pulse * px, SICK_COLOR);
+      if (c.sick) dots.push(c.x, c.y, 0, COUNTER_PX.sick * pulse * px, UNWELL_COLOR);
       else dots.push(c.x, c.y, 0, COUNTER_PX.healthy * px, HEALTHY_COLOR);
+    }
+    for (const v of w.testing.visitors) {
+      if (v.dead || v.driving) continue;
+      if (v.carries === 'confirmed') dots.push(v.x, v.y, 0, COUNTER_PX.sick * pulse * px, KNOWN_COLOR);
+      else if (v.carries === 'unwell') dots.push(v.x, v.y, 0, COUNTER_PX.sick * pulse * px, UNWELL_COLOR);
+      else dots.push(v.x, v.y, 0, COUNTER_PX.healthy * px, HEALTHY_COLOR);
     }
     for (const s of w.scientists.list) if (!s.dead) dots.push(s.x, s.y, 0, COUNTER_PX.scientist * px, SCIENTIST_COLOR);
     for (const z of w.zombies.list) if (!z.dead) dots.push(z.x, z.y, 0, COUNTER_PX.zombie * px, ZOMBIE_COLOR);

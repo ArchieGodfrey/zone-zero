@@ -3,6 +3,7 @@ import type { World } from '../../core/world.ts';
 import type { District } from '../city/types.ts';
 import { isCured } from '../cure/queries.ts';
 import { contactFactor, isSealed } from '../measures/queries.ts';
+import { borderFactor } from '../testing/queries.ts';
 import { virusMod } from '../virus/queries.ts';
 import { spawnZombie } from '../zombies/api.ts';
 import { bite, fallSick, healthyOf, infect, isOpen, placesByDistrict, weightedPick, type Place } from './api.ts';
@@ -77,7 +78,7 @@ function pressure(w: World, d: District, counts: Count[], rate: number): number 
     if (isSealed(w, nb) || isCured(w, nb)) continue;
     const o = counts[id];
     const theirs = o.healthy + o.spreaders;
-    if (theirs > 0) p += (INFECTION.crossShare * rate * contactFactor(w, nb) * o.spreaders * c.healthy) / theirs;
+    if (theirs > 0) p += (INFECTION.crossShare * borderFactor(w, d, nb) * rate * contactFactor(w, nb) * o.spreaders * c.healthy) / theirs;
   }
   return p;
 }
@@ -89,7 +90,8 @@ function count(here: Place[]): Count {
     c.sick += p.ill.length;
     if (!isOpen(p)) continue;
     c.healthy += healthyOf(p);
-    c.spreaders += p.infected + p.ill.length * INFECTION.sickContagion;
+    for (const i of p.ill) c.spreaders += INFECTION.sickContagion * (i.confirmed ? INFECTION.isolatedContagion : 1);
+    c.spreaders += p.infected;
   }
   return c;
 }

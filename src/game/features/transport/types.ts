@@ -34,6 +34,9 @@ export interface Vehicle extends Body {
   sickAboard: boolean;
   /** Breaking out of a quarantine: no border stops it. */
   breakout: boolean;
+  /** Checked at a testing booth; and whether that confirmed someone sick aboard. */
+  checked: boolean;
+  confirmed: boolean;
   /** Seconds left standing at its stop, once there, before it heads back out empty. */
   dwell: number;
   leaving: boolean;

@@ -12,9 +12,10 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
 1. **The infection spreads in three stages.**
    - **Hidden:** the infected carry it unseen and pass it to the people they live with, and more
      weakly to the districts next door.
-   - **Sick:** after a while they fall sick, which everyone can see. They are reported and are
-     more contagious. Each sick person has their own clock: when they fell sick, and when they
-     will turn.
+   - **Sick:** after a while they fall sick. Their symptoms show: they are **unwell** (amber),
+     not yet confirmed, and more contagious. A test confirms them. People bitten in plain sight,
+     and the first reported cases, are **known** (green) from the start and keep away from others.
+     Each sick person has their own clock: when they fell sick, and when they will turn.
    - **Turned:** when their time comes they break out as zombies and bite whoever is with them.
 
    The run opens with a few people sick in one district, reported, and a short grace period
@@ -37,16 +38,28 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      quarantined, they are turned away.
    - Vehicles are small voxel models; zoomed out they become blocks (squares for cars, bars for
      buses and trains). A vehicle with someone visibly sick aboard carries a green marker.
-   - Homes with sick people in them are tinted green.
+   - Homes with sick people in them are tinted amber (unwell) or green (known).
 3. **You respond, district by district.** Click a district's sign or any building in it. Its
    panel shows the sick, the turned, the tested infection and trust, with two tabs:
    - **Standing measures** run until lifted and cost authority while they run:
 
      | Measure    | Effect                                              | Trust                |
      |------------|-----------------------------------------------------|----------------------|
-     | Testing    | Finds hidden cases; isolates the cases it finds     | small cost           |
+     | Testing    | A test centre and booths on the roads out           | falls slowly         |
      | Curfew     | Halves contact inside the district                  | falls while it runs  |
-     | Quarantine | Seals its borders: no spread, no people, no dead    | falls fast           |
+     | Quarantine | Everyone home, then borders sealed                  | falls fast           |
+
+     - **Testing you can watch.** It turns a school, community centre or shop near the middle of
+       the district (or failing those its largest home) into a test centre, and puts booths on the
+       roads out. People come to the centre on foot, or by car from further away: more by day,
+       fewer under curfew or with little trust. Known cases, the unwell and people living with a
+       known case come most. Whoever tests positive is isolated, found (samples for the labs),
+       and a green ring marks their home; results come in grouped alerts. Booths check passing
+       cars and halve the spread over that border.
+     - **Quarantine takes hold.** Ordering it sends everyone home: the district shows
+       *Quarantining…* and the border stays open until they are in (at most 20 seconds).
+     - Each harsh measure shows how fast it drains trust and how long until trust is gone, or
+       until a quarantine starts to leak.
 
    - **Act now** has one-off actions:
      - **Response team**, sent on foot (20), by car (45) or by helicopter (90): you pay for speed.
@@ -84,10 +97,13 @@ the game rewards: quarantine and test a district with cases; lift the quarantine
 comes back clean, before trust runs out; test the districts where people come in from outside;
 send scientists to sick homes for samples.
 
-**How it looks.** Zoomed out, everyone is a counter on the map: white dots for people, larger
-pulsing yellow-green dots for the sick, red dots for the dead, blue darts for squads. A red haze
+**How it looks.** The city fades into haze at the map's edge. Zoomed out, everyone is a counter
+on the map: white dots for people, larger pulsing amber dots for the unwell and green for known
+cases, red dots for the dead, blue darts for squads. A red haze
 spreads over the ground wherever the dead gather. Up close they become figures: the dead hunched
-and lurching, the sick slumped, squads in a wedge behind a flag.
+and lurching, the sick slumped, squads in a wedge behind a flag; teams sent by car or helicopter
+ride in their vehicle until they arrive. Up close, the district signs give way to the card of the
+district in the middle of the view.
 
 **Later, optional: second waves.** A mode, off by default, for later in a run: once the cure has
 reached some districts, the virus comes back in a new strain through the stations, so testing at
@@ -113,7 +129,7 @@ src/
       feature.ts           the Feature interface: init(w), tick(w, dt)
       clock.ts events.ts rng.ts spatial.ts flowfield.ts pathfind.ts movement.ts places.ts types.ts
     features/<name>/       city, infection, virus, zombies, squads, scientists, transport,
-                           measures, cure, campaign
+                           testing, measures, cure, campaign
       types.ts             the feature's state and entities
       config.ts            every tunable it uses
       queries.ts           read-only questions other features and the UI may ask
@@ -143,7 +159,7 @@ panel in `ui/features/`, and add `test/features/<name>.test.ts`.
 ## Status
 
 Built: the core and all nine features, the district, hospital and home panels, signs, top bar,
-controls, hints and overlays. With nobody acting, York is lost in about 12 minutes. A scripted
-player that quarantines and tests, lifts once clean and tests the station districts holds York
-with almost no losses, even acting only once a minute. Still to do: a balance pass from
+controls, hints and overlays. With nobody acting, York is lost in about 13 minutes. A scripted
+player that quarantines and tests, lifts before trust runs out and tests the station districts
+wins York in about 30 minutes with 3–6% lost, acting every 10 or 60 seconds. Still to do: a balance pass from
 playtesting, second waves, and a mobile layout.

@@ -152,7 +152,7 @@ function strike(w: World, b: Building): void {
   const door = p.doors[0];
   for (let i = 0; i < turned; i++) spawnZombie(w, w.grid.centreX(door) + w.rng.range(-1.5, 1.5), w.grid.centreY(door) + w.rng.range(-1.5, 1.5));
   w.infection.byDistrict[p.district].turned += turned;
-  fallSick(w, p, caught - turned);
+  fallSick(w, p, caught - turned, true);
   if (b.kind === 'home') {
     b.home.breached = true;
     b.home.residents = 0;

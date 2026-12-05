@@ -15,8 +15,13 @@ export interface DistrictMeasures {
   trust: number;
   /** Turned cases seen so far, to notice new ones. */
   turnedSeen: number;
-  /** Fractions of an isolated case carried to the next tick. */
-  isolateCarry: number;
+  /**
+   * Once a quarantine is ordered, people out and about head home first: the border holds only
+   * from this time on. Null while they are still on their way, or with no quarantine.
+   */
+  sealedAt: number | null;
+  /** When the quarantine was ordered. */
+  orderedAt: number;
 }
 
 export interface Strike extends Point {

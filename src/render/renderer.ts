@@ -14,6 +14,7 @@ import { CameraRig } from './camera.ts';
 import { Ground, type Rgba } from './ground.ts';
 import { COLOR } from './palette.ts';
 import { fogEdges } from './edgefog.ts';
+import { TESTING } from '../game/features/testing/config.ts';
 import { Sketch } from './sketch.ts';
 import { Trees } from './trees.ts';
 
@@ -185,6 +186,11 @@ export class Renderer {
       }
     }
     this.agents.drawStains(marks, this.animMs / 1000);
+    // A positive test: a green ring spreading from the home, fading as it goes.
+    for (const p of w.testing.positivesAt) {
+      const age = (w.t - p.t) / TESTING.markSeconds;
+      marks.ring(p.x, p.y, 6 + 18 * age, 0.3, Math.max(1.5, 3 * px), COLOR.sick, 0.9 * (1 - age));
+    }
     this.drawBreaches(w, now, px);
     this.drawTools(w, view, now, px);
     for (const shot of w.squads.shots) overhead.segment(shot.x0, shot.y0, shot.x1, shot.y1, 1.4, Math.max(0.6, 1.5 * px), 0xfff2b0, 0.9);

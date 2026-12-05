@@ -35,7 +35,7 @@ export class Toasts {
     const fresh = w.events.entries.filter((e) => e.seq > this.seen);
     if (fresh.length === 0) return;
     this.seen = w.events.latestSeq;
-    for (const e of fresh) if (e.severity === 'danger' || e.severity === 'good' || e.kind === 'measure' || e.kind === 'breach' || e.kind === 'squad' || e.kind === 'breakout' || e.kind === 'scientist') this.show(e);
+    for (const e of fresh) if (e.severity === 'danger' || e.severity === 'good' || e.kind === 'measure' || e.kind === 'breach' || e.kind === 'squad' || e.kind === 'breakout' || e.kind === 'scientist' || e.kind === 'test') this.show(e);
   }
 
   private show(e: GameEvent): void {

@@ -62,7 +62,7 @@ only downloads a daily live if its map is missing (e.g. when running locally).
 | Shift+click · Shift+drag | Add a squad to the selection · box-select squads |
 | Right-click | Send the selected squads there |
 | Space | Begin, then pause (the speed buttons are in the top bar) |
-| Click a green (sick) home | Its card: send a scientist for samples, or terminate it |
+| Click an amber or green (sick) home | Its card: send a scientist for samples, or terminate it |
 | Esc | Deselect |
 
 Click a message at the top of the screen to fly to where it happened. Runs are deterministic: the
@@ -75,7 +75,7 @@ See [DESIGN.md](DESIGN.md#architecture). In short:
 ```
 src/game/core/       machinery with no game rules: world, clock, events, pathfinding, movement
 src/game/features/   one folder per system (city, infection, virus, zombies, squads,
-                     scientists, transport, measures, cure, campaign), each with its own types,
+                     scientists, transport, testing, measures, cure, campaign), each with its own types,
                      config, queries and feature (init + tick)
 src/game/sim.ts      the composition root: the features in order, and the actions the UI can take
 src/render/          three.js: camera, ground and district wash, buildings, figures, trees

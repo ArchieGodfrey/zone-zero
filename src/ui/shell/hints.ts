@@ -52,7 +52,7 @@ export class Hints {
       this.offer({
         id: 'first-report',
         title: 'Contain it, then find it',
-        text: `People have fallen sick in ${w.city.districts[origin].name}. Quarantine the district so it cannot spread, and test it to find the cases nobody can see yet.`,
+        text: `People have fallen sick in ${w.city.districts[origin].name}. Quarantine the district so it cannot spread, and test it: amber people are unwell, green are known cases, and testing isolates them and finds the cases nobody can see yet.`,
         district: origin,
       });
     }
@@ -79,7 +79,7 @@ export class Hints {
       this.offer({
         id: 'sick-home',
         title: 'Sample the sick',
-        text: 'Homes with sick people in them show green. Open one to send a scientist for samples: the labs need them for the cure, and to learn how long the sick have left.',
+        text: 'Homes with sick people show amber (unwell) or green (confirmed). Open one to send a scientist for samples: the labs need them for the cure, and to learn how long the sick have left.',
         home: sickHome.id,
       });
     }

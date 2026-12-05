@@ -9,10 +9,14 @@ export interface District {
   neighbours: number[];
 }
 
-/** Someone who has fallen sick: since when, and when they will turn. */
+/**
+ * Someone who has fallen sick: since when, and when they will turn. Their symptoms show; only a
+ * test (or being bitten in plain sight) confirms it, and the confirmed are isolated at home.
+ */
 export interface Illness {
   since: number;
   turnsAt: number;
+  confirmed: boolean;
 }
 
 export interface Home {

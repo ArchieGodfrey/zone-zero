@@ -1,5 +1,5 @@
 import type { World } from '../../core/world.ts';
-import type { District, Home, Shelter } from '../city/types.ts';
+import type { Home, Shelter } from '../city/types.ts';
 import { virusMod } from '../virus/queries.ts';
 import { INFECTION } from './config.ts';
 
@@ -26,30 +26,25 @@ export function infect(p: Place, n: number): void {
   p.infected += takeHealthy(p, n);
 }
 
-/** People in a place fall sick, each with their own time to turn. */
-export function fallSick(w: World, p: Place, n: number): void {
+/** People in a place fall sick, each with their own time to turn; `confirmed` if it happened where everyone could see. */
+export function fallSick(w: World, p: Place, n: number, confirmed = false): void {
   const pace = INFECTION_PACE(w);
-  for (let i = 0; i < n; i++) p.ill.push({ since: w.t, turnsAt: w.t + w.rng.range(...INFECTION.sickSeconds) * pace });
+  for (let i = 0; i < n; i++) p.ill.push({ since: w.t, turnsAt: w.t + w.rng.range(...INFECTION.sickSeconds) * pace, confirmed });
 }
 
-/** Healthy people in a place are bitten: they know, and fall sick at once. */
+/** Healthy people in a place are bitten: everyone knows, and they fall sick at once. */
 export function bite(w: World, p: Place, n: number): void {
-  fallSick(w, p, takeHealthy(p, n));
+  fallSick(w, p, takeHealthy(p, n), true);
 }
 
-/** Takes up to `n` infected or sick people out of a district, as testing isolates them; returns how many. */
-export function isolate(w: World, d: District, n: number): number {
-  let done = 0;
-  const here = placesByDistrict(w)[d.id];
-  while (done < n) {
-    const p = weightedPick(w, here, (x) => x.infected + x.ill.length);
-    if (!p) break;
-    if (p.ill.length > 0) p.ill.shift();
-    else p.infected--;
-    done++;
-  }
-  return done;
+/** A test confirms one sick person in a place who was only unwell; false if there was none. */
+export function confirmOne(p: Place): boolean {
+  const i = p.ill.find((x) => !x.confirmed);
+  if (!i) return false;
+  i.confirmed = true;
+  return true;
 }
+
 
 export function placesByDistrict(w: World): Place[][] {
   const out: Place[][] = w.city.districts.map(() => []);
