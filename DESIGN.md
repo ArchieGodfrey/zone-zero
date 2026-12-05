@@ -51,8 +51,9 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      the view point towards them, one per direction with a count, and take you there.
    - A vehicle's colour is the health of who is aboard and nothing else: white, amber for the
      unwell, green for known cases.
-3. **You respond, district by district.** Click a district's sign or any building in it. Its
-   card, on the right, shows the sick, the turned, the tested infection and trust, and its
+3. **You respond, district by district.** Click a district's sign, any building in it, or anywhere
+   on its ground: the district takes a faint fill across the land. Its card, on the right, shows
+   the sick, the turned, the tested infection and trust, and its
    **standing measures**. They are free to start and cost authority while they run:
 
      | Measure    | Effect                                              | Trust                |
@@ -80,7 +81,8 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      seconds or so, taking whoever is in it (infection included) to a neighbouring district. The
      panel says so, and says when testing has come back clean and the quarantine is safe to lift.
 
-   Empty ground deselects everything. Selected squads can be moved with right-click. Each
+   Clicking the ground toggles the district under it; ground outside every district deselects
+   everything. Selected squads can be moved with right-click. Each
    district under attack raises one alert a minute, with **Send a team by car**.
 4. **The command menu, on the left,** runs the efforts that span the whole city. It carries the
    city's name and the day and time (there is no other clock), and three large tabs; folded

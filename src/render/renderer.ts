@@ -125,6 +125,8 @@ export class Renderer {
   /** The minute the sun is drawn at, eased towards the clock; -1 until first lit. */
   private sunMinute = -1;
   private paintedAt = -Infinity;
+  /** The district the overlay was last washed with, so picking one repaints it at once. */
+  private paintedSelected: number | null = null;
   private bordersKey = '';
 
   constructor(stage: HTMLElement, w: World) {
@@ -169,9 +171,10 @@ export class Renderer {
     this.rig.update();
     const now = performance.now();
     this.light(w);
-    if (now - this.paintedAt > PAINT_MS) {
+    if (now - this.paintedAt > PAINT_MS || this.paintedSelected !== view.district) {
       this.paintedAt = now;
-      this.ground.paintDistricts(w, (id) => this.wash(w, id));
+      this.paintedSelected = view.district;
+      this.ground.paintDistricts(w, (id) => this.wash(w, id), view.district);
     }
     this.drawBorders(w, view.district);
     this.names.scaleFor(this.zoom);
@@ -263,6 +266,15 @@ export class Renderer {
   /** The district whose sign is under a screen point, if any. */
   nameAt(px: number, py: number): number | undefined {
     return this.names.pick(this.rig.ray(px, py));
+  }
+
+  /** The district under a screen point, read off the ground itself; undefined where no district covers it. */
+  districtAt(px: number, py: number): number | undefined {
+    const g = this.rig.toGround(px, py);
+    const cell = this.world.grid.cellAt(g.x, g.y);
+    if (cell < 0) return undefined;
+    const d = this.world.city.districtOf[cell];
+    return d >= 0 ? d : undefined;
   }
 
   /** What a district looks like from what you know: red with its reported infection, green once cured. */

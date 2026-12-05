@@ -15,7 +15,8 @@ type Drag = { button: 0 | 2; x: number; y: number; lastX: number; lastY: number;
  * Mouse, touch and keys: left-drag pans, the wheel or a pinch zooms, right-drag turns and tilts.
  * A click selects a squad, one of the dead (the Army tab), a building or a district; right-click sends the selected squads there;
  * Shift-drag boxes squads. A district's sign or any building in it selects the district (a
- * hospital, or a home with sick people in it, opens its own card); empty ground lets go of everything.
+ * hospital, or a home with sick people in it, opens its own card); clicking the ground inside a
+ * district toggles its selection, and ground outside every district lets go of everything.
  */
 export class Controls {
   private readonly renderer: Renderer;
@@ -125,7 +126,7 @@ export class Controls {
     if (before > 0) this.renderer.zoomAt((e.clientX + other.x) / 2, (e.clientY + other.y) / 2, after / before);
   }
 
-  /** A squad under the pointer; else a district's sign or a building (a hospital or a sick home opens its own card); else nothing. */
+  /** A squad under the pointer; else a district's sign or a building (a hospital or a sick home opens its own card); else the ground's district, toggled. */
   private click(px: number, py: number, add: boolean): void {
     const squad = this.squadAt(px, py);
     if (squad !== undefined) {
@@ -149,7 +150,7 @@ export class Controls {
     }
     const sign = this.renderer.nameAt(px, py);
     if (sign !== undefined) {
-      this.selection.selectDistrict(sign);
+      this.toggleDistrict(sign);
       return;
     }
     const w = this.sim.world;
@@ -167,7 +168,18 @@ export class Controls {
       this.selection.selectDistrict(place.district);
       return;
     }
+    const ground = this.renderer.districtAt(px, py);
+    if (ground !== undefined) {
+      this.toggleDistrict(ground);
+      return;
+    }
     this.selection.clear();
+  }
+
+  /** Clicking the district you have picked lets go of it; clicking any other picks this one. */
+  private toggleDistrict(id: number): void {
+    if (this.selection.district === id) this.selection.clear();
+    else this.selection.selectDistrict(id);
   }
 
   private order(px: number, py: number): void {

@@ -23,6 +23,8 @@ const PAVEMENT_EXTRA: Record<RoadKind, number> = { major: 4, minor: 3.5, local: 
 const ROAD_ORDER: RoadKind[] = ['path', 'local', 'minor', 'major'];
 const OVERLAY_Z = 0.05;
 const SHADOW_OPACITY = 0.32;
+/** A faint wash of the selection colour laid over the district that is picked, on top of its own wash. */
+const SELECT_FILL: Rgba = [255, 255, 255, 36];
 const NIGHT_GROUND = new Color(0x6a78a0);
 const WHITE = new Color(0xffffff);
 
@@ -76,9 +78,10 @@ export class Ground {
     (this.map.mesh.material as MeshBasicMaterial).color.copy(WHITE).lerp(NIGHT_GROUND, dark);
   }
 
-  /** Washes every cell in its district's colour (cells in no district stay clear). */
-  paintDistricts(w: World, colourOf: (district: number) => Rgba): void {
+  /** Washes every cell in its district's colour (cells in no district stay clear); the selected district also takes a faint fill. */
+  paintDistricts(w: World, colourOf: (district: number) => Rgba, selected: number | null): void {
     const colours = w.city.districts.map((d) => colourOf(d.id));
+    if (selected !== null) colours[selected] = over(colours[selected], SELECT_FILL);
     const of = w.city.districtOf;
     const px = this.pixels;
     for (let i = 0; i < of.length; i++) {
@@ -88,6 +91,21 @@ export class Ground {
     }
     this.overlay.needsUpdate = true;
   }
+}
+
+/** Lays `fill` over `base`, blended the way the two layers blend once drawn on the map. */
+function over(base: Rgba, fill: Rgba): Rgba {
+  const fa = fill[3] / 255;
+  const ba = base[3] / 255;
+  const a = fa + ba * (1 - fa);
+  if (a <= 0) return base;
+  const k = (ba * (1 - fa)) / a;
+  return [
+    Math.round(fill[0] * fa + base[0] * k),
+    Math.round(fill[1] * fa + base[1] * k),
+    Math.round(fill[2] * fa + base[2] * k),
+    Math.round(a * 255),
+  ];
 }
 
 function gridQuad(width: number, depth: number, y: number): BufferGeometry {
