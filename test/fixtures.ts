@@ -19,9 +19,13 @@ const square = (cx: number, cy: number, half: number): Pt[] => [
  */
 export function gridTown(size = 600, outskirts = false, railway = false): MapData {
   const roads: Road[] = [];
+  // Each street has a point at every crossing, so the streets join there as real junctions do.
+  const along: number[] = [0];
+  for (let v = BLOCK / 2; v < size; v += BLOCK) along.push(v);
+  along.push(size);
   for (let v = BLOCK / 2; v < size; v += BLOCK) {
-    roads.push({ kind: 'minor', pts: [[v, 0], [v, size]], name: `North Street ${v}` });
-    roads.push({ kind: 'minor', pts: [[0, v], [size, v]], name: `East Street ${v}` });
+    roads.push({ kind: 'minor', pts: along.map((u): Pt => [v, u]), name: `North Street ${v}` });
+    roads.push({ kind: 'minor', pts: along.map((u): Pt => [u, v]), name: `East Street ${v}` });
   }
   const middle = Math.floor(size / BLOCK / 2) * BLOCK;
   const special = new Map<string, { poi: PoiKind; name: string }>([

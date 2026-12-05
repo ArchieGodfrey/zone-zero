@@ -49,8 +49,8 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      they stand out more the further you zoom out; it goes once a scientist or a squad is sent.
      Clicking the bubble opens the home. When such homes are out of view, arrows at the edge of
      the view point towards them, one per direction with a count, and take you there.
-   - A vehicle takes the colour of who is aboard: amber for the unwell, green once a booth
-     confirms them, red for a breakout.
+   - A vehicle's colour is the health of who is aboard and nothing else: white, amber for the
+     unwell, green for known cases.
 3. **You respond, district by district.** Click a district's sign or any building in it. Its
    card, on the right, shows the sick, the turned, the tested infection and trust, and its
    **standing measures**. They are free to start and cost authority while they run:
@@ -69,7 +69,7 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
        and a green ring marks their home; results come in grouped alerts. Booths check passing
        cars and halve the spread over that border.
      - **Quarantine takes hold.** Ordering it sends everyone home: the district shows
-       *Quarantining…* and the border stays open until they are in (at most 20 seconds).
+       *Quarantining…* and the border stays open until they are in (at most 40 seconds).
      - Each one shows *On* or *Off*, what it costs in trust an in-game hour, and the clock time
        trust will run out (or a quarantine start to leak). A row under it lifts it automatically
        when trust falls to 50%, 25%, 10% or 0%; clicking the rest of the row stops that.
@@ -83,7 +83,9 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    Empty ground deselects everything. Selected squads can be moved with right-click. Each
    district under attack raises one alert a minute, with **Send a team by car**.
 4. **The command menu, on the left,** runs the efforts that span the whole city. It carries the
-   city's name and the time, and three large tabs (keys 1, 2, 3); a dot on a tab means something
+   city's name and the day and time (there is no other clock), and three large tabs; folded
+   away, it becomes a slim rail on the left edge with the tabs stacked. Speed sits on its own at
+   the top in the middle, and the run's standing on its own at the top right. The tabs answer to keys 1, 2, 3; a dot on a tab means something
    there wants you. Each tab has its own currency, earned by doing its job:
    - **Cure** (research, from samples): the cure bar with its milestones. At 25%, 50% and 75%
      the labs make a **breakthrough** and you pick one of two, shown as a vertical track with
@@ -117,8 +119,11 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    labs have studied enough samples, how long until the first of them turns. Two actions:
    - While a home is open, anyone on the way to it shows their route: a scientist's walk, a
      squad's drive. An action already taken shows as a button held down.
-   - **Send a scientist (10):** walks from the nearest hospital (or the command post), takes
-     samples from the sick and walks them back for the labs. The dead can catch them.
+   - **Send a scientist (10):** drives from the nearest hospital (or the command post), takes
+     samples at the door and drives them back for the labs. Safe in the van; on foot at the door,
+     the dead can catch them.
+   - **Add a stop (4):** offered instead when a scientist already out has calls in the same
+     district: they call here too. More samples per trip, but back at the hospital later.
    - **Terminate (30):** a squad drives there and clears the house. Everyone inside dies, sick or
      not, and trust in the district falls hard.
 7. **Research the cure at a hospital.** When the first samples come in, an alert says so and

@@ -20,7 +20,7 @@ describe('scientists', () => {
     assert.ok(w.cure.samples > before, 'the labs have more samples');
   });
 
-  it('can be caught by the dead', () => {
+  it('are safe in the van, and can be caught on foot at the door', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     const home = occupiedHome(w);
@@ -30,7 +30,27 @@ describe('scientists', () => {
     const z = spawnZombie(w, s.x, s.y);
     z.hp = Infinity;
     run(sim, 1);
-    assert.equal(w.scientists.list.length, 0);
-    assert.equal(w.scientists.lost, 1);
+    assert.equal(w.scientists.list.length, 1, 'driving: the dead cannot get at them');
+    for (let t = 0; t < 600 && s.phase !== 'sampling'; t++) run(sim, 0.1);
+    const at = spawnZombie(w, s.x, s.y);
+    at.hp = Infinity;
+    run(sim, 0.1);
+    assert.equal(w.scientists.lost, 1, 'at the door they were caught');
+  });
+
+  it('can call at more homes on one trip: more samples, back later', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const homes = w.city.homes.filter((h) => h.residents > 2 && h.district === occupiedHome(w).district).slice(0, 2);
+    for (const h of homes) {
+      fallSick(w, h, 2);
+      h.ill.forEach((i) => (i.turnsAt = Infinity));
+    }
+    sim.apply({ kind: 'scientist', home: homes[0].id });
+    const s = w.scientists.list[0];
+    assert.ok(sim.apply({ kind: 'scientist-stop', scientist: s.id, home: homes[1].id }));
+    assert.deepEqual(s.stops, [homes[0].id, homes[1].id]);
+    for (let t = 0; t < 900 && w.scientists.list.length > 0; t++) run(sim, 1);
+    assert.equal(w.scientists.delivered, 2 * 2 * 2, 'samples from both homes');
   });
 });

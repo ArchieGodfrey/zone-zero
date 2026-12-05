@@ -21,7 +21,7 @@ export const MEASURES = {
   /** Trust levels a standing measure can be set to lift itself at. */
   autoLiftAt: [0.5, 0.25, 0.1, 0],
   /** A quarantine holds once everyone out is home, or after this long whoever is still out. */
-  sealWithinSeconds: 20,
+  sealWithinSeconds: 40,
   /** How much contact a curfew takes away, at full trust. */
   curfewCut: 0.5,
   actions: {

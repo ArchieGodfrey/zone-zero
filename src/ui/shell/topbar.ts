@@ -1,4 +1,3 @@
-import { clockText, dayIndex } from '../../game/core/clock.ts';
 import type { Sim } from '../../game/sim.ts';
 import { lostShare } from '../../game/features/campaign/queries.ts';
 import { CAMPAIGN } from '../../game/features/campaign/config.ts';
@@ -12,8 +11,9 @@ const REFRESH_MS = 250;
 export const SPEEDS = [0, 1, 2, 4] as const;
 
 /**
- * The top bar: the clock and game speed, then how the run stands against what ends it (the city
- * lost, trust), what you have to spend (authority), and the cure.
+ * The controls along the top: game speed in the middle, and on the right how the run stands
+ * against what ends it (the city lost, trust), what you have to spend (authority), and the cure.
+ * The day and time are on the command menu.
  */
 export class TopBar {
   private readonly sim: Sim;
@@ -39,7 +39,6 @@ export class TopBar {
     if (now - this.refreshedAt < REFRESH_MS) return;
     this.refreshedAt = now;
     const w = this.sim.world;
-    el('clock').textContent = `Day ${dayIndex(w) + 1} · ${clockText(w)}`;
     for (const b of document.querySelectorAll<HTMLElement>('[data-speed]')) b.classList.toggle('active', Number(b.dataset.speed) === this.speed);
     const lost = lostShare(w);
     const trust = averageTrust(w);

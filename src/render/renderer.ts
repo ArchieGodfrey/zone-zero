@@ -1,5 +1,5 @@
 import { Color, DirectionalLight, HemisphereLight, LinearSRGBColorSpace, PCFSoftShadowMap, Scene, WebGLRenderer } from 'three';
-import { minuteOfDay } from '../game/core/clock.ts';
+import { elapsedMinutes, START_MINUTE } from '../game/core/clock.ts';
 import type { World } from '../game/core/world.ts';
 import { isCured } from '../game/features/cure/queries.ts';
 import { reported } from '../game/features/infection/queries.ts';
@@ -34,6 +34,9 @@ export interface View {
 
 /** How far in from the map's edge the haze reaches. */
 const EDGE_FOG_M = 160;
+/** Each frame the sun closes this share of the gap to the clock; a gap this big (a replay, a jump) it skips. */
+const SUN_EASE = 0.15;
+const SUN_SNAP_MIN = 30;
 /** Ways in from outside, drawn for the selected district: railways and underground stations, and buses. */
 const ROUTE_COLOUR = { train: 0xc9b8ff, bus: 0xff8a52 };
 /** The mist the city fades into at its edges, and the sky beyond it. */
@@ -119,6 +122,8 @@ export class Renderer {
   /** Real time that only runs while the game does, for animation. */
   private animMs = 0;
   private readonly haze = HAZE_DAY.clone();
+  /** The minute the sun is drawn at, eased towards the clock; -1 until first lit. */
+  private sunMinute = -1;
   private paintedAt = -Infinity;
   private bordersKey = '';
 
@@ -326,8 +331,11 @@ export class Renderer {
   /** Whoever is on their way to the selected home: a scientist's walk, a squad's drive. */
   private drawComing(w: World, home: number, overhead: Sketch, marks: Sketch, px: number): void {
     for (const s of w.scientists.list) {
-      if (s.dead || s.home !== home || !s.path) continue;
-      const pts: Pt[] = [[s.x, s.y], ...s.path.slice(s.pathAt).map((c) => [w.grid.centreX(c), w.grid.centreY(c)] as Pt)];
+      if (s.dead || s.phase === 'back' || s.stops.indexOf(home) < s.stop) continue;
+      const leg = s.route ? s.route.slice(s.at).map((p) => [p.x, p.y] as Pt) : (s.path ?? []).slice(s.pathAt).map((c) => [w.grid.centreX(c), w.grid.centreY(c)] as Pt);
+      // Calls still to come before this one, as straight hops from door to door.
+      const later = s.stops.slice(s.stop + 1, s.stops.indexOf(home) + 1).map((id) => [w.city.homes[id].x, w.city.homes[id].y] as Pt);
+      const pts: Pt[] = [[s.x, s.y], ...leg, ...later];
       if (pts.length > 1) overhead.line(pts, 0.4, Math.max(1.5, 3 * px), COLOR.scientist, 0.9, false, false);
       marks.ring(s.x, s.y, 5, 0.3, 2.5 * px, COLOR.scientist, 0.95, 20);
     }
@@ -495,7 +503,11 @@ export class Renderer {
   private light(w: World): void {
     // Night is only a tint: nothing is hidden by the dark.
     const dark = w.dark * NIGHT_SHADE;
-    const sky = skyAt(minuteOfDay(w));
+    // The sim moves in ticks and the clock in whole minutes; the sun eases along between them, so
+    // long low shadows at dawn and dusk sweep rather than jump.
+    const target = START_MINUTE + elapsedMinutes(w);
+    this.sunMinute = this.sunMinute < 0 || Math.abs(target - this.sunMinute) > SUN_SNAP_MIN ? target : this.sunMinute + (target - this.sunMinute) * SUN_EASE;
+    const sky = skyAt(this.sunMinute % 1440);
     const fade = Math.min(1, Math.sin(sky.elevation) / Math.sin(HORIZON_FADE_RAD));
     const low = Math.min(1, sky.elevation / LOW_SUN_RAD);
     if (sky.moon) {
@@ -512,7 +524,10 @@ export class Renderer {
     this.ground.setLight(dark);
     this.haze.copy(HAZE_DAY).lerp(HAZE_NIGHT, w.dark);
 
-    const { x, y } = this.rig.target;
+    // Snapped to whole shadow-map texels, so shadow edges hold still as the view pans.
+    const texel = (2 * Math.max(this.shadowReach, SHADOW_MIN_M)) / SHADOW_MAP;
+    const x = Math.round(this.rig.target.x / texel) * texel;
+    const y = Math.round(this.rig.target.y / texel) * texel;
     const ce = Math.cos(sky.elevation);
     this.sun.position.set(x + Math.cos(sky.azimuth) * ce * SUN_DISTANCE, Math.sin(sky.elevation) * SUN_DISTANCE, y + Math.sin(sky.azimuth) * ce * SUN_DISTANCE);
     this.sun.target.position.set(x, 0, y);

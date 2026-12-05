@@ -9,6 +9,7 @@ import { CURE } from '../src/game/features/cure/config.ts';
 import { pendingMilestone } from '../src/game/features/cure/queries.ts';
 import { isClear, reported } from '../src/game/features/infection/queries.ts';
 import { linesInto } from '../src/game/features/transport/queries.ts';
+import { scientistFor } from '../src/game/features/scientists/queries.ts';
 import { buildGrid } from '../src/map/grid.ts';
 import type { MapData } from '../src/map/types.ts';
 
@@ -79,7 +80,7 @@ function respond(): void {
   }
   for (const h of w.city.homes) {
     if (w.scientists.list.length >= 2) break;
-    if (h.ill.length > 0 && !h.breached && !w.scientists.list.some((x) => x.home === h.id)) sim.apply({ kind: 'scientist', home: h.id });
+    if (h.ill.length > 0 && !h.breached && !scientistFor(w, h)) sim.apply({ kind: 'scientist', home: h.id });
   }
   const k = pendingMilestone(w);
   if (k >= 0) sim.apply({ kind: 'breakthrough', id: CURE.milestones[k].options[0] });

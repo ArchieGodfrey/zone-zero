@@ -83,6 +83,7 @@ export class CommandPanel {
     const w = this.sim.world;
     const district = this.selection.district;
     if (d.tab) this.tab = d.tab as Tab;
+    if (d.open) this.open(d.open as Tab);
     if (d.fold !== undefined) this.collapsed = !this.collapsed;
     if (d.pick) this.sim.apply({ kind: 'breakthrough', id: d.pick as BreakthroughId });
     if (d.lab) this.sim.apply({ kind: 'open-lab', shelter: Number(d.lab) });
@@ -131,11 +132,18 @@ export class CommandPanel {
     const tabs = TABS.map(
       (t) => `<button data-tab="${t.id}" class="${this.tab === t.id ? 'active' : ''}" data-tip="Key ${t.key}">${t.name}${wants[t.id] ? '<i class="dot"></i>' : ''}</button>`,
     ).join('');
-    const body = this.collapsed ? '' : this.tab === 'cure' ? this.cure() : this.tab === 'army' ? this.army() : this.virus();
+    this.root.classList.toggle('collapsed', this.collapsed);
+    if (this.collapsed) {
+      const rail = TABS.map((t) => `<button data-open="${t.id}" data-tip="${t.name} (key ${t.key})">${t.name}${wants[t.id] ? '<i class="dot"></i>' : ''}</button>`).join('');
+      render(this.root, `<div class="rail"><button class="close" data-fold aria-label="Open the menu">▸</button>${rail}</div>`);
+      this.side.hidden = true;
+      return;
+    }
+    const body = this.tab === 'cure' ? this.cure() : this.tab === 'army' ? this.army() : this.virus();
     render(
       this.root,
       `<header><div><h2>${esc(this.title)}</h2><span class="muted">Day ${dayIndex(w) + 1} · ${clockText(w)}</span></div>
-        <button class="close" data-fold aria-label="${this.collapsed ? 'Open' : 'Fold away'}">${this.collapsed ? '▸' : '▾'}</button></header>
+        <button class="close" data-fold aria-label="Fold away to the left">◂</button></header>
       <nav class="tabs big">${tabs}</nav>${body}`,
     );
     const side = this.tab === 'army' && !this.collapsed && w.squads.list.some((s) => !s.dead);

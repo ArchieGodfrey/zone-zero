@@ -6,6 +6,7 @@ import { knowsTurning } from '../../game/features/cure/queries.ts';
 import { INFECTION } from '../../game/features/infection/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
 import { SCIENTISTS } from '../../game/features/scientists/config.ts';
+import { scientistFor, scientistNearby } from '../../game/features/scientists/queries.ts';
 import { esc, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
@@ -34,6 +35,7 @@ export class HomePanel {
       const id = selection.home;
       if (!b || b.disabled || id === null) return;
       if (b.dataset.scientist !== undefined) sim.apply({ kind: 'scientist', home: id });
+      if (b.dataset.stop !== undefined) sim.apply({ kind: 'scientist-stop', scientist: Number(b.dataset.stop), home: id });
       if (b.dataset.terminate !== undefined) sim.apply({ kind: 'terminate', home: id });
       if (b.dataset.close !== undefined) selection.clear();
       this.refreshedAt = 0;
@@ -65,12 +67,22 @@ export class HomePanel {
       : knowsTurning(w)
         ? `<b class="${soonest < 20 ? 'danger' : 'warn'}">First in ~${duration(soonest)}</b>`
         : `<span class="muted">Unknown: the labs need to study more samples (${Math.floor(w.cure.studied)} of ${CURE.knowTurningAfter})</span>`;
-    const coming = w.scientists.list.find((s) => s.home === h.id);
+    const coming = scientistFor(w, h);
+    const nearby = coming ? undefined : scientistNearby(w, h);
     const clearing = w.squads.list.some((s) => !s.dead && s.clear === h.id);
     const gone = h.breached || people === 0;
-    const scientist = coming
-      ? `<button class="measure wide pressed" disabled><b>Scientist sent</b><span>${coming.phase === 'out' ? 'On the way' : coming.phase === 'sampling' ? 'Taking samples' : 'Heading back with samples'}</span><em>✓</em></button>`
-      : `<button class="measure wide primary-measure" data-scientist ${gone || auth < SCIENTISTS.cost ? 'disabled' : ''}><b>Send a scientist</b><span>Walks from the nearest hospital, takes samples for the labs and walks them back. The dead can catch them.</span><em>${SCIENTISTS.cost}</em></button>`;
+    let scientist: string;
+    if (coming) {
+      const k = coming.stops.indexOf(h.id) - coming.stop;
+      const state = coming.phase === 'sampling' && k === 0 ? 'Taking samples here' : k === 0 ? 'On the way here' : `Calling here after ${k} more ${k === 1 ? 'stop' : 'stops'}`;
+      scientist = `<button class="measure wide pressed" disabled><b>Scientist sent</b><span>${state}</span><em>✓</em></button>`;
+    } else {
+      const send = `<button class="measure wide ${nearby ? '' : 'primary-measure'}" data-scientist ${gone || auth < SCIENTISTS.cost ? 'disabled' : ''}><b>${nearby ? 'Send another scientist' : 'Send a scientist'}</b><span>Drives from the nearest hospital, takes samples at the door and drives them back. On foot at the door, the dead can catch them.</span><em>${SCIENTISTS.cost}</em></button>`;
+      const stop = nearby
+        ? `<button class="measure wide primary-measure" data-stop="${nearby.id}" ${gone || auth < SCIENTISTS.stopCost ? 'disabled' : ''}><b>Add a stop</b><span>The scientist already out in ${esc(d.name)} calls here too (${nearby.stops.length - nearby.stop} ${nearby.stops.length - nearby.stop === 1 ? 'call' : 'calls'} left): more samples, but back at the hospital later.</span><em>${SCIENTISTS.stopCost}</em></button>`
+        : '';
+      scientist = stop + send;
+    }
     const terminate = clearing
       ? `<button class="measure wide pressed harsh" disabled><b>${MEASURES.terminate.name} ordered</b><span>A squad is on its way to clear it</span><em>✓</em></button>`
       : `<button class="measure wide harsh" data-terminate ${gone || auth < MEASURES.terminate.cost ? 'disabled' : ''}><b>${MEASURES.terminate.name}</b><span>A squad clears the house: everyone inside dies, sick or not.<small class="trust-cost">Trust in ${esc(d.name)} −${Math.round(MEASURES.terminate.trust * 100)}% at once</small></span><em>${MEASURES.terminate.cost}</em></button>`;

@@ -12,20 +12,19 @@
     <div id="menu" hidden></div>
     <div id="loading" hidden></div>
 
-    <header id="topbar" class="game-ui">
-      <span id="clock"></span>
-      <div class="centre">
-        <button id="begin" class="primary begin" data-tip="Start the clock: until then, look around as long as you like">Begin <kbd>Space</kbd></button>
-        <div id="speed" class="speed" role="group" aria-label="Game speed" hidden>
-          <button data-speed="0" data-tip="Pause (Space)">❚❚</button>
-          <button data-speed="1" class="active" data-tip="Normal speed">1×</button>
-          <button data-speed="2" data-tip="Double speed">2×</button>
-          <button data-speed="4" data-tip="Four times speed">4×</button>
-        </div>
+    <div id="time-controls" class="game-ui float-bar time-controls">
+      <button id="begin" class="primary begin" data-tip="Start the clock: until then, look around as long as you like">Begin <kbd>Space</kbd></button>
+      <div id="speed" class="speed" role="group" aria-label="Game speed" hidden>
+        <button data-speed="0" data-tip="Pause (Space)">❚❚</button>
+        <button data-speed="1" class="active" data-tip="Normal speed">1×</button>
+        <button data-speed="2" data-tip="Double speed">2×</button>
+        <button data-speed="4" data-tip="Four times speed">4×</button>
       </div>
+    </div>
+    <div class="game-ui float-bar top-stats">
       <div id="stats" class="stats"></div>
       <button id="menu-toggle" class="menu-toggle" aria-label="Menu">☰</button>
-    </header>
+    </div>
     <aside id="district-panel" class="game-ui panel" hidden></aside>
     <aside id="command" class="game-ui panel command"></aside>
     <aside id="home-panel" class="game-ui panel home-panel" hidden></aside>

@@ -16,7 +16,7 @@ import { huntWith, moveSquads, setBehaviour, squads, unlock } from './features/s
 import { zombies } from './features/zombies/feature.ts';
 import { virus } from './features/virus/feature.ts';
 import { transport } from './features/transport/feature.ts';
-import { scientists, sendScientist } from './features/scientists/feature.ts';
+import { addStop, scientists, sendScientist } from './features/scientists/feature.ts';
 import { testing } from './features/testing/feature.ts';
 
 /** Seconds of game time per tick: the sim always steps by this, whatever the frame rate. */
@@ -38,6 +38,7 @@ export type Action =
   | { kind: 'open-lab'; shelter: number }
   | { kind: 'board-up'; shelter: number }
   | { kind: 'scientist'; home: number }
+  | { kind: 'scientist-stop'; scientist: number; home: number }
   | { kind: 'breakthrough'; id: BreakthroughId }
   | { kind: 'unlock'; id: UnlockId }
   | { kind: 'behaviour'; squad: number; mode: Behaviour }
@@ -116,6 +117,8 @@ export class Sim {
         return unlock(w, action.id);
       case 'behaviour':
         return setBehaviour(w, action.squad, action.mode);
+      case 'scientist-stop':
+        return !!w.city.homes[action.home] && addStop(w, action.scientist, w.city.homes[action.home]);
       case 'scientist':
         return !!w.city.homes[action.home] && sendScientist(w, w.city.homes[action.home]);
       case 'terminate':
