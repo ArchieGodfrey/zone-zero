@@ -9,6 +9,12 @@ export interface District {
   neighbours: number[];
 }
 
+/** Someone who has fallen sick: since when, and when they will turn. */
+export interface Illness {
+  since: number;
+  turnsAt: number;
+}
+
 export interface Home {
   id: number;
   x: number;
@@ -22,8 +28,8 @@ export interface Home {
   residents: number;
   /** Infected people inside who show nothing yet: nobody knows who until they are tested or fall sick. */
   infected: number;
-  /** People inside who have fallen sick: everyone knows, and they will turn before long. */
-  sick: number;
+  /** People inside who have fallen sick: everyone knows, and each turns at their own time. */
+  ill: Illness[];
   hp: number;
   maxHp: number;
   breached: boolean;
@@ -42,7 +48,7 @@ export interface Shelter {
   capacity: number;
   occupants: number;
   infected: number;
-  sick: number;
+  ill: Illness[];
   hp: number;
   maxHp: number;
   overrun: boolean;

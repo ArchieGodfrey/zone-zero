@@ -6,10 +6,9 @@ export interface DistrictInfection {
   /** The true share infected, as of the last test, and when that was (-1: never tested). */
   measured: number;
   measuredAt: number;
-  /** Fractions of an infection, a falling sick or a turning carried to the next tick. */
+  /** Fractions of an infection or a falling sick carried to the next tick. */
   spreadCarry: number;
   sickCarry: number;
-  turnCarry: number;
 }
 
 export interface InfectionState {

@@ -305,6 +305,53 @@ body:not(.playing) .district-labels {
   border-left-color: var(--warn);
 }
 
+/* --- Teaching hints --- */
+.hints {
+  position: fixed;
+  left: 16px;
+  bottom: 48px;
+  width: min(340px, 80vw);
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  font-size: 13px;
+  z-index: 26;
+}
+.hints[hidden] {
+  display: none;
+}
+.hints b {
+  font-family: var(--font-display);
+  font-size: 16px;
+  letter-spacing: 0.02em;
+}
+.hints p {
+  margin: 6px 0 10px;
+  color: var(--text);
+  line-height: 1.4;
+}
+.hint-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.panel .advice {
+  margin: 10px 0 4px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--info);
+  background: var(--raised);
+  border-radius: 4px;
+  font-size: 13px;
+}
+.panel .advice.good {
+  border-left-color: var(--good);
+}
+.panel .advice.danger {
+  border-left-color: var(--danger);
+}
+
 /* --- Overlays --- */
 .overlay {
   position: fixed;
@@ -463,4 +510,10 @@ body:not(.playing) .district-labels {
 }
 .hospital-panel {
   border-color: #e05570;
+}
+.home-panel {
+  border-color: #9be07a;
+}
+.measure.harsh b {
+  color: var(--danger);
 }

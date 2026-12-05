@@ -1,6 +1,7 @@
 import type { World } from '../../core/world.ts';
 import { peopleIn } from '../city/queries.ts';
 import type { District } from '../city/types.ts';
+import { liveZombies } from '../zombies/api.ts';
 import { INFECTION } from './config.ts';
 
 /** The true share of a district's people infected: what testing would find. */
@@ -18,4 +19,14 @@ export function reported(w: World, d: District): { sick: number; turned: number;
   const fresh = s.measuredAt >= 0 && w.t - s.measuredAt <= INFECTION.measurementSeconds;
   const sick = peopleIn(w, d).sick;
   return { sick, turned: s.turned, cases: sick + s.turned + s.found, share: fresh ? s.measured : null };
+}
+
+/** Tested clean, with nobody sick and none of the dead about: nothing known left to contain. */
+export function isClear(w: World, d: District): boolean {
+  const r = reported(w, d);
+  if (r.share === null || r.share > 0 || r.sick > 0) return false;
+  return !liveZombies(w).some((z) => {
+    const cell = w.grid.cellAt(z.x, z.y);
+    return cell >= 0 && w.city.districtOf[cell] === d.id;
+  });
 }

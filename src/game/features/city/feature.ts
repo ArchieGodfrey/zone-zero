@@ -135,7 +135,7 @@ function createBuildings(w: World): void {
         capacity: Math.min(spec.maxCapacity, Math.max(spec.minCapacity, capacity)),
         occupants: 0,
         infected: 0,
-        sick: 0,
+        ill: [],
         hp: spec.hp,
         maxHp: spec.hp,
         overrun: false,
@@ -149,7 +149,7 @@ function createBuildings(w: World): void {
     const id = w.city.homes.length;
     for (const d of doors) if (w.city.homeDoorOf[d] < 0) w.city.homeDoorOf[d] = id;
     const hp = Math.min(CITY.home.maxHp, CITY.home.baseHp + CITY.home.hpPerLevel * b.levels);
-    const h: Home = { id, x, y, cell, pts: b.pts, levels: b.levels, doors, district, residents: 0, infected: 0, sick: 0, hp, maxHp: hp, breached: false };
+    const h: Home = { id, x, y, cell, pts: b.pts, levels: b.levels, doors, district, residents: 0, infected: 0, ill: [], hp, maxHp: hp, breached: false };
     w.city.homes.push(h);
   }
 }

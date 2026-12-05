@@ -12,6 +12,8 @@ export interface CureState {
   cured: boolean[];
   /** When the next district gets it. */
   nextRolloutAt: number;
+  /** Samples studied so far: enough of them shows how long the sick have before they turn. */
+  studied: number;
   /** How many times research has been funded: each costs more than the last. */
   funded: number;
 }

@@ -24,6 +24,6 @@ export function averageTrust(w: World): number {
 
 /** Occupied homes a district could fortify, and what that would cost. */
 export function fortifyCost(w: World, d: District): { homes: number; cost: number } {
-  const homes = w.city.homes.filter((h) => h.district === d.id && !h.breached && h.residents + h.infected + h.sick > 0).length;
+  const homes = w.city.homes.filter((h) => h.district === d.id && !h.breached && h.residents + h.infected + h.ill.length > 0).length;
   return { homes, cost: Math.ceil(homes * MEASURES.actions.fortify.perHome) };
 }

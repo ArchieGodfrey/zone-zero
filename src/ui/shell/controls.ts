@@ -15,7 +15,7 @@ type Drag = { button: 0 | 2; x: number; y: number; lastX: number; lastY: number;
  * Mouse, touch and keys: left-drag pans, the wheel or a pinch zooms, right-drag turns and tilts.
  * A click selects a squad, a building or a district; right-click sends the selected squads there;
  * Shift-drag boxes squads. A district's sign or any building in it selects the district (a
- * hospital, its own panel); empty ground lets go of everything.
+ * hospital, or a home with sick people in it, opens its own card); empty ground lets go of everything.
  */
 export class Controls {
   private readonly renderer: Renderer;
@@ -121,7 +121,7 @@ export class Controls {
     if (before > 0) this.renderer.zoomAt((e.clientX + other.x) / 2, (e.clientY + other.y) / 2, after / before);
   }
 
-  /** A squad under the pointer; else a district's sign or a building (a hospital opens its own panel); else nothing. */
+  /** A squad under the pointer; else a district's sign or a building (a hospital or a sick home opens its own card); else nothing. */
   private click(px: number, py: number, add: boolean): void {
     const squad = this.squadAt(px, py);
     if (squad !== undefined) {
@@ -142,6 +142,10 @@ export class Controls {
     const building = this.renderer.buildingAt(px, py);
     if (building?.kind === 'shelter' && w.city.shelters[building.id].kind === 'hospital') {
       this.selection.selectHospital(building.id);
+      return;
+    }
+    if (building?.kind === 'home' && w.city.homes[building.id].ill.length > 0) {
+      this.selection.selectHome(building.id);
       return;
     }
     if (building) {

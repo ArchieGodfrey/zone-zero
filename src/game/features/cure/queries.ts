@@ -21,3 +21,6 @@ export function labStatus(w: World, s: Shelter): string | null {
 }
 
 export const fundingCost = (w: World) => CURE.fund.cost + CURE.fund.costStep * w.cure.funded;
+
+/** Whether the labs have studied enough to say when each sick person will turn. */
+export const knowsTurning = (w: World) => w.cure.studied >= CURE.knowTurningAfter;

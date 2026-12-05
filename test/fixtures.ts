@@ -1,6 +1,7 @@
 import type { Building, MapData, PoiKind, Pt, Road } from '../src/map/types.ts';
 
 export const BLOCK = 60;
+export const RAIL_Y = 270;
 
 const square = (cx: number, cy: number, half: number): Pt[] => [
   [cx - half, cy - half],
@@ -13,9 +14,10 @@ const square = (cx: number, cy: number, half: number): Pt[] => [
 /**
  * A street grid with a road every BLOCK metres and one building per block. Around the centre:
  * a hospital, with a supermarket to its east and a police station to its west. `outskirts` adds a
- * fire station and a fuel station in far corners.
+ * fire station and a fuel station in far corners. `railway` runs a line in from the west edge along
+ * the middle street to a station halfway across.
  */
-export function gridTown(size = 600, outskirts = false): MapData {
+export function gridTown(size = 600, outskirts = false, railway = false): MapData {
   const roads: Road[] = [];
   for (let v = BLOCK / 2; v < size; v += BLOCK) {
     roads.push({ kind: 'minor', pts: [[v, 0], [v, size]], name: `North Street ${v}` });
@@ -51,5 +53,6 @@ export function gridTown(size = 600, outskirts = false): MapData {
     rivers: [],
     parks: [],
     pois: [],
+    ...(railway ? { rails: [[[-40, RAIL_Y], [size / 2, RAIL_Y], [size + 40, RAIL_Y]] as Pt[]], stations: [{ x: size / 2, y: RAIL_Y, name: 'Test Central' }] } : {}),
   };
 }

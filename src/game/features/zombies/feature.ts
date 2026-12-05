@@ -4,6 +4,7 @@ import { findPath } from '../../core/pathfind.ts';
 import { SpatialHash } from '../../core/spatial.ts';
 import type { World } from '../../core/world.ts';
 import { hasRoom, headcount } from '../city/queries.ts';
+import { fallSick } from '../infection/api.ts';
 import { virusMod } from '../virus/queries.ts';
 import { spawnZombie } from './api.ts';
 import type { Building } from '../city/types.ts';
@@ -151,7 +152,7 @@ function strike(w: World, b: Building): void {
   const door = p.doors[0];
   for (let i = 0; i < turned; i++) spawnZombie(w, w.grid.centreX(door) + w.rng.range(-1.5, 1.5), w.grid.centreY(door) + w.rng.range(-1.5, 1.5));
   w.infection.byDistrict[p.district].turned += turned;
-  p.sick += caught - turned;
+  fallSick(w, p, caught - turned);
   if (b.kind === 'home') {
     b.home.breached = true;
     b.home.residents = 0;

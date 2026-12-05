@@ -1,5 +1,6 @@
 import type { Sim } from '../../game/sim.ts';
 import { CAMPAIGN } from '../../game/features/campaign/config.ts';
+import { everyone } from '../../game/features/campaign/queries.ts';
 import { el, esc, percent } from '../dom.ts';
 import { recordScore } from '../records.ts';
 
@@ -56,7 +57,7 @@ export class Overlays {
     const end = el('end');
     end.innerHTML = `<div class="card ${w.status}"><span class="kicker">${w.status === 'won' ? 'Contained' : 'Lost'}</span>
       <h2>${esc(w.campaign.outcome ?? '')}</h2>
-      <p><b>${w.campaign.saved.toLocaleString()}</b> of ${w.city.startPopulation.toLocaleString()} people saved.${record.isNewBest ? ' A new best for today.' : ''}</p>
+      <p><b>${w.campaign.saved.toLocaleString()}</b> of ${everyone(w).toLocaleString()} people saved.${record.isNewBest ? ' A new best for today.' : ''}</p>
       <div class="actions"><button class="primary" data-retry>Try again</button><button data-menu>Menu</button></div></div>`;
     end.hidden = false;
   }

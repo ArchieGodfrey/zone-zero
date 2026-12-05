@@ -22,6 +22,7 @@ export function createSquad(w: World, post: Point, hunt: number | null = null, t
     plannedAt: -Infinity,
     transit: true,
     team,
+    clear: null,
   };
   w.squads.list.push(s);
   w.say('squad', 'info', `A team is on its way ${MEASURES.teams[team].name.toLowerCase()} ${hunt !== null ? `to ${w.city.districts[hunt].name}` : w.places.describe(post.x, post.y)}`, post, hunt ?? undefined);

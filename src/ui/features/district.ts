@@ -3,7 +3,9 @@ import { peopleIn } from '../../game/features/city/queries.ts';
 import type { District } from '../../game/features/city/types.ts';
 import { CURE } from '../../game/features/cure/config.ts';
 import { isCured } from '../../game/features/cure/queries.ts';
-import { reported } from '../../game/features/infection/queries.ts';
+import { isClear, reported } from '../../game/features/infection/queries.ts';
+import { linesInto } from '../../game/features/transport/queries.ts';
+import { TRANSPORT } from '../../game/features/transport/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
 import { fortifyCost, measuresOf } from '../../game/features/measures/queries.ts';
 import type { MeasureId, TeamId } from '../../game/features/measures/types.ts';
@@ -70,6 +72,7 @@ export class DistrictPanel {
         <dt>Turned so far</dt><dd class="${r.turned ? 'danger' : ''}">${r.turned}</dd>
         <dt>Infection</dt><dd>${infection}</dd>
         <dt>People</dt><dd>${(p.healthy + p.infected + p.sick).toLocaleString()}</dd>
+        ${this.arrivals(d)}
         <dt>Trust</dt><dd><span class="bar ${m.trust < MEASURES.unrestBelow ? 'danger' : ''}"><i style="width:${percent(m.trust)}"></i></span> ${percent(m.trust)}</dd>
       </dl>
       <nav class="tabs">
@@ -88,8 +91,25 @@ export class DistrictPanel {
       return `<button class="measure wide ${on ? 'on' : ''}" data-measure="${id}" data-on="${on ? 0 : 1}" ${!on && w.measures.authority < spec.start ? 'disabled' : ''}>
         <b>${spec.name}</b><span>${esc(spec.blurb)}</span><em>${on ? `Running · ${spec.perSecond}/s · lift` : spec.start}</em></button>`;
     }).join('');
-    return `<div class="measures one">${buttons}</div>
+    return `${this.advice(d)}<div class="measures one">${buttons}</div>
       <p class="hint">These run until lifted, costing authority as they go. Curfews and quarantines wear trust down; measures work only as well as people trust you.</p>`;
+  }
+
+  private arrivals(d: District): string {
+    const lines = linesInto(this.sim.world, d);
+    if (lines.length === 0) return '';
+    const names = lines.map((l) => (l.kind === 'bus' ? 'a bus stop' : `${l.name} station`));
+    return `<dt>From outside</dt><dd class="warn" data-tip="Buses and trains bring people in from outside the city: some carry it without knowing">${esc(names.join(', '))}</dd>`;
+  }
+
+  /** What the district's state suggests, for the standing measures. */
+  private advice(d: District): string {
+    const w = this.sim.world;
+    const m = measuresOf(w, d);
+    if (!m.quarantine) return '';
+    if (isClear(w, d)) return '<p class="advice good"><b>No known cases.</b> Testing came back clean: safe to lift the quarantine.</p>';
+    if (m.trust < TRANSPORT.breakout.trustBelow) return '<p class="advice danger"><b>The quarantine is leaking.</b> Trust is too low to hold it: carloads are breaking out.</p>';
+    return '';
   }
 
   private now(d: District): string {

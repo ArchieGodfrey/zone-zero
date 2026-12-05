@@ -6,6 +6,7 @@ import type { World } from '../../core/world.ts';
 import { damageZombie } from '../zombies/api.ts';
 import type { Zombie } from '../zombies/types.ts';
 import { MEASURES } from '../measures/config.ts';
+import { clearHome } from '../measures/api.ts';
 import { SQUADS } from './config.ts';
 import type { Squad } from './types.ts';
 
@@ -23,6 +24,10 @@ export const squads: Feature = {
       s.cooldown -= dt;
       if (s.transit) {
         travel(w, s, dt);
+        if (!s.transit && s.clear !== null) {
+          clearHome(w, w.city.homes[s.clear]);
+          s.clear = null;
+        }
         continue;
       }
       const target = w.zombies.hash.nearest(s.x, s.y, SQUADS.range, (z) => !z.dead && clearLine(w.grid, s.x, s.y, z.x, z.y));

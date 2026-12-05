@@ -30,6 +30,13 @@ export interface River {
   pts: Pt[];
 }
 
+/** A railway station, where trains from outside the city stop. */
+export interface Station {
+  x: number;
+  y: number;
+  name?: string;
+}
+
 /** A point of interest that couldn't be matched to a building, so it can't become a shelter. */
 export interface Poi {
   kind: PoiKind;
@@ -51,6 +58,9 @@ export interface MapData {
   rivers: River[];
   parks: Pt[][];
   pois: Poi[];
+  /** Railway lines above ground, and stations: absent from maps fetched before they were added. */
+  rails?: Pt[][];
+  stations?: Station[];
 }
 
 export interface MapEntry {

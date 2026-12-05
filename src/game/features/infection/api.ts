@@ -1,5 +1,9 @@
 import type { World } from '../../core/world.ts';
 import type { District, Home, Shelter } from '../city/types.ts';
+import { virusMod } from '../virus/queries.ts';
+import { INFECTION } from './config.ts';
+
+const INFECTION_PACE = (w: World) => virusMod(w, 'incubation');
 
 export type Place = Home | Shelter;
 
@@ -22,9 +26,15 @@ export function infect(p: Place, n: number): void {
   p.infected += takeHealthy(p, n);
 }
 
+/** People in a place fall sick, each with their own time to turn. */
+export function fallSick(w: World, p: Place, n: number): void {
+  const pace = INFECTION_PACE(w);
+  for (let i = 0; i < n; i++) p.ill.push({ since: w.t, turnsAt: w.t + w.rng.range(...INFECTION.sickSeconds) * pace });
+}
+
 /** Healthy people in a place are bitten: they know, and fall sick at once. */
-export function bite(p: Place, n: number): void {
-  p.sick += takeHealthy(p, n);
+export function bite(w: World, p: Place, n: number): void {
+  fallSick(w, p, takeHealthy(p, n));
 }
 
 /** Takes up to `n` infected or sick people out of a district, as testing isolates them; returns how many. */
@@ -32,9 +42,9 @@ export function isolate(w: World, d: District, n: number): number {
   let done = 0;
   const here = placesByDistrict(w)[d.id];
   while (done < n) {
-    const p = weightedPick(w, here, (x) => x.infected + x.sick);
+    const p = weightedPick(w, here, (x) => x.infected + x.ill.length);
     if (!p) break;
-    if (p.sick > 0) p.sick--;
+    if (p.ill.length > 0) p.ill.shift();
     else p.infected--;
     done++;
   }

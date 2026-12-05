@@ -5,17 +5,17 @@ import { trueInfection } from '../infection/queries.ts';
 import { spendAuthority } from '../measures/api.ts';
 import { virusMod } from '../virus/queries.ts';
 import { CURE } from './config.ts';
-import { fundingCost, isLab, workingLabs } from './queries.ts';
+import { fundingCost, isLab, knowsTurning, workingLabs } from './queries.ts';
 
 /**
  * The way out, and it has to be earned: set up labs in hospitals, keep their districts under
- * control, and feed them samples (cases your testing isolates, and the dead your squads put down).
+ * control, and feed them samples: scientists sent to sick homes, cases testing isolates, the dead put down.
  * Once ready, the cure reaches the worst-hit districts first, one at a time.
  */
 export const cure: Feature = {
   name: 'cure',
   init(w) {
-    w.cure = { research: 0, labs: [], samples: 0, foundSeen: 0, killedSeen: 0, cured: w.city.districts.map(() => false), nextRolloutAt: Infinity, funded: 0 };
+    w.cure = { research: 0, labs: [], samples: 0, foundSeen: 0, killedSeen: 0, cured: w.city.districts.map(() => false), nextRolloutAt: Infinity, funded: 0, studied: 0 };
   },
   tick(w, dt) {
     const st = w.cure;
@@ -26,6 +26,9 @@ export const cure: Feature = {
     if (st.research < 1) {
       const studied = Math.min(st.samples, workingLabs(w).length * CURE.samplesPerSecond * dt);
       st.samples -= studied;
+      const knew = knowsTurning(w);
+      st.studied += studied;
+      if (!knew && knowsTurning(w)) w.say('cure', 'good', 'The labs can now tell how long each sick person has before they turn. Open a sick home to see.');
       st.research = Math.min(1, st.research + studied * CURE.researchPerSample * virusMod(w, 'research'));
       if (st.research >= 1) {
         st.nextRolloutAt = w.t;
@@ -47,7 +50,7 @@ export function openLab(w: World, s: Shelter): boolean {
   if (s.kind !== 'hospital' || s.overrun || isLab(w, s)) return false;
   if (!spendAuthority(w, CURE.openLab.cost, 'A lab')) return false;
   w.cure.labs.push(s.id);
-  w.say('cure', 'good', `A lab is open at ${s.name}. Feed it samples: isolated cases and the dead.`, s);
+  w.say('cure', 'good', `A lab is open at ${s.name}. Feed it samples: send scientists to sick homes.`, s);
   return true;
 }
 

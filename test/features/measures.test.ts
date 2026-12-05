@@ -5,6 +5,7 @@ import { MEASURES } from '../../src/game/features/measures/config.ts';
 import { contactFactor, isSealed } from '../../src/game/features/measures/queries.ts';
 import { reported, trueInfection } from '../../src/game/features/infection/queries.ts';
 import { spawnZombie } from '../../src/game/features/zombies/api.ts';
+import { fallSick } from '../../src/game/features/infection/api.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
 
 describe('standing measures', () => {
@@ -49,7 +50,7 @@ describe('standing measures', () => {
     const w = sim.world;
     const home = occupiedHome(w);
     home.infected = 20;
-    home.sick = 5;
+    fallSick(w, home, 5);
     const d = w.city.districts[home.district];
     sim.apply({ kind: 'measure', district: d.id, measure: 'testing', on: true });
     run(sim, 0.1);
@@ -67,7 +68,8 @@ describe('acting now', () => {
     const d = w.city.districts.find((x) => w.city.shelters.every((s) => s.district !== x.id)) ?? w.city.districts[0];
     for (const h of w.city.homes) if (h.district === d.id) {
       h.infected = 1;
-      h.sick = Math.min(1, h.residents);
+      fallSick(w, h, Math.min(1, h.residents));
+      h.residents -= Math.min(1, h.residents);
     }
     const before = peopleIn(w, d);
     assert.ok(sim.apply({ kind: 'evacuate', district: d.id }));
@@ -115,5 +117,19 @@ describe('acting now', () => {
     run(sim, 15);
     assert.ok(!heli.transit, 'the helicopter has landed');
     assert.ok(foot.transit, 'the team on foot is still walking');
+  });
+});
+
+describe('terminating a sick home', () => {
+  it('sends a squad that kills everyone inside, and trust falls hard', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const home = occupiedHome(w);
+    fallSick(w, home, 2);
+    const trust = w.measures.byDistrict[home.district].trust;
+    assert.ok(sim.apply({ kind: 'terminate', home: home.id }));
+    for (let t = 0; t < 300 && w.squads.list.some((s) => s.clear === home.id); t++) run(sim, 1);
+    assert.equal(home.residents + home.infected + home.ill.length, 0, 'nobody is left');
+    assert.ok(w.measures.byDistrict[home.district].trust <= trust - MEASURES.terminate.trust + 0.05, 'trust fell');
   });
 });

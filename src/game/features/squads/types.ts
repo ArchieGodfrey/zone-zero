@@ -17,6 +17,8 @@ export interface Squad extends Body {
   transit: boolean;
   /** How it travels when sent somewhere: on foot, by car, or by helicopter (straight there). */
   team: TeamId;
+  /** A home it was ordered to clear once there, by id. */
+  clear: number | null;
 }
 
 export interface Shot {

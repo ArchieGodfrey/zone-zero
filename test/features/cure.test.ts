@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CURE } from '../../src/game/features/cure/config.ts';
-import { fundingCost, isCured, workingLabs } from '../../src/game/features/cure/queries.ts';
+import { fundingCost, isCured, knowsTurning, workingLabs } from '../../src/game/features/cure/queries.ts';
 import { spawnZombie, damageZombie } from '../../src/game/features/zombies/api.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
 
@@ -58,5 +58,20 @@ describe('cure', () => {
     assert.equal(home.infected, 0);
     run(sim, CURE.rolloutSeconds * w.city.districts.length);
     assert.equal(w.status, 'won');
+  });
+});
+
+describe('knowing when the sick turn', () => {
+  it('comes once the labs have studied enough samples', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    assert.equal(knowsTurning(w), false);
+    w.measures.authority = 1e6;
+    const hospital = w.city.shelters.find((s) => s.kind === 'hospital');
+    assert.ok(hospital);
+    sim.apply({ kind: 'open-lab', shelter: hospital.id });
+    w.cure.samples = CURE.knowTurningAfter;
+    run(sim, CURE.knowTurningAfter / CURE.samplesPerSecond + 1);
+    assert.equal(knowsTurning(w), true);
   });
 });

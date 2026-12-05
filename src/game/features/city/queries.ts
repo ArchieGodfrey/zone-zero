@@ -24,13 +24,13 @@ export function peopleIn(w: World, d: District): People {
     if (h.district !== d.id || h.breached) continue;
     out.healthy += h.residents;
     out.infected += h.infected;
-    out.sick += h.sick;
+    out.sick += h.ill.length;
   }
   for (const s of w.city.shelters) {
     if (s.district !== d.id || s.overrun) continue;
     out.healthy += s.occupants;
     out.infected += s.infected;
-    out.sick += s.sick;
+    out.sick += s.ill.length;
   }
   return out;
 }
@@ -47,7 +47,7 @@ export function cityPeople(w: World): People {
 }
 
 /** Everyone in a place, whatever their state. */
-export const headcount = (p: Home | Shelter) => ('residents' in p ? p.residents : p.occupants) + p.infected + p.sick;
+export const headcount = (p: Home | Shelter) => ('residents' in p ? p.residents : p.occupants) + p.infected + p.ill.length;
 
 /** A shelter still taking people in. */
 export const hasRoom = (s: Shelter) => !s.overrun && headcount(s) < s.capacity;

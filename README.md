@@ -2,7 +2,8 @@
 
 Plague Inc: The Cure on your own town. An infection is loose in a real city, mapped from
 OpenStreetMap. You run the response district by district: test, curfew, quarantine, evacuate and
-send response teams, keep people's trust, and get a cure out before the city falls.
+send response teams, watch the trains and buses bringing people in from outside, send scientists to
+sick homes for samples, keep people's trust, and get a cure out before the city falls.
 
 [DESIGN.md](DESIGN.md) is the source of truth for the game and the code's architecture.
 
@@ -14,6 +15,7 @@ npm run dev            # http://localhost:5173
 npm run check          # typecheck + tests
 npm run simulate -- --seed 4             # one headless run, minute by minute, nobody acting
 npm run simulate -- --seed 4 --respond   # the same with a simple scripted player
+npm run simulate -- --seed 4 --respond --every 60   # the scripted player acting once a minute
 ```
 
 ## Where the map comes from
@@ -60,6 +62,7 @@ only downloads a daily live if its map is missing (e.g. when running locally).
 | Shift+click · Shift+drag | Add a squad to the selection · box-select squads |
 | Right-click | Send the selected squads there |
 | Space | Begin, then pause (the speed buttons are in the top bar) |
+| Click a green (sick) home | Its card: send a scientist for samples, or terminate it |
 | Esc | Deselect |
 
 Click a message at the top of the screen to fly to where it happened. Runs are deterministic: the
@@ -72,11 +75,12 @@ See [DESIGN.md](DESIGN.md#architecture). In short:
 ```
 src/game/core/       machinery with no game rules: world, clock, events, pathfinding, movement
 src/game/features/   one folder per system (city, infection, virus, zombies, squads,
-                     commuters, measures, cure, campaign), each with its own types, config, queries and feature (init + tick)
+                     scientists, transport, measures, cure, campaign), each with its own types,
+                     config, queries and feature (init + tick)
 src/game/sim.ts      the composition root: the features in order, and the actions the UI can take
 src/render/          three.js: camera, ground and district wash, buildings, figures, trees
-src/ui/shell/        top bar, controls, selection, toasts, overlays
-src/ui/features/     one panel per feature (district, hospital, squads, district signs)
+src/ui/shell/        top bar, controls, selection, toasts, hints, overlays
+src/ui/features/     one panel per feature (district, hospital, home, squads, district signs)
 test/features/       one test file per feature
 ```
 

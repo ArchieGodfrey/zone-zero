@@ -1,0 +1,185 @@
+import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Quaternion, Vector3 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Point } from '../game/core/types.ts';
+import type { World } from '../game/core/world.ts';
+import type { Vehicle, VehicleKind } from '../game/features/transport/types.ts';
+import type { Counters } from './counters.ts';
+import { COLOR } from './palette.ts';
+
+/** Vehicles are drawn a little larger than life, like the figures, so they read from above. */
+const SCALE = 1.4;
+const CARRIAGES = 3;
+const CARRIAGE_M = 19;
+const CAR_COLOURS = [0xc8ccd2, 0x2f4f7a, 0x8a2f2a, 0x22262b, 0xe2dccb, 0x3f6b4a, 0x6d6f73].map((c) => new Color(c));
+const BUS_COLOUR = new Color(0xc8352b);
+const TRAIN_COLOUR = new Color(0xb9c6da);
+const BREAKOUT_COLOUR = new Color(COLOR.quarantine);
+const SICK = new Color(COLOR.sick);
+/** On-screen sizes of the zoomed-out blocks, in pixels: length by width. */
+const BLOCK_PX: Record<VehicleKind, [number, number]> = { car: [5, 5], bus: [13, 5], train: [26, 6] };
+/** Zoomed out, each kind reads by one bright colour rather than its paint. */
+const BLOCK_COLOUR: Record<VehicleKind, Color> = { car: new Color(0x9cc3ff), bus: new Color(0xff7a52), train: new Color(0xd6dcff) };
+
+type Part = [size: [number, number, number], at: [number, number, number], shade: number];
+
+/** Boxes merged into one shape, each part shaded so a single instance colour tints the body and leaves the glass dark. */
+function voxels(parts: Part[]): BufferGeometry {
+  const geos = parts.map(([[l, h, w], [x, y, z], shade]) => {
+    const g = new BoxGeometry(l, h, w).translate(x, y, z).toNonIndexed();
+    const n = g.getAttribute('position').count;
+    g.setAttribute('color', new BufferAttribute(new Float32Array(n * 3).fill(shade), 3));
+    return g;
+  });
+  return mergeGeometries(geos) ?? geos[0];
+}
+
+const MODELS: Record<VehicleKind, Part[]> = {
+  car: [
+    [[4.2, 0.9, 1.9], [0, 0.65, 0], 1],
+    [[2.2, 0.75, 1.7], [-0.3, 1.45, 0], 0.3],
+    [[0.2, 0.3, 1.5], [2.1, 0.8, 0], 1.4],
+  ],
+  bus: [
+    [[11, 2.4, 2.5], [0, 1.55, 0], 1],
+    [[10.6, 0.8, 2.56], [0, 2.1, 0], 0.25],
+    [[0.2, 1.2, 2.2], [5.5, 1.9, 0], 0.25],
+  ],
+  train: [
+    [[CARRIAGE_M - 1, 3, 2.8], [0, 1.9, 0], 1],
+    [[CARRIAGE_M - 1.4, 0.7, 2.86], [0, 2.3, 0], 0.3],
+    [[CARRIAGE_M - 1, 0.3, 2.9], [0, 3.5, 0], 0.7],
+  ],
+};
+
+class Fleet {
+  mesh: InstancedMesh;
+  n = 0;
+  private readonly parent: Object3D;
+  private readonly geometry: BufferGeometry;
+  private readonly material: MeshLambertMaterial | MeshBasicMaterial;
+
+  constructor(parent: Object3D, geometry: BufferGeometry, material: MeshLambertMaterial | MeshBasicMaterial) {
+    this.parent = parent;
+    this.geometry = geometry;
+    this.material = material;
+    this.mesh = this.make(64);
+  }
+
+  begin(need: number): void {
+    this.n = 0;
+    if (need <= this.mesh.instanceMatrix.count) return;
+    this.parent.remove(this.mesh);
+    this.mesh.dispose();
+    this.mesh = this.make(need * 2);
+  }
+
+  push(m: Matrix4, colour: Color): void {
+    this.mesh.setMatrixAt(this.n, m);
+    this.mesh.setColorAt(this.n, colour);
+    this.n++;
+  }
+
+  end(visible: boolean): void {
+    this.mesh.count = visible ? this.n : 0;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+
+  private make(capacity: number): InstancedMesh {
+    const mesh = new InstancedMesh(this.geometry, this.material, capacity);
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    mesh.setColorAt(0, SICK);
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    this.parent.add(mesh);
+    return mesh;
+  }
+}
+
+/**
+ * Cars, buses and trains as small voxel models; zoomed out, as blocks on the map. A vehicle with
+ * someone visibly sick aboard carries a green marker over it.
+ */
+export class Vehicles {
+  private readonly fleets: Record<VehicleKind, Fleet>;
+  private readonly markers: Fleet;
+  private readonly m = new Matrix4();
+  private readonly q = new Quaternion();
+  private readonly up = new Vector3(0, 1, 0);
+  private readonly pos = new Vector3();
+  private readonly size = new Vector3(SCALE, SCALE, SCALE);
+
+  constructor(parent: Object3D) {
+    const body = new MeshLambertMaterial({ vertexColors: true });
+    this.fleets = {
+      car: new Fleet(parent, voxels(MODELS.car), body),
+      bus: new Fleet(parent, voxels(MODELS.bus), body),
+      train: new Fleet(parent, voxels(MODELS.train), body),
+    };
+    this.markers = new Fleet(parent, new BoxGeometry(1.2, 1.2, 1.2), new MeshBasicMaterial());
+  }
+
+  sync(w: World, counters: Counters | null, zoom: number): void {
+    const list = w.transport.vehicles;
+    for (const f of Object.values(this.fleets)) f.begin(list.length * CARRIAGES);
+    this.markers.begin(list.length);
+    for (const v of list) {
+      if (v.dead) continue;
+      const colour = colourOf(v);
+      if (counters) {
+        const [l, wd] = BLOCK_PX[v.kind];
+        counters.blocks.pushRect(v.x, v.y, v.heading, l / zoom, wd / zoom, v.sickAboard ? SICK : v.breakout ? BREAKOUT_COLOUR : BLOCK_COLOUR[v.kind]);
+        continue;
+      }
+      if (v.kind === 'train') {
+        for (let k = 0; k < CARRIAGES; k++) {
+          const p = behind(v, (k + 0.5) * CARRIAGE_M * SCALE);
+          this.place(p.x, p.y, p.heading);
+          this.fleets.train.push(this.m, colour);
+        }
+      } else {
+        this.place(v.x, v.y, v.heading);
+        this.fleets[v.kind].push(this.m, colour);
+      }
+      if (v.sickAboard) {
+        this.place(v.x, v.y, v.heading, v.kind === 'car' ? 3.2 : 5);
+        this.markers.push(this.m, SICK);
+      }
+    }
+    const visible = counters === null;
+    for (const f of Object.values(this.fleets)) f.end(visible);
+    this.markers.end(visible);
+  }
+
+  private place(x: number, y: number, heading: number, lift = 0): void {
+    this.q.setFromAxisAngle(this.up, -heading);
+    this.pos.set(x, lift * SCALE, y);
+    this.m.compose(this.pos, this.q, this.size);
+  }
+}
+
+function colourOf(v: Vehicle): Color {
+  if (v.breakout) return BREAKOUT_COLOUR;
+  if (v.kind === 'bus') return BUS_COLOUR;
+  if (v.kind === 'train') return TRAIN_COLOUR;
+  return CAR_COLOURS[v.id % CAR_COLOURS.length];
+}
+
+/** A point `back` metres behind the front of a vehicle along the way it has come, and the heading there. */
+function behind(v: Vehicle, back: number): Point & { heading: number } {
+  let x = v.x;
+  let y = v.y;
+  let left = back;
+  for (let k = v.at - 1; k >= 0; k--) {
+    const p = v.route[k];
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d >= left && d > 0) {
+      const heading = Math.atan2(y - p.y, x - p.x);
+      return { x: x + ((p.x - x) / d) * left, y: y + ((p.y - y) / d) * left, heading };
+    }
+    left -= d;
+    x = p.x;
+    y = p.y;
+  }
+  return { x, y, heading: v.heading };
+}

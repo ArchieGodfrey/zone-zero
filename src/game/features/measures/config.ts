@@ -16,10 +16,12 @@ export const MEASURES = {
   standing: {
     testing: { name: 'Testing', start: 20, perSecond: 0.3, trust: 0.001, blurb: 'Finds the hidden infection here, and isolates the cases it finds' },
     curfew: { name: 'Curfew', start: 25, perSecond: 0.2, trust: 0.006, blurb: 'Halves contact inside the district' },
-    quarantine: { name: 'Quarantine', start: 50, perSecond: 0.4, trust: 0.012, blurb: 'Seals its borders: no spread, no people and no dead get across' },
+    quarantine: { name: 'Quarantine', start: 50, perSecond: 0.4, trust: 0.005, blurb: 'Seals its borders: no spread, no people and no dead get across' },
   } satisfies Record<MeasureId, { name: string; start: number; perSecond: number; trust: number; blurb: string }>,
   /** Share of a district's infected and sick that testing isolates each second, at full trust. */
   isolateRate: 0.03,
+  /** Cases a second testing isolates at least, at full trust, so a handful does not linger for minutes. */
+  isolateFloor: 0.2,
   /** How much contact a curfew takes away, at full trust. */
   curfewCut: 0.5,
   actions: {
@@ -32,6 +34,8 @@ export const MEASURES = {
     car: { name: 'By car', cost: 45, speed: 14, blurb: 'Drives from the command post' },
     heli: { name: 'By helicopter', cost: 90, speed: 45, blurb: 'Flies straight there' },
   } satisfies Record<TeamId, { name: string; cost: number; speed: number; blurb: string }>,
+  /** Sending a squad to clear a sick home: everyone inside dies, and the district never forgives it. */
+  terminate: { name: 'Terminate', cost: 30, trust: 0.25 },
   strike: { radius: 22, delay: 3 },
   /** Boarding up a door: it holds this much more. A hospital's doors, from its own panel, cost this. */
   boardUpGain: 1,

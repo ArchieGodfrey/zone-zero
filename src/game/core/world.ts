@@ -8,7 +8,8 @@ import type { MeasuresState } from '../features/measures/types.ts';
 import type { SquadsState } from '../features/squads/types.ts';
 import type { ZombiesState } from '../features/zombies/types.ts';
 import type { VirusState } from '../features/virus/types.ts';
-import type { CommutersState } from '../features/commuters/types.ts';
+import type { TransportState } from '../features/transport/types.ts';
+import type { ScientistsState } from '../features/scientists/types.ts';
 import { EventLog, type Severity } from './events.ts';
 import { PlaceIndex } from './places.ts';
 import { Rng } from './rng.ts';
@@ -41,7 +42,8 @@ export class World {
   cure!: CureState;
   campaign!: CampaignState;
   virus!: VirusState;
-  commuters!: CommutersState;
+  transport!: TransportState;
+  scientists!: ScientistsState;
 
   constructor(map: MapData, grid: Grid, seed: number) {
     this.map = map;

@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, CircleGeometry, type Color, DoubleSide, DynamicDrawUsage, InstancedMesh, MeshBasicMaterial, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, CircleGeometry, type Color, DoubleSide, DynamicDrawUsage, InstancedMesh, MeshBasicMaterial, type Object3D, PlaneGeometry } from 'three';
 
 const LIFT_M = 0.6;
 
@@ -32,9 +32,14 @@ class Layer {
 
   /** A marker lying flat at x/y, turned to `heading`, `size` metres across. */
   push(x: number, y: number, heading: number, size: number, colour: Color): void {
-    const c = Math.cos(-heading) * size;
-    const s = Math.sin(-heading) * size;
-    this.m.set([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, x, LIFT_M, y, 1]);
+    this.pushRect(x, y, heading, size, size, colour);
+  }
+
+  /** A marker stretched to `length` metres along its heading and `width` across it. */
+  pushRect(x: number, y: number, heading: number, length: number, width: number, colour: Color): void {
+    const c = Math.cos(-heading);
+    const s = Math.sin(-heading);
+    this.m.set([c * length, 0, -s * length, 0, 0, 1, 0, 0, s * width, 0, c * width, 0, x, LIFT_M, y, 1]);
     this.mesh.instanceMatrix.array.set(this.m, this.n * 16);
     this.mesh.setColorAt(this.n, colour);
     this.n++;
@@ -66,24 +71,29 @@ function chevron(): BufferGeometry {
 
 /**
  * Map counters for a zoomed-out view: dots for people (sick ones larger), dots for the dead,
- * darts for squads, all a fixed size on screen.
+ * darts for squads, blocks for vehicles (squares for cars, bars for buses and trains), all a fixed
+ * size on screen.
  */
 export class Counters {
   readonly dots: Layer;
   readonly darts: Layer;
+  readonly blocks: Layer;
 
   constructor(parent: Object3D) {
+    this.blocks = new Layer(parent, new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), 959);
     this.dots = new Layer(parent, new CircleGeometry(1, 14).rotateX(-Math.PI / 2), 960);
     this.darts = new Layer(parent, chevron(), 961);
   }
 
-  begin(dots: number, darts: number): void {
+  begin(dots: number, darts: number, blocks = 0): void {
     this.dots.begin(dots);
     this.darts.begin(darts);
+    this.blocks.begin(blocks);
   }
 
   end(): void {
     this.dots.end();
     this.darts.end();
+    this.blocks.end();
   }
 }

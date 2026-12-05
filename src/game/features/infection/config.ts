@@ -5,9 +5,10 @@ export const INFECTION = {
   sickContagion: 1.2,
   /** Share of a district's contact that reaches each neighbouring district. */
   crossShare: 0.12,
-  /** Mean seconds from infection to falling sick (hidden), then from falling sick to turning (reported). */
+  /** Mean seconds from infection to falling sick, unseen. */
   incubationSeconds: 90,
-  sickSeconds: 120,
+  /** How long each sick person has before they turn, at random between these. */
+  sickSeconds: [90, 150] as [number, number],
   /** Nobody turns in the first this-many seconds: time to set up once the first sick are reported. */
   graceSeconds: 90,
   /** When someone turns indoors, this share of the healthy people with them are bitten. */

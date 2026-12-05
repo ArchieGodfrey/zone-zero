@@ -1,5 +1,5 @@
 import { boundsOf, pointInPolygon, polygonArea, polygonCentroid } from './geom.ts';
-import type { Building, MapData, Poi, PoiKind, Pt, River, Road, RoadKind } from './types.ts';
+import type { Station, Building, MapData, Poi, PoiKind, Pt, River, Road, RoadKind } from './types.ts';
 
 export const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
@@ -104,6 +104,8 @@ export function overpassQuery(area: Area): string {
   way["landuse"~"^(grass|recreation_ground|meadow|village_green|cemetery|forest)$"];
   nwr["amenity"~"^(${[...AMENITY_POI.keys()].join('|')})$"];
   nwr["shop"~"^(${[...SHOP_POI.keys()].join('|')})$"];
+  way["railway"~"^(rail|light_rail)$"];
+  node["railway"~"^(station|halt)$"];
 );
 out geom;`;
 }
@@ -155,12 +157,22 @@ export function convertOsm(elements: OsmElement[], area: Area, meta: { id: strin
   const rivers: River[] = [];
   const parks: Pt[][] = [];
   const candidates: PoiCandidate[] = [];
+  const rails: Pt[][] = [];
+  const stations: Station[] = [];
 
   for (const el of elements) {
     const tags = el.tags ?? {};
     const poi = poiKindOf(tags);
     const name = tags.name?.trim() || undefined;
 
+    if (el.type === 'node' && (tags.railway === 'station' || tags.railway === 'halt')) {
+      const c = pointOf(el);
+      if (c) {
+        const [x, y] = project(c);
+        if (x >= 0 && y >= 0 && x <= area.size && y <= area.size) stations.push({ x, y, ...(name ? { name } : {}) });
+      }
+      continue;
+    }
     if (el.type !== 'way' || !el.geometry) {
       const c = pointOf(el);
       if (poi && c) {
@@ -175,7 +187,9 @@ export function convertOsm(elements: OsmElement[], area: Area, meta: { id: strin
     const closed = isClosed(pts);
     const road = ROAD_KINDS.get(tags.highway ?? '');
 
-    if (tags.building && closed) {
+    if ((tags.railway === 'rail' || tags.railway === 'light_rail') && tags.tunnel !== 'yes') {
+      rails.push(pts);
+    } else if (tags.building && closed) {
       buildings.push({ pts, levels: levelsOf(tags), ...(poi ? { poi } : {}), ...(name ? { name } : {}) });
     } else if (poi) {
       const [x, y] = polygonCentroid(pts);
@@ -207,6 +221,8 @@ export function convertOsm(elements: OsmElement[], area: Area, meta: { id: strin
     rivers,
     parks,
     pois,
+    rails,
+    stations,
   };
 }
 

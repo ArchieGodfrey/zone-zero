@@ -4,6 +4,7 @@ import type { Sim } from '../../game/sim.ts';
 import { isCured } from '../../game/features/cure/queries.ts';
 import { reported } from '../../game/features/infection/queries.ts';
 import { isSealed } from '../../game/features/measures/queries.ts';
+import { linesInto } from '../../game/features/transport/queries.ts';
 import { percent } from '../dom.ts';
 
 const REFRESH_MS = 400;
@@ -29,7 +30,8 @@ export class DistrictLabels {
         const r = reported(w, d);
         const tone = isCured(w, d) ? 'cured' : isSealed(w, d) ? 'sealed' : r.cases > 0 ? 'cases' : 'quiet';
         const parts = [r.sick ? `${r.sick} sick` : '', r.turned ? `${r.turned} turned` : '', r.share !== null ? `${percent(r.share)} tested` : ''].filter(Boolean);
-        const detail = tone === 'cured' ? 'Cured' : parts.length ? parts.join(' · ') : 'No reports';
+        const station = linesInto(w, d).some((l) => l.kind !== 'bus') ? 'Station · ' : '';
+        const detail = station + (tone === 'cured' ? 'Cured' : parts.length ? parts.join(' · ') : 'No reports');
         return { name: d.name, detail: tone === 'sealed' ? `Quarantined · ${detail}` : detail, tone, selected: selected === d.id };
       }),
     );

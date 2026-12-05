@@ -40,6 +40,7 @@ export const HOME_TINT = {
   occupied: 0xffffff,
   empty: 0xa2a6ae,
   breached: 0xb0483a,
+  sick: 0x9be07a,
 };
 
 export const COLOR = {
@@ -54,6 +55,7 @@ export const COLOR = {
   cured: 0x7bd88f,
   healthy: 0xf4f8ff,
   sick: 0xd8ff3a,
+  scientist: 0x5fe0d0,
 };
 
 export const toCss = (color: number) => `#${color.toString(16).padStart(6, '0')}`;

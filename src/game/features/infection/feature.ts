@@ -5,7 +5,7 @@ import { isCured } from '../cure/queries.ts';
 import { contactFactor, isSealed } from '../measures/queries.ts';
 import { virusMod } from '../virus/queries.ts';
 import { spawnZombie } from '../zombies/api.ts';
-import { bite, healthyOf, infect, isOpen, placesByDistrict, weightedPick, type Place } from './api.ts';
+import { bite, fallSick, healthyOf, infect, isOpen, placesByDistrict, weightedPick, type Place } from './api.ts';
 import { INFECTION } from './config.ts';
 
 interface Count {
@@ -25,7 +25,7 @@ export const infection: Feature = {
   name: 'infection',
   init(w) {
     w.infection = {
-      byDistrict: w.city.districts.map(() => ({ turned: 0, found: 0, measured: 0, measuredAt: -1, spreadCarry: 0, sickCarry: 0, turnCarry: 0 })),
+      byDistrict: w.city.districts.map(() => ({ turned: 0, found: 0, measured: 0, measuredAt: -1, spreadCarry: 0, sickCarry: 0 })),
       origin: { x: w.city.hq.x, y: w.city.hq.y, district: -1 },
     };
     seedPatientZero(w);
@@ -55,15 +55,12 @@ export const infection: Feature = {
         const p = weightedPick(w, here, (x) => x.infected);
         if (!p) break;
         p.infected--;
-        p.sick++;
+        fallSick(w, p, 1);
       }
       if (w.t < INFECTION.graceSeconds) continue;
-      s.turnCarry += (c.sick * dt) / (INFECTION.sickSeconds * virusMod(w, 'incubation'));
-      while (s.turnCarry >= 1) {
-        s.turnCarry -= 1;
-        const p = weightedPick(w, here, (x) => x.sick);
-        if (!p) break;
-        turn(w, d, p);
+      for (const p of here) {
+        const due = p.ill.filter((i) => i.turnsAt <= w.t).length;
+        for (let k = 0; k < due; k++) turn(w, d, p);
       }
     }
   },
@@ -89,29 +86,32 @@ function count(here: Place[]): Count {
   const c: Count = { healthy: 0, spreaders: 0, hidden: 0, sick: 0 };
   for (const p of here) {
     c.hidden += p.infected;
-    c.sick += p.sick;
+    c.sick += p.ill.length;
     if (!isOpen(p)) continue;
     c.healthy += healthyOf(p);
-    c.spreaders += p.infected + p.sick * INFECTION.sickContagion;
+    c.spreaders += p.infected + p.ill.length * INFECTION.sickContagion;
   }
   return c;
 }
 
+/** The sick person whose time has come turns: the one with the earliest time. */
 function turn(w: World, d: District, p: Place): void {
-  p.sick--;
+  let first = 0;
+  for (let k = 1; k < p.ill.length; k++) if (p.ill[k].turnsAt < p.ill[first].turnsAt) first = k;
+  p.ill.splice(first, 1);
   w.infection.byDistrict[d.id].turned++;
   const door = p.doors[0];
   spawnZombie(w, w.grid.centreX(door), w.grid.centreY(door));
-  if (isOpen(p)) bite(p, Math.round(healthyOf(p) * INFECTION.housemateBite));
+  if (isOpen(p)) bite(w, p, Math.round(healthyOf(p) * INFECTION.housemateBite));
 }
 
 function recover(here: Place[], dt: number): void {
   for (const p of here) {
-    const ill = p.infected + p.sick;
+    const ill = p.infected + p.ill.length;
     if (ill === 0) continue;
     const k = Math.min(ill, Math.max(1, Math.round(ill * dt)));
-    const fromSick = Math.min(p.sick, k);
-    p.sick -= fromSick;
+    const fromSick = Math.min(p.ill.length, k);
+    p.ill.splice(0, fromSick);
     p.infected -= k - fromSick;
     if ('residents' in p) p.residents += k;
     else p.occupants += k;
@@ -125,7 +125,7 @@ function seedPatientZero(w: World): void {
   const far = w.city.homes.filter((h) => h.residents >= need && Math.hypot(h.x - hq.x, h.y - hq.y) > 150);
   const home = far.length ? w.rng.pick(far) : w.city.homes.find((h) => h.residents > 0);
   if (!home) return;
-  bite(home, INFECTION.patientZeroSick);
+  bite(w, home, INFECTION.patientZeroSick);
   infect(home, INFECTION.patientZeroHidden);
   w.infection.origin = { x: home.x, y: home.y, district: home.district };
   w.say('outbreak', 'danger', `${INFECTION.patientZeroSick} people have fallen sick ${w.places.describe(home.x, home.y)} with something nobody recognises. There will be others.`, home, home.district);

@@ -22,6 +22,7 @@ export interface View {
   squads: ReadonlySet<number>;
   paused: boolean;
   hospital: number | null;
+  home: number | null;
 }
 
 const FLIGHT_MS = 450;
@@ -152,7 +153,8 @@ export class Renderer {
     this.drawBorders(w, view.district);
     this.names.scaleFor(this.zoom);
     this.labs.sync(w, this.zoom);
-    this.buildings.sync(w, now, view.hospital !== null ? { kind: 'shelter', id: view.hospital } : null);
+    const picked = view.hospital !== null ? { kind: 'shelter' as const, id: view.hospital } : view.home !== null ? { kind: 'home' as const, id: view.home } : null;
+    this.buildings.sync(w, now, picked);
     this.agents.sync(w, this.zoom, this.animMs / 1000, view.squads);
     this.swarm.sync(w, now, Math.min(1, Math.max(SWARM_MIN, SWARM_FULL_BELOW / this.zoom)));
     const marks = this.ground.marks.begin();

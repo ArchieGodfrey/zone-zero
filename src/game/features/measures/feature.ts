@@ -2,7 +2,7 @@ import type { Feature } from '../../core/feature.ts';
 import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
 import { hasRoom, headcount, homesIn, peopleIn } from '../city/queries.ts';
-import type { District, Shelter } from '../city/types.ts';
+import type { District, Home, Shelter } from '../city/types.ts';
 import { isolate } from '../infection/api.ts';
 import { trueInfection } from '../infection/queries.ts';
 import { createSquad, damageSquad } from '../squads/api.ts';
@@ -67,7 +67,8 @@ function test(w: World, d: District, dt: number): void {
   s.measured = trueInfection(w, d);
   s.measuredAt = w.t;
   const p = peopleIn(w, d);
-  m.isolateCarry += (p.infected + p.sick) * MEASURES.isolateRate * m.trust * dt;
+  const cases = p.infected + p.sick;
+  m.isolateCarry += Math.min(cases, Math.max(cases * MEASURES.isolateRate, MEASURES.isolateFloor)) * m.trust * dt;
   const n = Math.floor(m.isolateCarry);
   if (n <= 0) return;
   m.isolateCarry -= n;
@@ -151,6 +152,20 @@ export function sendTeam(w: World, d: District, team: TeamId): boolean {
   return true;
 }
 
+/** Sends a squad by car to clear a sick home: nobody inside lives, and trust in the district takes a heavy blow. */
+export function terminate(w: World, h: Home): boolean {
+  if (h.breached || headcount(h) === 0) return false;
+  if (w.squads.list.some((s) => s.clear === h.id)) {
+    w.say('measure', 'warn', 'A squad is already on its way there');
+    return false;
+  }
+  if (!spendAuthority(w, MEASURES.terminate.cost, MEASURES.terminate.name)) return false;
+  const door = h.doors[0];
+  const s = createSquad(w, { x: w.grid.centreX(door), y: w.grid.centreY(door) }, null, 'car');
+  s.clear = h.id;
+  return true;
+}
+
 /** Calls a strike on the biggest horde in a district: everything in the blast dies after a short warning. */
 export function strike(w: World, d: District): boolean {
   const spec = MEASURES.actions.strike;
@@ -198,7 +213,7 @@ function land(w: World, s: Strike): void {
     people += headcount(h);
     h.residents = 0;
     h.infected = 0;
-    h.sick = 0;
+    h.ill = [];
   }
   if (people > 0) {
     const m = w.measures.byDistrict[s.district];

@@ -8,6 +8,8 @@ export const CURE = {
   controlBelow: 0.1,
   /** Funding a lab: authority for research, each round dearer than the last. */
   fund: { cost: 60, costStep: 30, gain: 0.04 },
+  /** Samples studied before the labs can say how long each sick person has left. */
+  knowTurningAfter: 6,
   /** Seconds for the cure to reach each district once it is ready. */
   rolloutSeconds: 12,
 } as const;

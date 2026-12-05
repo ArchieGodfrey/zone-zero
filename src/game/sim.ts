@@ -8,18 +8,19 @@ import { begin, campaign } from './features/campaign/feature.ts';
 import { city } from './features/city/feature.ts';
 import { cure, fundResearch, openLab } from './features/cure/feature.ts';
 import { infection } from './features/infection/feature.ts';
-import { boardUp, evacuate, fortify, measures, sendTeam, setMeasure, strike } from './features/measures/feature.ts';
+import { boardUp, evacuate, fortify, measures, sendTeam, setMeasure, strike, terminate } from './features/measures/feature.ts';
 import type { MeasureId, TeamId } from './features/measures/types.ts';
 import { huntWith, moveSquads, squads } from './features/squads/feature.ts';
 import { zombies } from './features/zombies/feature.ts';
 import { virus } from './features/virus/feature.ts';
-import { commuters } from './features/commuters/feature.ts';
+import { transport } from './features/transport/feature.ts';
+import { scientists, sendScientist } from './features/scientists/feature.ts';
 
 /** Seconds of game time per tick: the sim always steps by this, whatever the frame rate. */
 export const TICK = 0.05;
 
 /** Set up in this order; ticked in this order (the city has no tick of its own). */
-const FEATURES: Feature[] = [city, zombies, virus, infection, measures, cure, squads, commuters, campaign];
+const FEATURES: Feature[] = [city, zombies, virus, infection, measures, cure, squads, scientists, transport, campaign];
 
 export type Action =
   | { kind: 'begin' }
@@ -32,7 +33,9 @@ export type Action =
   | { kind: 'hunt'; squads: number[]; district: number }
   | { kind: 'open-lab'; shelter: number }
   | { kind: 'board-up'; shelter: number }
-  | { kind: 'fund' };
+  | { kind: 'fund' }
+  | { kind: 'scientist'; home: number }
+  | { kind: 'terminate'; home: number };
 
 export interface LoggedAction {
   tick: number;
@@ -101,6 +104,10 @@ export class Sim {
         return !!w.city.shelters[action.shelter] && boardUp(w, w.city.shelters[action.shelter]);
       case 'fund':
         return fundResearch(w);
+      case 'scientist':
+        return !!w.city.homes[action.home] && sendScientist(w, w.city.homes[action.home]);
+      case 'terminate':
+        return !!w.city.homes[action.home] && terminate(w, w.city.homes[action.home]);
     }
   }
 }

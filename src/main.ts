@@ -13,12 +13,14 @@ import { el } from './ui/dom.ts';
 import { DistrictPanel } from './ui/features/district.ts';
 import { DistrictLabels } from './ui/features/labels.ts';
 import { HospitalPanel } from './ui/features/hospital.ts';
+import { HomePanel } from './ui/features/home.ts';
 import { SquadsPanel } from './ui/features/squads.ts';
 import { navigate, showMenu } from './ui/menu.ts';
 import { Controls } from './ui/shell/controls.ts';
 import { Overlays } from './ui/shell/overlays.ts';
 import { Selection } from './ui/shell/selection.ts';
 import { Toasts } from './ui/shell/toasts.ts';
+import { Hints } from './ui/shell/hints.ts';
 import { TopBar } from './ui/shell/topbar.ts';
 import { installTooltips } from './ui/tooltip.ts';
 import './style.css';
@@ -68,8 +70,10 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const labels = new DistrictLabels(sim);
   const district = new DistrictPanel(el('district-panel'), sim, selection);
   const hospital = new HospitalPanel(el('hospital-panel'), sim, selection);
+  const home = new HomePanel(el('home-panel'), sim, selection);
   const squads = new SquadsPanel(el('squads-panel'), sim, selection);
   const toasts = new Toasts(el('toasts'));
+  const hints = new Hints(el('hints'));
   const hospitalIds = w.city.shelters.filter((s) => s.kind === 'hospital').map((s) => s.id);
   let hospitalTurn = 0;
   topBar.onCure = () => {
@@ -83,6 +87,14 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   overlays.onMenu = () => (location.search = '');
   overlays.onBegin = () => selection.selectDistrict(w.infection.origin.district);
   toasts.onFocus = (x, y) => renderer.flyTo(x, y);
+  hints.onDistrict = (id) => {
+    selection.selectDistrict(id);
+    renderer.flyTo(w.city.districts[id].x, w.city.districts[id].y);
+  };
+  hints.onHome = (id) => {
+    selection.selectHome(id);
+    renderer.flyTo(w.city.homes[id].x, w.city.homes[id].y);
+  };
   toasts.onSendSquad = (district) => sim.apply({ kind: 'team', district, team: 'car' });
 
   if (import.meta.env.DEV) Object.assign(window, { __zoneZero: { sim, renderer, selection } });
@@ -111,15 +123,17 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     controls.update();
     renderer.frame(
       w,
-      { district: selection.district, squads: selection.squads, hospital: selection.hospital, paused: speed === 0 || w.status !== 'running' },
+      { district: selection.district, squads: selection.squads, hospital: selection.hospital, home: selection.home, paused: speed === 0 || w.status !== 'running' },
       dt * 1000,
     );
     labels.update(renderer, selection.district);
     topBar.update();
     district.update();
     hospital.update();
+    home.update();
     squads.update();
     toasts.update(w);
+    hints.update(w);
     overlays.update();
   };
   requestAnimationFrame(tick);
