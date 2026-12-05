@@ -1,29 +1,20 @@
 import { BufferAttribute, BufferGeometry, Mesh, MeshLambertMaterial, ShapeUtils, Vector2, type Object3D, type Raycaster } from 'three';
 import { polygonCentroid } from '../map/geom.ts';
 import type { Pt } from '../map/types.ts';
-import { directiveAtCell } from '../sim/directives.ts';
-import { headcount } from '../sim/shelters.ts';
-import type { Home, Shelter, World } from '../sim/world.ts';
+import type { Home, Shelter } from '../game/features/city/types.ts';
+import type { World } from '../game/core/world.ts';
 import { HOME_TINT, MATERIALS, POI_COLOR, shade } from './palette.ts';
 import { openRing } from './sketch.ts';
 
 export const METRES_PER_LEVEL = 3.2;
 export const MAX_LEVELS = 14;
-const FLASH_MS = 250;
-const ATTACK_FLASH_S = 1.5;
 const REFRESH_MS = 120;
 /** How much of a shelter's identifying colour shows in its walls. */
 const SHELTER_WALL_TINT = 0.3;
-const HQ_TINT = 0xffe0a0;
-/** Buildings the dead will break into on their route pulse faintly red. */
-const THREAT_TINT = 0xff2a2a;
-const THREAT_MIX = 0.6;
-const THREAT_PULSE_MS = 260;
-const MEMORY_TINT = 0x7d8aa3;
 /** OSM often maps a public building over the homes it contains; shelters stand a little taller so their roofs win. */
 const SHELTER_LIFT_M = 0.2;
 
-type Kind = 'home' | 'shelter';
+export type Kind = 'home' | 'shelter';
 
 interface Entry {
   kind: Kind;
@@ -35,11 +26,7 @@ interface Entry {
   /** Packed rgb of the current tint, to skip rewriting unchanged buildings. */
   tint: number;
   boost: number;
-  /** Knocked down to rubble. */
-  flat?: boolean;
 }
-
-const RUBBLE_M = 0.4;
 
 /** Every building, extruded by its levels into one lit mesh. State shows as a per-building tint. */
 export class Buildings {
@@ -67,8 +54,8 @@ export class Buildings {
       this.entries.push({ kind, id, ring, height, first, count: positions.length / 3 - first, tint: -1, boost: -1 });
       (kind === 'home' ? this.homeIndex : this.shelterIndex)[id] = index;
     };
-    for (const h of w.homes) add('home', h.id, h.pts, h.levels, pickRoof(h.id), pickWall(h.id));
-    for (const s of w.shelters) {
+    for (const h of w.city.homes) add('home', h.id, h.pts, h.levels, pickRoof(h.id), pickWall(h.id));
+    for (const s of w.city.shelters) {
       const c = POI_COLOR[s.kind];
       add('shelter', s.id, s.pts, s.levels, shade(c, 0.95), mix(pickWall(s.id + 7), c, SHELTER_WALL_TINT));
     }
@@ -91,29 +78,13 @@ export class Buildings {
     parent.add(this.mesh);
   }
 
-  sync(w: World, now: number, selected: { kind: Kind; id: number } | null, threatened: { homes: Set<number>; shelters: Set<number> }): void {
+  sync(w: World, now: number, selected: { kind: Kind; id: number } | null): void {
     if (now - this.refreshedAt < REFRESH_MS) return;
     this.refreshedAt = now;
-    const flash = Math.floor(now / FLASH_MS) % 2 === 0;
-    const pulse = 0.5 + 0.5 * Math.sin(now / THREAT_PULSE_MS);
-    const hq = w.hqBuilding;
     let changed = false;
     for (const e of this.entries) {
-      let tint: number;
-      let boost = 1;
-      if (e.kind === 'home') {
-        const h = w.homes[e.id];
-        if (h.demolished && !e.flat) this.flatten(e);
-        tint = homeTint(w, h, flash);
-        tint = remember(w, h.cell, tint);
-      } else {
-        const s = w.shelters[e.id];
-        tint = remember(w, w.grid.cellAt(s.x, s.y), shelterTint(w, s, flash));
-        if (s.floodlights && w.dark > 0.2) boost = 1 + 0.5 * w.dark;
-      }
-      if ((e.kind === 'home' ? threatened.homes : threatened.shelters).has(e.id)) tint = mix(tint, THREAT_TINT, THREAT_MIX * pulse);
-      if (hq && hq.kind === e.kind && hq.id === e.id) tint = mix(tint, HQ_TINT, e.kind === 'home' ? 0.5 : 0.35);
-      if (selected && selected.kind === e.kind && selected.id === e.id) boost *= 1.25;
+      const tint = e.kind === 'home' ? homeTint(w.city.homes[e.id]) : shelterTint(w.city.shelters[e.id]);
+      const boost = selected && selected.kind === e.kind && selected.id === e.id ? 1.3 : 1;
       if (tint === e.tint && boost === e.boost) continue;
       e.tint = tint;
       e.boost = boost;
@@ -121,16 +92,6 @@ export class Buildings {
       changed = true;
     }
     if (changed) this.colours.needsUpdate = true;
-  }
-
-  /** Squashes a building down to a low heap of rubble. */
-  private flatten(e: Entry): void {
-    e.flat = true;
-    e.height = RUBBLE_M;
-    const position = this.mesh.geometry.getAttribute('position') as BufferAttribute;
-    for (let v = e.first; v < e.first + e.count; v++) position.setY(v, Math.min(position.getY(v), RUBBLE_M));
-    position.needsUpdate = true;
-    this.mesh.geometry.computeBoundingSphere();
   }
 
   /** The building under a ray, nearest first, among those the filter accepts. */
@@ -224,18 +185,6 @@ export function buildingCentre(ring: Pt[]): Pt {
   return polygonCentroid(ring);
 }
 
-/** Watched buildings show as they are; remembered ones fade to a cool grey memory; unknown ones barely show. */
-function remember(w: World, cell: number, tint: number): number {
-  if (cell < 0 || !w.explored[cell]) return dim(tint, 0.12);
-  if (!w.visible[cell]) return dim(mix(tint, MEMORY_TINT, 0.6), 0.55);
-  return tint;
-}
-
-
-function dim(color: number, factor: number): number {
-  return shade(color, Math.min(1, factor));
-}
-
 const hash = (n: number) => {
   let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
   h ^= h >>> 13;
@@ -252,20 +201,13 @@ export function mix(a: number, b: number, t: number): number {
 }
 
 
-function homeTint(w: World, h: Home, flash: boolean): number {
-  if (!h.active) return HOME_TINT.outside;
-  // What you can't see, you only know from memory: no live damage or occupancy.
-  if (!w.visible[h.cell]) return h.breached && w.explored[h.cell] ? HOME_TINT.breached : HOME_TINT.occupied;
+function homeTint(h: Home): number {
   if (h.breached) return HOME_TINT.breached;
-  if (w.t - h.lastAttackedAt < ATTACK_FLASH_S && flash) return HOME_TINT.attacked;
-  if (h.residents + h.incubating.length === 0) return HOME_TINT.empty;
-  const d = directiveAtCell(w, h.cell);
-  return d === 'shelter' ? HOME_TINT.shelter : d === 'evacuate' ? HOME_TINT.evacuate : HOME_TINT.occupied;
+  if (h.residents + h.infected === 0) return HOME_TINT.empty;
+  return HOME_TINT.occupied;
 }
 
-function shelterTint(w: World, s: Shelter, flash: boolean): number {
-  if (!s.active) return 0x555a63;
+function shelterTint(s: Shelter): number {
   if (s.overrun) return 0x777777;
-  if (w.t - s.lastAttackedAt < ATTACK_FLASH_S && flash) return 0xff8080;
-  return headcount(s) > 0 || !s.accepting ? 0xffffff : 0xd0d0d0;
+  return s.occupants + s.infected > 0 ? 0xffffff : 0xd0d0d0;
 }

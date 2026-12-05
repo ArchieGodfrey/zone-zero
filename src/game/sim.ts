@@ -1,0 +1,89 @@
+import { buildGrid, type Grid } from '../map/grid.ts';
+import type { MapData } from '../map/types.ts';
+import { darknessAt, minuteOfDay } from './core/clock.ts';
+import type { Feature } from './core/feature.ts';
+import type { Point } from './core/types.ts';
+import { World } from './core/world.ts';
+import { begin, campaign } from './features/campaign/feature.ts';
+import { city } from './features/city/feature.ts';
+import { cure, fundResearch } from './features/cure/feature.ts';
+import { infection } from './features/infection/feature.ts';
+import { evacuate, measures, responseTeam, setMeasure } from './features/measures/feature.ts';
+import type { MeasureId } from './features/measures/types.ts';
+import { moveSquads, squads } from './features/squads/feature.ts';
+import { zombies } from './features/zombies/feature.ts';
+
+/** Seconds of game time per tick: the sim always steps by this, whatever the frame rate. */
+export const TICK = 0.05;
+
+/** Set up in this order; ticked in this order (the city has no tick of its own). */
+const FEATURES: Feature[] = [city, infection, measures, cure, zombies, squads, campaign];
+
+export type Action =
+  | { kind: 'begin' }
+  | { kind: 'measure'; district: number; measure: MeasureId; on: boolean }
+  | { kind: 'evacuate'; district: number }
+  | { kind: 'response'; district: number }
+  | { kind: 'move'; squads: number[]; to: Point }
+  | { kind: 'fund' };
+
+export interface LoggedAction {
+  tick: number;
+  action: Action;
+}
+
+/** A run: the world, its features, and every action taken, so a run can be replayed from its seed. */
+export class Sim {
+  readonly world: World;
+  readonly log: LoggedAction[] = [];
+
+  constructor(map: MapData, grid: Grid, seed: number) {
+    this.world = new World(map, grid, seed);
+    for (const f of FEATURES) f.init?.(this.world);
+  }
+
+  static replay(map: MapData, seed: number, log: readonly LoggedAction[], untilTick: number): Sim {
+    const sim = new Sim(map, buildGrid(map), seed);
+    for (const entry of log) {
+      if (entry.tick > untilTick) break;
+      sim.runUntil(entry.tick);
+      sim.apply(entry.action);
+    }
+    sim.runUntil(untilTick);
+    return sim;
+  }
+
+  runUntil(tick: number): void {
+    while (this.world.ticks < tick && this.world.status === 'running') this.step(TICK);
+  }
+
+  step(dt: number): void {
+    const w = this.world;
+    if (w.status !== 'running') return;
+    w.t += dt;
+    w.ticks++;
+    w.dark = darknessAt(minuteOfDay(w));
+    for (const f of FEATURES) f.tick?.(w, dt);
+  }
+
+  /** Records and performs an action. Failed ones are recorded too, so replays match exactly. */
+  apply(action: Action): boolean {
+    this.log.push({ tick: this.world.ticks, action });
+    const w = this.world;
+    const district = 'district' in action ? w.city.districts[action.district] : undefined;
+    switch (action.kind) {
+      case 'begin':
+        return begin(w);
+      case 'measure':
+        return !!district && setMeasure(w, district, action.measure, action.on);
+      case 'evacuate':
+        return !!district && evacuate(w, district);
+      case 'response':
+        return !!district && responseTeam(w, district);
+      case 'move':
+        return moveSquads(w, action.squads, action.to) > 0;
+      case 'fund':
+        return fundResearch(w);
+    }
+  }
+}

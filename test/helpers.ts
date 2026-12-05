@@ -1,0 +1,23 @@
+import { buildGrid } from '../src/map/grid.ts';
+import { Sim, TICK } from '../src/game/sim.ts';
+import type { World } from '../src/game/core/world.ts';
+import { gridTown } from './fixtures.ts';
+
+/** A running game on the test town. `quiet` cures patient zero, for tests about something else. */
+export function newSim({ seed = 1, quiet = false, outskirts = false } = {}): Sim {
+  const map = gridTown(600, outskirts);
+  const sim = new Sim(map, buildGrid(map), seed);
+  sim.apply({ kind: 'begin' });
+  if (quiet) for (const h of sim.world.city.homes) h.infected = 0;
+  return sim;
+}
+
+export function run(sim: Sim, seconds: number): void {
+  for (let t = 0; t < seconds; t += TICK) sim.step(TICK);
+}
+
+export const occupiedHome = (w: World, district?: number) => {
+  const h = w.city.homes.find((x) => x.residents > 2 && !x.breached && (district === undefined || x.district === district));
+  if (!h) throw new Error('no occupied home');
+  return h;
+};

@@ -1,7 +1,4 @@
 import type { PoiKind } from '../map/types.ts';
-import type { StructureKind } from '../sim/config.ts';
-import type { HotspotKind } from '../sim/hotspots.ts';
-import type { Intent, Resource } from '../sim/types.ts';
 
 export const POI_COLOR: Record<PoiKind, number> = {
   hospital: 0xe05570,
@@ -13,34 +10,6 @@ export const POI_COLOR: Record<PoiKind, number> = {
   hardware: 0xb08a5a,
   fuel: 0xe0604a,
   community: 0x5fc4d8,
-};
-
-export type CivilianLook = Intent | 'symptomatic';
-
-export const INTENT_COLOR: Record<CivilianLook, number> = {
-  idle: 0xcfc8b8,
-  errand: 0xd8cfb8,
-  home: 0x8fb8ff,
-  shelter: 0x4fd1c5,
-  evacuate: 0xffc94d,
-  flee: 0xc98bff,
-  symptomatic: 0xff9f43,
-};
-
-export const RESOURCE_COLOR: Record<Resource, number> = {
-  supplies: 0xc9a26b,
-  ammo: 0xf2c94c,
-  medicine: 0xff6b8a,
-};
-
-export const ALERT_COLOR: Record<HotspotKind, number> = {
-  outbreak: 0xe0306a,
-  shelter: 0xff4d4d,
-  home: 0xff7b54,
-  edge: 0xff5a4d,
-  squad: 0x4ea8ff,
-  barricade: 0xffa040,
-  strike: 0xff2020,
 };
 
 /** The look of the city itself: earthy ground, real materials, nothing that reads as a road atlas. */
@@ -69,52 +38,20 @@ export const MATERIALS = {
 /** Multiplied over a home's materials to show its state; white leaves it as built. */
 export const HOME_TINT = {
   occupied: 0xffffff,
-  shelter: 0xa8e6df,
-  evacuate: 0xffd98c,
   empty: 0xa2a6ae,
   breached: 0xb0483a,
-  attacked: 0xff7070,
-  outside: 0x6a6e75,
-  /** Warm light in the windows of occupied homes after dark. */
 };
 
 export const COLOR = {
-  ground: 0x17191c,
-  park: 0x1d3123,
-  water: 0x173049,
-  border: 0xff4d4d,
-  fog: 0x000000,
   zombie: 0xff2d48,
   squad: 0x4ea8ff,
-  barricade: 0xb08850,
-  barricadeTop: 0xd2aa6c,
-  barricadeWeak: 0xd04a3a,
-  overrun: 0x6a6d73,
-  danger: 0xff4d4d,
   selection: 0xffffff,
   hq: 0xf2c94c,
-  checkpoint: 0xf2c94c,
-  crew: 0xff9f1c,
-  car: 0xe8ecf2,
-  van: 0x3c6e9e,
-  apc: 0x5a6b45,
-  heli: 0x2f3a44,
-  decoy: 0xf06a3a,
-  lorry: 0x7bd88f,
-  bus: 0xf2b134,
-};
-
-export const STRUCTURE_COLOR: Record<StructureKind, number> = {
-  watchtower: 0x8fd3ff,
-  gunNest: 0xff8a3d,
-  siren: 0xf2c94c,
-  depot: 0x7bd88f,
-  testingTent: 0xe8f0ff,
-  fieldHospital: 0xff5c7a,
-  foodPoint: 0x7fd47f,
-  generator: 0xffe27a,
-  noiseTrap: 0xffa040,
-  requisition: 0xc9a26b,
+  danger: 0xff4d4d,
+  quarantine: 0xff4d4d,
+  curfew: 0xffc94d,
+  testing: 0x7fd3ff,
+  cured: 0x7bd88f,
 };
 
 export const toCss = (color: number) => `#${color.toString(16).padStart(6, '0')}`;

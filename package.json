@@ -10,9 +10,8 @@
     "typecheck": "tsc",
     "fetch-map": "node scripts/fetch-osm.ts",
     "simulate": "node scripts/simulate.ts",
-    "test": "node --test 'test/*.test.ts'",
-    "check": "tsc && node --test 'test/*.test.ts'",
-    "balance": "node scripts/balance.ts",
+    "test": "node --test 'test/**/*.test.ts'",
+    "check": "tsc && node --test 'test/**/*.test.ts'",
     "fetch-dailies": "node scripts/fetch-dailies.ts"
   },
   "dependencies": {

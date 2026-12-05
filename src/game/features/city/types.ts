@@ -1,0 +1,64 @@
+import type { Pt, PoiKind } from '../../../map/types.ts';
+
+export interface District {
+  id: number;
+  name: string;
+  x: number;
+  y: number;
+  cells: number;
+  neighbours: number[];
+}
+
+export interface Home {
+  id: number;
+  x: number;
+  y: number;
+  cell: number;
+  pts: Pt[];
+  levels: number;
+  doors: number[];
+  district: number;
+  /** Healthy people inside. */
+  residents: number;
+  /** Infected people inside, not yet turned: nobody knows who until they are tested or turn. */
+  infected: number;
+  hp: number;
+  maxHp: number;
+  breached: boolean;
+}
+
+export interface Shelter {
+  id: number;
+  kind: PoiKind;
+  name: string;
+  x: number;
+  y: number;
+  pts: Pt[];
+  levels: number;
+  doors: number[];
+  district: number;
+  capacity: number;
+  occupants: number;
+  infected: number;
+  hp: number;
+  maxHp: number;
+  overrun: boolean;
+}
+
+/** A building people live or shelter in. */
+export type Building = { kind: 'home'; home: Home } | { kind: 'shelter'; shelter: Shelter };
+
+export interface CityState {
+  districts: District[];
+  /** The district of every cell, or -1 for water and the map's edge. */
+  districtOf: Int16Array;
+  homes: Home[];
+  shelters: Shelter[];
+  /** The home whose door is at each cell, or -1. */
+  homeDoorOf: Int32Array;
+  /** The shelter whose door is at each cell, or -1. */
+  shelterDoorOf: Int32Array;
+  /** The command post: where squads come from. */
+  hq: { x: number; y: number };
+  startPopulation: number;
+}

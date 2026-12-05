@@ -1,273 +1,95 @@
 import {
-  DoubleSide,
-  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   Color,
   DataTexture,
-  InstancedMesh,
+  DoubleSide,
   LinearFilter,
-  Matrix4,
   Mesh,
   MeshBasicMaterial,
-  MeshLambertMaterial,
   PlaneGeometry,
   RGBAFormat,
   ShadowMaterial,
   type Object3D,
 } from 'three';
-import { BUILDING, CELL, OPEN, PARK, ROAD, WATER } from '../map/grid.ts';
-import type { MapData, Pt, RoadKind } from '../map/types.ts';
-import { BARRICADE } from '../sim/config.ts';
-import { UNREACHED } from '../sim/flowfield.ts';
-import type { World } from '../sim/world.ts';
-import { COLOR, WORLD } from './palette.ts';
+import { CELL } from '../map/grid.ts';
+import type { MapData, RoadKind } from '../map/types.ts';
+import type { World } from '../game/core/world.ts';
+import { WORLD } from './palette.ts';
 import { Sketch } from './sketch.ts';
 
-export type DebugOverlay = 'off' | 'terrain' | 'zombies' | 'routes';
-
-/** Asphalt width, then the pavement drawn wider underneath it. */
 const ROAD_WIDTH: Record<RoadKind, number> = { major: 11, minor: 7, local: 4.5, path: 1.8 };
 const PAVEMENT_EXTRA: Record<RoadKind, number> = { major: 4, minor: 3.5, local: 2.5, path: 0 };
 const ROAD_ORDER: RoadKind[] = ['path', 'local', 'minor', 'major'];
-
-const TINT_REFRESH_MS = 300;
-const THREAT_RADIUS_CELLS = 6;
-const BARRICADE_HEIGHT_M = 1.4;
-const ORDER_EDGE_M = 1.2;
 const OVERLAY_Z = 0.05;
 const SHADOW_OPACITY = 0.32;
-
-// rgba per directive code (0 = zone-wide, which is not tinted).
-const DIRECTIVE_RGBA: [number, number, number, number][] = [
-  [0, 0, 0, 0],
-  [143, 184, 255, 34],
-  [79, 209, 197, 60],
-  [255, 201, 77, 64],
-  [0, 0, 0, 0],
-];
-
-/** Under the fog: black. Outside the map's zone: nearly so. */
-const UNEXPLORED: [number, number, number, number] = [5, 7, 11, 238];
-const OUTSIDE: [number, number, number, number] = [4, 5, 8, 190];
-
-const TERRAIN_RGBA: Record<number, [number, number, number, number]> = {
-  [OPEN]: [60, 60, 60, 120],
-  [ROAD]: [150, 150, 150, 160],
-  [PARK]: [60, 160, 80, 160],
-  [BUILDING]: [140, 40, 40, 200],
-  [WATER]: [40, 90, 200, 200],
-};
-
 const NIGHT_GROUND = new Color(0x6a78a0);
 const WHITE = new Color(0xffffff);
-const TWILIGHT_GROUND = new Color(0xe0a080);
+
+export type Rgba = [number, number, number, number];
+export interface Edge {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  a: number;
+  b: number;
+}
 
 /**
- * Everything on the ground: the map itself (unlit, tinted for the time of day), a shadow catcher,
- * the per-cell overlay for fog, directives and threat, the cordon line, then barricades and
- * checkpoints authority on it.
+ * The ground: the map itself (unlit, tinted for the time of day), a shadow catcher, a per-cell
+ * overlay that washes each district in a colour, and sketches for marks drawn each frame.
  */
 export class Ground {
   readonly marks = new Sketch({ renderOrder: 4 });
-  readonly preview = new Sketch({ renderOrder: 5 });
+  readonly borders = new Sketch({ renderOrder: 3 });
   private readonly map = new Sketch({ opaque: true, renderOrder: -100 });
-  private readonly border = new Sketch({ renderOrder: 3 });
-  /** The edges of every area with its own order, in the order's colour. */
-  private readonly orders = new Sketch({ renderOrder: 3 });
-  private directiveVersion = -1;
   private readonly overlay: DataTexture;
-  private readonly overlayPixels: Uint8Array;
-  private readonly threat: Uint8Array;
-  private readonly barricadeMaterial = new MeshLambertMaterial();
-  private readonly barricadeBox = new BoxGeometry(CELL, BARRICADE_HEIGHT_M, CELL).translate(0, BARRICADE_HEIGHT_M / 2, 0);
-  private barricades: InstancedMesh;
-  private readonly parent: Object3D;
-  private tintedAt = -Infinity;
-  private barricadeVersion = -1;
-  private zoneVersion = -1;
-  private lastDebug: DebugOverlay = 'off';
+  private readonly pixels: Uint8Array;
+  /** Every stretch of border between two districts, found once. */
+  readonly edges: Edge[];
 
   constructor(parent: Object3D, w: World) {
-    this.parent = parent;
     drawMap(this.map, w.map);
     this.map.end();
-
     const { grid } = w;
-    this.overlayPixels = new Uint8Array(grid.w * grid.h * 4);
-    this.overlay = new DataTexture(this.overlayPixels, grid.w, grid.h, RGBAFormat);
+    this.pixels = new Uint8Array(grid.w * grid.h * 4);
+    this.overlay = new DataTexture(this.pixels, grid.w, grid.h, RGBAFormat);
     this.overlay.magFilter = LinearFilter;
     this.overlay.minFilter = LinearFilter;
     this.overlay.needsUpdate = true;
-    this.threat = new Uint8Array(grid.w * grid.h);
     const overlayMesh = new Mesh(gridQuad(grid.w * CELL, grid.h * CELL, OVERLAY_Z), new MeshBasicMaterial({ map: this.overlay, transparent: true, depthWrite: false, side: DoubleSide }));
     overlayMesh.renderOrder = 2;
     overlayMesh.frustumCulled = false;
-
-    const shadows = new Mesh(new PlaneGeometry(w.map.size, w.map.size).rotateX(-Math.PI / 2).translate(w.map.size / 2, 0.02, w.map.size / 2), new ShadowMaterial({ opacity: SHADOW_OPACITY, depthWrite: false }));
+    const shadows = new Mesh(
+      new PlaneGeometry(w.map.size, w.map.size).rotateX(-Math.PI / 2).translate(w.map.size / 2, 0.02, w.map.size / 2),
+      new ShadowMaterial({ opacity: SHADOW_OPACITY, depthWrite: false }),
+    );
     shadows.receiveShadow = true;
     shadows.renderOrder = 1;
-
-    this.barricades = this.makeBarricades(64);
-    parent.add(this.map.mesh, shadows, overlayMesh, this.border.mesh, this.orders.mesh, this.marks.mesh, this.preview.mesh);
+    this.edges = districtEdges(w);
+    parent.add(this.map.mesh, shadows, overlayMesh, this.borders.mesh, this.marks.mesh);
   }
 
-  /** Night darkens the unlit ground the way the lights darken everything standing on it; twilight warms it. */
-  setLight(dark: number, twilight: number): void {
-    (this.map.mesh.material as MeshBasicMaterial).color.copy(WHITE).lerp(NIGHT_GROUND, dark).lerp(TWILIGHT_GROUND, twilight * 0.5);
+  /** Night darkens the unlit map the way the lights darken everything standing on it. */
+  setLight(dark: number): void {
+    (this.map.mesh.material as MeshBasicMaterial).color.copy(WHITE).lerp(NIGHT_GROUND, dark);
   }
 
-  sync(w: World, debug: DebugOverlay, now: number): void {
-    if (w.zoneVersion !== this.zoneVersion) {
-      this.zoneVersion = w.zoneVersion;
-      this.drawBorder(w);
-      this.tintedAt = -Infinity;
-    }
-    if (w.directiveVersion !== this.directiveVersion) {
-      this.directiveVersion = w.directiveVersion;
-      this.drawOrders(w);
-    }
-    if (w.barricadeVersion !== this.barricadeVersion) {
-      this.barricadeVersion = w.barricadeVersion;
-      this.drawBarricades(w);
-    }
-    if (now - this.tintedAt > TINT_REFRESH_MS || debug !== this.lastDebug) {
-      this.tintedAt = now;
-      this.lastDebug = debug;
-      this.drawOverlay(w, debug);
-    }
-  }
-
-  private drawOverlay(w: World, debug: DebugOverlay): void {
-    const { grid } = w;
-    const px = this.overlayPixels;
-    px.fill(0);
-    if (debug === 'off') this.stampThreat(w);
-    for (let i = 0; i < grid.terrain.length; i++) {
-      const o = i * 4;
-      if (debug === 'terrain') {
-        px.set(grid.barricade[i] > 0 ? [230, 180, 60, 230] : TERRAIN_RGBA[grid.terrain[i]], o);
-      } else if (debug === 'zombies') {
-        const d = w.zombieField.dist[i];
-        if (d !== UNREACHED) px.set([255, 40, 40, Math.max(0, 200 - d / 6)], o);
-      } else if (debug === 'routes') {
-        if (grid.solid(i)) continue;
-        const d = w.exitField.dist[i];
-        px.set(d === UNREACHED ? [200, 60, 255, 180] : [60, 150, 255, 40 + ((d / 4) % 100)], o);
-      } else if (!grid.inZone(i)) {
-        px.set(w.explored[i] ? OUTSIDE : UNEXPLORED, o);
-      } else if (!w.explored[i]) {
-        px.set(UNEXPLORED, o);
-      } else {
-        const t = this.threat[i];
-        const dir = DIRECTIVE_RGBA[w.directiveGrid[i]];
-        if (t > 0) px.set([255, 60, 50, Math.max(dir[3], t)], o);
-        else if (dir[3] > 0) px.set(dir, o);
-      }
+  /** Washes every cell in its district's colour (cells in no district stay clear). */
+  paintDistricts(w: World, colourOf: (district: number) => Rgba): void {
+    const colours = w.city.districts.map((d) => colourOf(d.id));
+    const of = w.city.districtOf;
+    const px = this.pixels;
+    for (let i = 0; i < of.length; i++) {
+      const k = of[i];
+      if (k < 0) px.fill(0, i * 4, i * 4 + 4);
+      else px.set(colours[k], i * 4);
     }
     this.overlay.needsUpdate = true;
   }
-
-  /** Paints a soft red halo around every zombie so danger reads on the streets themselves. */
-  private stampThreat(w: World): void {
-    const { grid } = w;
-    const t = this.threat;
-    t.fill(0);
-    const r = THREAT_RADIUS_CELLS;
-    for (const z of w.zombies) {
-      if (!z.visible) continue;
-      const cx = Math.floor(z.x / CELL);
-      const cy = Math.floor(z.y / CELL);
-      for (let dy = -r; dy <= r; dy++) {
-        const y = cy + dy;
-        if (y < 0 || y >= grid.h) continue;
-        for (let dx = -r; dx <= r; dx++) {
-          const x = cx + dx;
-          if (x < 0 || x >= grid.w) continue;
-          const falloff = 1 - Math.hypot(dx, dy) / (r + 1);
-          if (falloff <= 0) continue;
-          const i = y * grid.w + x;
-          t[i] = Math.min(140, t[i] + falloff * 55);
-        }
-      }
-    }
-  }
-
-  private drawBorder(w: World): void {
-    const z = w.grid.zone;
-    const x0 = z.x0 * CELL;
-    const y0 = z.y0 * CELL;
-    const x1 = Math.min(w.map.size, z.x1 * CELL);
-    const y1 = Math.min(w.map.size, z.y1 * CELL);
-    const corners: Pt[] = [
-      [x0, y0],
-      [x1, y0],
-      [x1, y1],
-      [x0, y1],
-    ];
-    this.border.begin().line(corners, 0.12, 3, COLOR.border, 0.85, true).end();
-  }
-
-  /** Outlines each area order along the cell edges where the directive changes. */
-  private drawOrders(w: World): void {
-    const { grid } = w;
-    const code = w.directiveGrid;
-    const s = this.orders.begin();
-    const z = grid.zone;
-    const edge = (c: number, x0: number, y0: number, x1: number, y1: number) => {
-      const [r, g, b] = DIRECTIVE_RGBA[c];
-      s.segment(x0, y0, x1, y1, 0.12, ORDER_EDGE_M, (r << 16) | (g << 8) | b, 0.9);
-    };
-    for (let y = z.y0; y < z.y1; y++) {
-      for (let x = z.x0; x < z.x1; x++) {
-        const i = y * grid.w + x;
-        const here = code[i];
-        const right = x + 1 < z.x1 ? code[i + 1] : 0;
-        const below = y + 1 < z.y1 ? code[i + grid.w] : 0;
-        if (here !== right && (here || right)) edge(here || right, (x + 1) * CELL, y * CELL, (x + 1) * CELL, (y + 1) * CELL);
-        if (here !== below && (here || below)) edge(here || below, x * CELL, (y + 1) * CELL, (x + 1) * CELL, (y + 1) * CELL);
-        if (here && x === z.x0) edge(here, x * CELL, y * CELL, x * CELL, (y + 1) * CELL);
-        if (here && y === z.y0) edge(here, x * CELL, y * CELL, (x + 1) * CELL, y * CELL);
-      }
-    }
-    s.end();
-  }
-
-  private drawBarricades(w: World): void {
-    const { grid } = w;
-    const cells: number[] = [];
-    for (let i = 0; i < grid.barricade.length; i++) if (grid.barricade[i] > 0) cells.push(i);
-    if (cells.length > this.barricades.instanceMatrix.count) {
-      this.parent.remove(this.barricades);
-      this.barricades.dispose();
-      this.barricades = this.makeBarricades(cells.length * 2);
-    }
-    const m = new Matrix4();
-    const strong = new Color(COLOR.barricadeTop);
-    const weak = new Color(COLOR.barricadeWeak);
-    cells.forEach((cell, k) => {
-      m.makeTranslation(grid.centreX(cell), 0, grid.centreY(cell));
-      this.barricades.setMatrixAt(k, m);
-      this.barricades.setColorAt(k, grid.barricade[cell] <= BARRICADE.weakBelow ? weak : strong);
-    });
-    this.barricades.count = cells.length;
-    this.barricades.instanceMatrix.needsUpdate = true;
-    if (this.barricades.instanceColor) this.barricades.instanceColor.needsUpdate = true;
-  }
-
-  private makeBarricades(capacity: number): InstancedMesh {
-    const mesh = new InstancedMesh(this.barricadeBox, this.barricadeMaterial, capacity);
-    mesh.count = 0;
-    mesh.castShadow = true;
-    mesh.frustumCulled = false;
-    mesh.setColorAt(0, new Color(COLOR.barricadeTop));
-    this.parent.add(mesh);
-    return mesh;
-  }
-
 }
 
-/** A flat quad over the grid whose texture rows run north to south, matching grid rows. */
 function gridQuad(width: number, depth: number, y: number): BufferGeometry {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array([0, y, 0, width, y, 0, width, y, depth, 0, y, 0, width, y, depth, 0, y, depth]), 3));
@@ -275,7 +97,24 @@ function gridQuad(width: number, depth: number, y: number): BufferGeometry {
   return g;
 }
 
-/** The flat world, painter's order: ground, parks, water, pavements and roads. */
+/** Cell edges where one district meets another, as ground-space segments. */
+function districtEdges(w: World): Edge[] {
+  const { grid } = w;
+  const of = w.city.districtOf;
+  const out: Edge[] = [];
+  for (let i = 0; i < of.length; i++) {
+    const a = of[i];
+    if (a < 0) continue;
+    const x = (i % grid.w) * CELL;
+    const y = Math.floor(i / grid.w) * CELL;
+    const right = i % grid.w < grid.w - 1 ? of[i + 1] : -1;
+    const below = i + grid.w < of.length ? of[i + grid.w] : -1;
+    if (right >= 0 && right !== a) out.push({ x0: x + CELL, y0: y, x1: x + CELL, y1: y + CELL, a, b: right });
+    if (below >= 0 && below !== a) out.push({ x0: x, y0: y + CELL, x1: x + CELL, y1: y + CELL, a, b: below });
+  }
+  return out;
+}
+
 function drawMap(s: Sketch, map: MapData): void {
   s.begin();
   s.rect(0, 0, map.size, map.size, 0, WORLD.ground);
@@ -299,6 +138,5 @@ function drawMap(s: Sketch, map: MapData): void {
   }
   for (const pts of roadsOf(map, 'major')) s.line(pts, 0, 0.35, WORLD.roadMarking, 1, false, false);
 }
-
 
 const roadsOf = (map: MapData, kind: RoadKind) => map.roads.filter((r) => r.kind === kind).map((r) => r.pts);

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { BUILDING, Grid, ROAD } from '../src/map/grid.ts';
-import { FlowField, UNREACHED, type BarricadeRule } from '../src/sim/flowfield.ts';
-import { findPath } from '../src/sim/pathfind.ts';
+import { FlowField, UNREACHED, type BarricadeRule } from '../src/game/core/flowfield.ts';
+import { findPath } from '../src/game/core/pathfind.ts';
 
 function roadGrid(cells: number): Grid {
   const grid = new Grid(cells * 3);

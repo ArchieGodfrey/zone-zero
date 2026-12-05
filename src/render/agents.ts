@@ -13,12 +13,8 @@ import {
   type Object3D,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { isSymptomatic } from '../sim/civilians.ts';
-import { VISION } from '../sim/config.ts';
-import type { Civilian, Squad, World } from '../sim/world.ts';
-import { COLOR, INTENT_COLOR, type CivilianLook } from './palette.ts';
-import { FlowLines } from './flow.ts';
-import type { Sketch } from './sketch.ts';
+import type { World } from '../game/core/world.ts';
+import { COLOR } from './palette.ts';
 
 const FIGURE_HEIGHT_M = 1.9;
 /** Figures never shrink below this many pixels tall, so crowds still read when zoomed out. */
@@ -30,18 +26,13 @@ const MAX_SCALE = 6;
 const MOVING = 0.25;
 const BOB_M = 0.12;
 const FORMATION_M = 1.3;
-const LAST_SEEN_BUCKET_M = 40;
 /** Silhouettes drawn through the buildings, so people behind tall blocks still read. */
 const GHOST_OPACITY = 0.28;
 const SQUAD_COLOR = new Color(COLOR.squad);
 const SELECTED_COLOR = new Color(0xffffff);
 const ZOMBIE_COLOR = new Color(COLOR.zombie);
-/** Spotted stalkers show paler, so the player can tell what needs detecting. */
-const STALKER_COLOR = new Color(0x9aa0b4);
-const BOSS_SIZE = 2.2;
 /** Zombies glow faintly so they still read as danger in the dark. */
 const ZOMBIE_GLOW = 0x4a0008;
-const LOOK_COLOR = Object.fromEntries(Object.entries(INTENT_COLOR).map(([k, v]) => [k, new Color(v)])) as Record<CivilianLook, Color>;
 
 export function figureGeometry(): BufferGeometry {
   const body = new CapsuleGeometry(0.36, 0.95, 3, 8).translate(0, 0.83, 0);
@@ -128,17 +119,12 @@ class Crowd {
   }
 }
 
-/**
- * People, squads and work crews in one crowd; zombies in another with their own shape. Only
- * what your people can see is drawn: zombies and civilians in the fog stay hidden.
- */
+/** Squads as four soldiers each; zombies in their own crowd with their own shape. */
 export class Agents {
   private readonly people: Crowd;
   private readonly zombies: Crowd;
-  private readonly lastSeen = new Map<number, { x: number; y: number; t: number }>();
-  private readonly flow = new FlowLines();
-  private flowAt = -1;
   private readonly matrix = new Float32Array(16);
+  private readonly last = new Map<number, { x: number; y: number }>();
 
   constructor(parent: Object3D) {
     const ghost = new MeshBasicMaterial({ transparent: true, opacity: GHOST_OPACITY, depthTest: false, depthWrite: false });
@@ -146,110 +132,35 @@ export class Agents {
     this.zombies = new Crowd(parent, zombieGeometry(), new MeshLambertMaterial({ emissive: ZOMBIE_GLOW }), ghost);
   }
 
-  /** `ghosts`: also draw silhouettes through buildings. `animS` only runs while the game does. */
-  sync(w: World, zoom: number, animS: number, ghosts: boolean, selected: ReadonlySet<Squad>): void {
-    this.people.begin(w.civilians.length + w.squads.length * 4);
-    this.zombies.begin(w.zombies.length);
+  /** `animS` only runs while the game does; `selected` squads are drawn in white. */
+  sync(w: World, zoom: number, animS: number, selected: ReadonlySet<number>): void {
+    this.people.begin(w.squads.list.length * 4);
+    this.zombies.begin(w.zombies.list.length);
     const base = Math.min(MAX_SCALE, Math.max(BASE_SCALE, MIN_FIGURE_PX / (FIGURE_HEIGHT_M * zoom)));
-    const t = animS;
-    const place = (crowd: Crowd, x: number, y: number, vx: number, vy: number, id: number, colour: Color, facing?: number, size = 1) => {
-      const scale = (crowd === this.zombies ? base * ZOMBIE_SCALE : base) * size;
-      const moving = Math.abs(vx) + Math.abs(vy) > MOVING;
-      const lift = moving ? Math.abs(Math.sin(t * 9 + id)) * BOB_M * scale : 0;
-      const heading = moving ? Math.atan2(vy, vx) : (facing ?? 0);
+    const place = (crowd: Crowd, id: number, x: number, y: number, heading: number, colour: Color) => {
+      // Movement since the last frame decides whether a figure bobs as it walks.
+      const prev = this.last.get(id);
+      const moving = prev !== undefined && Math.hypot(prev.x - x, prev.y - y) > MOVING * 0.05;
+      this.last.set(id, { x, y });
+      const scale = crowd === this.zombies ? base * ZOMBIE_SCALE : base;
+      const lift = moving ? Math.abs(Math.sin(animS * 9 + id)) * BOB_M * scale : 0;
       const c = Math.cos(-heading) * scale;
       const s = Math.sin(-heading) * scale;
       const m = this.matrix;
-      m[0] = c;
-      m[1] = 0;
-      m[2] = -s;
-      m[3] = 0;
-      m[4] = 0;
-      m[5] = scale;
-      m[6] = 0;
-      m[7] = 0;
-      m[8] = s;
-      m[9] = 0;
-      m[10] = c;
-      m[11] = 0;
-      m[12] = x;
-      m[13] = lift;
-      m[14] = y;
-      m[15] = 1;
+      m.set([c, 0, -s, 0, 0, scale, 0, 0, s, 0, c, 0, x, lift, y, 1]);
       crowd.push(m, colour);
     };
-
-    for (const c of w.civilians) {
-      if (!seen(w, c.x, c.y)) continue;
-      place(this.people, c.x, c.y, c.vx, c.vy, c.id, LOOK_COLOR[lookOf(c)]);
-    }
-    for (const z of w.zombies) {
-      if (!z.visible) continue;
-      this.lastSeen.set(z.id, { x: z.x, y: z.y, t: w.t });
-      // Standing zombies sway on the spot rather than all facing east.
-      place(this.zombies, z.x, z.y, z.vx, z.vy, z.id, z.camo ? STALKER_COLOR : ZOMBIE_COLOR, z.id * 2.39, z.boss ? BOSS_SIZE : 1);
-    }
-    for (const s of w.squads) {
-      if (s.inside) continue;
-      const colour = selected.has(s) ? SELECTED_COLOR : SQUAD_COLOR;
+    for (const z of w.zombies.list) if (!z.dead) place(this.zombies, z.id, z.x, z.y, z.heading, ZOMBIE_COLOR);
+    for (const s of w.squads.list) {
+      if (s.dead) continue;
+      const colour = selected.has(s.id) ? SELECTED_COLOR : SQUAD_COLOR;
       for (let k = 0; k < 4; k++) {
         const a = s.heading + Math.PI / 4 + (k * Math.PI) / 2;
         const spread = FORMATION_M * base;
-        place(this.people, s.x + Math.cos(a) * spread, s.y + Math.sin(a) * spread, s.vx, s.vy, s.id + k, colour);
+        place(this.people, s.id * 4 + k, s.x + Math.cos(a) * spread, s.y + Math.sin(a) * spread, s.heading, colour);
       }
     }
-    this.people.end(ghosts);
-    this.zombies.end(ghosts);
-
-    this.flow.update(w, this.flowAt < 0 ? 0 : animS - this.flowAt);
-    this.flowAt = animS;
+    this.people.end(true);
+    this.zombies.end(true);
   }
-
-  /** Where zombies that slipped out of view were last seen, grouped, with how long ago. */
-  lastSeenSpots(w: World): { x: number; y: number; count: number; age: number }[] {
-    const visible = new Set<number>();
-    for (const z of w.zombies) if (z.visible) visible.add(z.id);
-    const groups = new Map<string, { sx: number; sy: number; count: number; age: number }>();
-    for (const [id, seen] of this.lastSeen) {
-      if (visible.has(id)) continue;
-      const key = `${Math.floor(seen.x / LAST_SEEN_BUCKET_M)},${Math.floor(seen.y / LAST_SEEN_BUCKET_M)}`;
-      const g = groups.get(key) ?? { sx: 0, sy: 0, count: 0, age: Infinity };
-      g.sx += seen.x;
-      g.sy += seen.y;
-      g.count++;
-      g.age = Math.min(g.age, w.t - seen.t);
-      groups.set(key, g);
-    }
-    return [...groups.values()].map((g) => ({ x: g.sx / g.count, y: g.sy / g.count, count: g.count, age: g.age })).sort((a, b) => a.age - b.age);
-  }
-
-  /** Fading markers where zombies were last seen before slipping out of view. */
-  drawLastSeen(s: Sketch, w: World, zoom: number): void {
-    const visible = new Set<number>();
-    for (const z of w.zombies) if (z.visible) visible.add(z.id);
-    const px = 1 / zoom;
-    for (const [id, seen] of this.lastSeen) {
-      const age = w.t - seen.t;
-      if (age > VISION.lastSeenSeconds || age < 0) {
-        this.lastSeen.delete(id);
-        continue;
-      }
-      if (visible.has(id)) continue;
-      const alpha = 0.7 * (1 - age / VISION.lastSeenSeconds);
-      const r = 5 * px;
-      s.ring(seen.x, seen.y, r, 0.3, 1.5 * px, COLOR.zombie, alpha, 16);
-      s.segment(seen.x - r * 0.6, seen.y - r * 0.6, seen.x + r * 0.6, seen.y + r * 0.6, 0.3, 1.5 * px, COLOR.zombie, alpha);
-    }
-  }
-
-  /** Bands of chevrons along the streets where people are moving the same way. */
-  drawFlow(s: Sketch, animS: number): void {
-    this.flow.draw(s, animS);
-  }
-
 }
-
-const seen = (w: World, x: number, y: number) => w.visible[w.grid.cellAt(x, y)] === 1;
-
-const lookOf = (c: Civilian): CivilianLook => (isSymptomatic(c) ? 'symptomatic' : c.intent);
-

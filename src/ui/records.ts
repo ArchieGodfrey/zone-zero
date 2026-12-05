@@ -1,4 +1,7 @@
-import type { RunRecord } from './modal.ts';
+export interface RunRecord {
+  best?: number;
+  isNewBest: boolean;
+}
 
 const key = (daily: string) => `zone-zero:daily:${daily}`;
 

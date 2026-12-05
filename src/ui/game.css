@@ -1,0 +1,372 @@
+/* The in-game interface: top bar, district panel, squads, labels, toasts and overlays. */
+
+.game-ui button {
+  font: 600 13px var(--font);
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.game-ui button:hover:not(:disabled) {
+  background: var(--raised-hover);
+}
+.game-ui button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.game-ui button.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+/* --- Top bar --- */
+#topbar {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  z-index: 20;
+}
+#topbar .time {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#clock {
+  font: 600 16px var(--font-display);
+  letter-spacing: 0.04em;
+  min-width: 110px;
+}
+.speed {
+  display: flex;
+  gap: 3px;
+}
+.speed button {
+  padding: 4px 8px;
+}
+.speed button.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.stats {
+  display: flex;
+  gap: 18px;
+  margin-left: auto;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.05;
+}
+.stat b {
+  font: 700 20px var(--font-display);
+}
+.stat span {
+  font: 500 11px var(--font);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.stat.danger b {
+  color: var(--danger);
+}
+.stat.cure b {
+  color: var(--good);
+}
+.menu-toggle {
+  font-size: 16px;
+}
+
+/* --- District panel --- */
+.panel {
+  position: fixed;
+  top: 76px;
+  right: 10px;
+  width: 320px;
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  z-index: 15;
+}
+.panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.panel h2 {
+  margin: 0;
+  font: 700 20px var(--font-display);
+  letter-spacing: 0.02em;
+}
+.panel h3 {
+  margin: 14px 0 6px;
+  font: 600 12px var(--font);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.panel .close {
+  padding: 2px 8px;
+}
+.panel dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.panel dt {
+  color: var(--muted);
+}
+.panel dd {
+  margin: 0;
+}
+.panel .hint,
+.squads-panel .hint {
+  color: var(--faint);
+  font-size: 12px;
+  margin: 10px 0 0;
+}
+.muted {
+  color: var(--muted);
+}
+.good {
+  color: var(--good);
+}
+.danger {
+  color: var(--danger);
+}
+.bar {
+  display: inline-block;
+  width: 110px;
+  height: 6px;
+  background: var(--raised);
+  border-radius: 3px;
+  vertical-align: middle;
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--good);
+}
+.bar.danger i {
+  background: var(--danger);
+}
+.measures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+.measures + .measures {
+  grid-template-columns: repeat(2, 1fr);
+}
+.measure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+}
+.measure span {
+  font: 500 11px var(--font);
+  color: var(--muted);
+}
+.measure em {
+  font: 600 12px var(--font);
+  font-style: normal;
+  color: var(--accent);
+}
+.game-ui .measure.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* --- Squads --- */
+.squads-panel {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 14px;
+  z-index: 15;
+}
+.squads-panel .hint {
+  margin-left: 10px;
+}
+.select-box {
+  position: fixed;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  pointer-events: none;
+  z-index: 30;
+}
+
+/* --- District labels --- */
+.district-labels {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+body:not(.playing) .district-labels {
+  display: none;
+}
+.district-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 8px;
+  pointer-events: auto;
+  cursor: pointer;
+  color: var(--text);
+  background: rgba(var(--ink-rgb), 0.7);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font: 600 11px/1.15 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.district-label small {
+  font: 500 10px var(--font);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.district-label[data-status='cases'] small {
+  color: var(--warn);
+}
+.district-label[data-status='sealed'] {
+  border-color: var(--danger);
+}
+.district-label[data-status='cured'] small {
+  color: var(--good);
+}
+.district-label.selected {
+  border-color: var(--text);
+  background: rgba(var(--ink-rgb), 0.92);
+}
+
+/* --- Toasts --- */
+.toasts {
+  position: fixed;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(520px, 90vw);
+  pointer-events: none;
+  z-index: 25;
+}
+.toast {
+  pointer-events: auto;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--info);
+  border-radius: var(--radius);
+  font-size: 13px;
+  cursor: pointer;
+}
+.toast.danger {
+  border-left-color: var(--danger);
+}
+.toast.good {
+  border-left-color: var(--good);
+}
+.toast.warn {
+  border-left-color: var(--warn);
+}
+
+/* --- Overlays --- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 40;
+}
+.overlay[hidden] {
+  display: none;
+}
+.overlay .card {
+  width: min(520px, 92vw);
+  padding: 22px 24px;
+  background: var(--panel-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.overlay h2 {
+  margin: 4px 0 10px;
+  font: 700 28px var(--font-display);
+}
+.overlay .kicker {
+  font: 600 11px var(--font);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.overlay .card.lost .kicker {
+  color: var(--danger);
+}
+.overlay .actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.overlay kbd {
+  margin-left: 6px;
+  font: 600 10px var(--font);
+  opacity: 0.7;
+}
+.game-menu {
+  position: fixed;
+  top: 70px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  z-index: 30;
+}
+#attribution {
+  position: fixed;
+  right: 8px;
+  bottom: 4px;
+  font-size: 10px;
+  color: var(--faint);
+}

@@ -1,12 +1,10 @@
 # Zone Zero
 
-A zombie-outbreak city builder and tower defence on real streets. You run the city's response
-from one district, with the rest of the city under fog. Nights run in real time as the infected
-march on your command post; days are paused for planning: build, explore the districts around
-you, and take them one by one. Win by reclaiming every district or by researching a cure. The plan
-is in [docs/DISTRICTS.md](docs/DISTRICTS.md).
+Plague Inc: The Cure on your own town. An infection is loose in a real city, mapped from
+OpenStreetMap. You run the response district by district: test, curfew, quarantine, evacuate and
+send response teams, keep people's trust, and get a cure out before the city falls.
 
-See [DESIGN.md](DESIGN.md) for the mechanics in detail and the ideas list.
+[DESIGN.md](DESIGN.md) is the source of truth for the game and the code's architecture.
 
 ## Run
 
@@ -14,8 +12,8 @@ See [DESIGN.md](DESIGN.md) for the mechanics in detail and the ideas list.
 npm install
 npm run dev            # http://localhost:5173
 npm run check          # typecheck + tests
-npm run simulate -- --seed 1 --autopilot              # one headless run, narrated
-npm run balance -- --seeds 16                          # many seeds in parallel (one per core) with a summary table
+npm run simulate -- --seed 4             # one headless run, minute by minute, nobody acting
+npm run simulate -- --seed 4 --respond   # the same with a simple scripted player
 ```
 
 ## Where the map comes from
@@ -55,57 +53,31 @@ only downloads a daily live if its map is missing (e.g. when running locally).
 
 | Input | |
 |---|---|
-| Left-drag · two-finger scroll · WASD / arrows | Pan. A mouse drag that starts nearly straight sticks to that axis until it clearly turns; let go while moving to flick |
-| Double-click | Zoom in there |
-| Right-drag | Sideways rotates, up and down tilts between 3D and the flat map (Q / E turn 45°, Page Up / Down tilt, V jumps between the two) |
+| Left-drag · WASD / arrows | Pan |
 | Wheel · pinch | Zoom |
-| Click | Select a squad, vehicle, defence (to upgrade or sell it) or whole building; click a ward's name for its panel; click a person or zombie for a card on what they're doing and feeling; click an alert ring or a find marker for a situation report |
-| Shift+drag · R | Circle an area, up to 150 m (grows from where you press), for directives, plus the units in it; click a home for its own directive buttons |
-| Right-click | Let go of everything: deselect and drop the current tool |
-| Left-click with units selected | Send them there: squads hold it (or run supplies from a producing building), vehicles drive there; an empty van picks up a squad clicked. Shift+click queues the order after the current one |
-| Click a unit | Selects it and the camera follows it, until you move the camera. The card at the bottom has its jobs: Move, Escort, Patrol, Gather, Scout. Hover over people with units selected to escort them |
-| Shift+1–9 · 1–9 | Save the selected units as a control group · select it (twice: go there). The strip by the dock does the same by touch |
-| Ctrl+Z | Take back the last order within 8 s (also the Undo button) |
-| N | North up (or the compass button); free rotations settle onto the nearest 45° |
-| 1 · 2 · 4 · 6 · 7 · 9 | Select · Barricade · Squad · Watchtower · Gun nest · Depot |
-| Tab · Shift+Tab | Jump to the next / previous alert |
-| B · U | The Build menu on the right: Defences, Support and Units tabs |
-| Space | By day: survive the night. By night: pause |
-| M · K · L | Politics (councils, Army powers) · capabilities tree · cycle map layers (Wards, Supplies, Threat, Vision) |
-| V · F | 2D/3D · fit the city |
-| Enter · Backspace | Confirm everything planned (builds, squads, crews, vehicles), or finish a patrol route or corridor · remove the last item |
-| Space · Esc · O | Begin / pause · cancel (drafts first), or open the ☰ menu · debug overlays |
+| Right-drag | Turn and tilt (Q / E turn 45°, V switches between 3D and the flat map, F fits the city) |
+| Click | Select a squad, a building, or a district (or click a district's label) |
+| Shift+click · Shift+drag | Add a squad to the selection · box-select squads |
+| Right-click | Send the selected squads there |
+| Space · 1 · 2 · 3 | Begin, then pause · 1×, 2×, 4× speed |
+| Esc | Deselect |
 
-On touch screens: one finger pans, pinch zooms, twist rotates, tap selects and sends; the Area tool
-(R) circles an area; hold a finger on anything for its tooltip. Phones held sideways get a compact
-layout with the story panel as a drawer.
-
-Click a message at the top of the screen to fly to where it happened.
-
-Runs are deterministic: the same scenario (map + seed) and the same orders at the same ticks always
-play out identically. **Restart scenario** (☰ menu or the end screen) starts the same seed again.
-The ☰ menu (or `Esc` with nothing selected) pauses and holds the settings. Panels can be dragged by
-their titles; the log in the bottom left can be minimised.
-In development builds, `window.__zoneZero` exposes the running sim for console debugging.
+Click a message at the top of the screen to fly to where it happened. Runs are deterministic: the
+same map, seed and actions always play out identically.
 
 ## Code layout
 
+See [DESIGN.md](DESIGN.md#architecture). In short:
+
 ```
-src/map/      OSM conversion (shared by the browser and scripts), grid, daily city, geocoding, cache, loader
-src/sim/      game rules, no DOM; one system per file; World holds the state; Sim is the facade
-  config.ts     every gameplay tunable
-  director.ts   the campaign: opening, nightfall, dawn review, win routes, endless, score
-  unlocks.ts    every earnable capability and how it is earned; progress.ts secures buildings and researches
-  abilities.ts  command abilities; plans.ts contingency plans, sectors and corridors
-  zombies.ts civilians.ts squads.ts shelters.ts   the per-tick systems
-  fields.ts     pathfinding maps (zombie / evacuation / hunt), rebuilt in slices across ticks
-  hotspots.ts   zombie clusters and alerts for the camera and indicators
-  events.ts     typed narrative events that the toasts, log and alerts read
-  logistics.ts  work crews and construction orders; vehicles.ts and structures.ts alongside
-src/render/   three.js: orthographic camera rig, ground and fog overlay, merged buildings, instanced
-              people and trees, structures and vehicles, HTML badges, screen-space arrows
-src/ui/       controls, HUD, toasts, inspector, perk/end-of-run modal, menu
-test/         node:test suites (`npm test`); Node runs the TypeScript directly
+src/game/core/       machinery with no game rules: world, clock, events, pathfinding, movement
+src/game/features/   one folder per system (city, infection, zombies, squads, measures, cure,
+                     campaign), each with its own types, config, queries and feature (init + tick)
+src/game/sim.ts      the composition root: the features in order, and the actions the UI can take
+src/render/          three.js: camera, ground and district wash, buildings, figures, trees
+src/ui/shell/        top bar, controls, selection, toasts, overlays
+src/ui/features/     one panel per feature (district, squads, labels)
+test/features/       one test file per feature
 ```
 
 Map data © OpenStreetMap contributors, ODbL.

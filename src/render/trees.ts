@@ -1,41 +1,37 @@
 import { Color, CylinderGeometry, IcosahedronGeometry, InstancedMesh, Matrix4, MeshLambertMaterial, type Object3D } from 'three';
 import { boundsOf, pointInPolygon } from '../map/geom.ts';
 import type { MapData } from '../map/types.ts';
-import type { World } from '../sim/world.ts';
-import { shade, WORLD } from './palette.ts';
+import { WORLD } from './palette.ts';
 
 const SPACING_M = 9;
 const MAX_TREES = 3500;
 const HEIGHT_M = [6, 10] as const;
-const REFRESH_MS = 500;
 
 interface Tree {
   x: number;
   y: number;
-  cell: number;
   size: number;
   colour: number;
 }
 
-/** Trees scattered through parks: a trunk and a faceted canopy each, dimmed with the fog. */
+/** Trees scattered through parks: a trunk and a faceted canopy each. */
 export class Trees {
   private readonly trees: Tree[] = [];
   private readonly canopies: InstancedMesh;
   private readonly trunks: InstancedMesh;
-  private refreshedAt = -Infinity;
 
-  constructor(parent: Object3D, w: World) {
-    for (const p of plant(w.map)) this.trees.push({ ...p, cell: w.grid.cellAt(p.x, p.y) });
+  constructor(parent: Object3D, map: MapData) {
+    this.trees.push(...plant(map));
     const n = Math.max(1, this.trees.length);
     this.canopies = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshLambertMaterial({ flatShading: true }), n);
     this.trunks = new InstancedMesh(new CylinderGeometry(0.18, 0.26, 1, 6).translate(0, 0.5, 0), new MeshLambertMaterial({ color: WORLD.treeTrunk }), n);
     const m = new Matrix4();
-    const white = new Color(0xffffff);
+    const c = new Color();
     this.trees.forEach((t, i) => {
       const r = t.size * 0.32;
       m.makeScale(r, r * 1.15, r).setPosition(t.x, t.size - r * 1.05, t.y);
       this.canopies.setMatrixAt(i, m);
-      this.canopies.setColorAt(i, white);
+      this.canopies.setColorAt(i, c.setHex(t.colour));
       m.makeScale(t.size / 6, t.size * 0.55, t.size / 6).setPosition(t.x, 0, t.y);
       this.trunks.setMatrixAt(i, m);
     });
@@ -47,20 +43,8 @@ export class Trees {
       parent.add(mesh);
     }
   }
-
-  sync(w: World, now: number): void {
-    if (now - this.refreshedAt < REFRESH_MS) return;
-    this.refreshedAt = now;
-    const c = new Color();
-    this.trees.forEach((t, i) => {
-      const seen = t.cell >= 0 && w.explored[t.cell] === 1;
-      const watched = t.cell >= 0 && w.visible[t.cell] === 1;
-      const light = !seen ? 0.12 : !watched ? 0.5 : 1;
-      this.canopies.setColorAt(i, c.setHex(shade(t.colour, light)));
-    });
-    if (this.canopies.instanceColor) this.canopies.instanceColor.needsUpdate = true;
-  }
 }
+
 
 function plant(map: MapData): { x: number; y: number; size: number; colour: number }[] {
   const out: { x: number; y: number; size: number; colour: number }[] = [];
