@@ -31,8 +31,10 @@ export function roadBetween(w: World, a: number, b: number): Point[] | null {
 /** A drive by road from one place to another, in the left-hand lane, ending exactly at `to`. */
 export function driveTo(w: World, from: Point, to: Point): Point[] | null {
   const road = w.roads.route(from, to);
-  if (!road || road.length < 2) return null;
-  return [...keepLeft(road), { x: to.x, y: to.y }];
+  if (!road) return null;
+  // Both ends nearest the same road point: drive to it first, then on to the door.
+  const pts = keepLeft(road);
+  return road.length === 1 ? [from, ...pts, { x: to.x, y: to.y }] : [...pts, { x: to.x, y: to.y }];
 }
 
 function gridRoute(w: World, a: number, b: number): Point[] | null {
