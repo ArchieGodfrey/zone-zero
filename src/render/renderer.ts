@@ -6,7 +6,7 @@ import { reported } from '../game/features/infection/queries.ts';
 import { isSealed, measuresOf } from '../game/features/measures/queries.ts';
 import { MEASURES } from '../game/features/measures/config.ts';
 import { DistrictNames, type NameSign } from './names.ts';
-import { Agents } from './agents.ts';
+import { Agents, CLOSE_ZOOM } from './agents.ts';
 import { SwarmGlow } from './swarm.ts';
 import { LabMarkers } from './labs.ts';
 import { Bubbles } from './bubbles.ts';
@@ -461,6 +461,20 @@ export class Renderer {
 
   flyTo(x: number, y: number, zoom = this.zoom): void {
     this.flight = { from: { ...this.rig.target, zoom: this.zoom }, to: { x, y, zoom: Math.min(MAX_ZOOM, zoom) }, elapsed: 0 };
+  }
+
+  /** True while a flyTo is moving the camera. */
+  get flying(): boolean {
+    return this.flight !== null;
+  }
+
+  /**
+   * Picks a district up close: centres it and comes in to the zoom where figures appear and the
+   * district card follows the view — unless already closer, when it only centres.
+   */
+  focusDistrict(id: number): void {
+    const d = this.world.city.districts[id];
+    if (d) this.flyTo(d.x, d.y, Math.max(this.zoom, CLOSE_ZOOM));
   }
 
   screenToGround(px: number, py: number): { x: number; y: number } {

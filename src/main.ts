@@ -120,10 +120,12 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
 
   /**
    * Up close, the card follows the district in the middle of the view: it changes whenever the view
-   * moves into another district, unless a home, hospital or squads are open.
+   * moves into another district, unless a home, hospital or squads are open. A camera flight is
+   * left to land first, and a district already picked keeps the way it was picked.
    */
   let centre = -1;
   const followView = () => {
+    if (renderer.flying) return;
     if (renderer.zoom < CLOSE_ZOOM) {
       centre = -1;
       if (selection.byView) selection.clear();
@@ -134,6 +136,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     if (!d || d.id === centre) return;
     centre = d.id;
     if (selection.home !== null || selection.hospital !== null || selection.line !== null || selection.squads.size > 0) return;
+    if (d.id === selection.district) return;
     selection.selectDistrict(d.id, true);
   };
 

@@ -176,10 +176,13 @@ export class Controls {
     this.selection.clear();
   }
 
-  /** Clicking the district you have picked lets go of it; clicking any other picks this one. */
+  /** Clicking the district you have picked lets go of it; clicking any other picks this one and flies to it. */
   private toggleDistrict(id: number): void {
     if (this.selection.district === id) this.selection.clear();
-    else this.selection.selectDistrict(id);
+    else {
+      this.selection.selectDistrict(id);
+      this.renderer.focusDistrict(id);
+    }
   }
 
   private order(px: number, py: number): void {

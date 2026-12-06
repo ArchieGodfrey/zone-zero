@@ -52,7 +52,8 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    - A vehicle's colour is the health of who is aboard and nothing else: white, amber for the
      unwell, green for known cases.
 3. **You respond, district by district.** Click a district's sign, any building in it, or anywhere
-   on its ground: the district takes a faint fill across the land. Its card, on the right, shows
+   on its ground: the district takes a faint fill across the land, and clicking the sign or the
+   ground flies the camera in to centre it. Its card, on the right, shows
    the sick, the turned, the tested infection and trust, and its
    **standing measures**. They are free to start and cost authority while they run:
 
