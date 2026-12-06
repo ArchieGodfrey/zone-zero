@@ -10,13 +10,13 @@ import { Agents, CLOSE_ZOOM } from './agents.ts';
 import { SwarmGlow } from './swarm.ts';
 import { LabMarkers } from './labs.ts';
 import { Bubbles } from './bubbles.ts';
+import { Barricades } from './barricades.ts';
 import { Buildings, type Kind } from './buildings.ts';
 import { CameraRig } from './camera.ts';
 import { Ground, type Rgba } from './ground.ts';
 import { COLOR } from './palette.ts';
 import { fogEdges } from './edgefog.ts';
 import { linesInto } from '../game/features/transport/queries.ts';
-import { CELL } from '../map/grid.ts';
 import type { Pt } from '../map/types.ts';
 import { TESTING } from '../game/features/testing/config.ts';
 import { Sketch } from './sketch.ts';
@@ -111,6 +111,7 @@ export class Renderer {
   private readonly swarm: SwarmGlow;
   private readonly labs: LabMarkers;
   private readonly bubbles: Bubbles;
+  private readonly barricades: Barricades;
   private readonly overhead = new Sketch({ onTop: true, renderOrder: 1000 });
   private readonly sun = new DirectionalLight(0xffffff, DAY.sun);
   private readonly hemi = new HemisphereLight(DAY.sky, DAY.groundLight, DAY.hemi);
@@ -153,6 +154,7 @@ export class Renderer {
     this.swarm = new SwarmGlow(this.scene, w);
     this.labs = new LabMarkers(this.scene, w);
     this.bubbles = new Bubbles(this.scene);
+    this.barricades = new Barricades(this.scene, w);
     this.scene.add(this.overhead.mesh);
     fogEdges(this.scene, w.map.size, this.haze, EDGE_FOG_M);
     stage.append(this.canvas);
@@ -183,6 +185,7 @@ export class Renderer {
     const picked = view.hospital !== null ? { kind: 'shelter' as const, id: view.hospital } : view.home !== null ? { kind: 'home' as const, id: view.home } : null;
     this.buildings.sync(w, now, picked, labs.small);
     this.agents.sync(w, this.zoom, this.animMs / 1000, view.squads);
+    this.barricades.sync(w);
     this.swarm.sync(w, now, Math.min(1, Math.max(SWARM_MIN, SWARM_FULL_BELOW / this.zoom)));
     const marks = this.ground.marks.begin();
     const overhead = this.overhead.begin();
@@ -291,7 +294,7 @@ export class Renderer {
   private drawBorders(w: World, selected: number | null): void {
     const sealed = w.city.districts.map((d) => isSealed(w, d));
     const curfew = w.city.districts.map((d) => measuresOf(w, d).curfew);
-    const key = `${selected}:${sealed.join('')}:${curfew.join('')}:${w.measures.barricades}:${Math.round(this.zoom * 4)}`;
+    const key = `${selected}:${sealed.join('')}:${curfew.join('')}:${Math.round(this.zoom * 4)}`;
     if (key === this.bordersKey) return;
     this.bordersKey = key;
     const s = this.ground.borders.begin();
@@ -303,7 +306,6 @@ export class Renderer {
       const width = red ? 4 * px : picked ? 6 * px : Math.max(0.6, 1.2 * px);
       s.segment(e.x0, e.y0, e.x1, e.y1, 0.27, width, colour, red || picked ? 0.9 : 0.4);
     }
-    if (w.measures.barricades > 0) drawBarricades(w, s, px);
     s.end();
   }
 
@@ -610,43 +612,6 @@ export class Renderer {
     this.rig.target = { x: lerp(f.from.x, f.to.x), y: lerp(f.from.y, f.to.y) };
     this.rig.zoom = lerp(f.from.zoom, f.to.zoom);
     if (t >= 1) this.flight = null;
-  }
-}
-
-const NDX = [1, -1, 0, 0];
-const NDY = [0, 0, 1, -1];
-
-/** A barricade plank lying across every barricaded cell, perpendicular to the way out of its district. */
-function drawBarricades(w: World, s: Sketch, px: number): void {
-  const { grid } = w;
-  const of = w.city.districtOf;
-  const bar = grid.barricade;
-  const width = Math.max(0.9, 1.6 * px);
-  const half = CELL * 0.55;
-  for (let i = 0; i < of.length; i++) {
-    if (bar[i] === 0 || of[i] < 0) continue;
-    const x = grid.centreX(i);
-    const y = grid.centreY(i);
-    // Outward, towards whatever is not in this district; the plank lies across that.
-    let ox = 0;
-    let oy = 0;
-    const cx = i % grid.w;
-    const cy = Math.floor(i / grid.w);
-    for (let k = 0; k < 4; k++) {
-      const nx = cx + NDX[k];
-      const ny = cy + NDY[k];
-      if (nx < 0 || ny < 0 || nx >= grid.w || ny >= grid.h) continue;
-      const j = ny * grid.w + nx;
-      if (of[j] !== of[i] && grid.blocked[j] === 0) {
-        ox += NDX[k];
-        oy += NDY[k];
-      }
-    }
-    const len = Math.hypot(ox, oy);
-    if (len === 0) continue;
-    const ax = -oy / len;
-    const ay = ox / len;
-    s.segment(x - ax * half, y - ay * half, x + ax * half, y + ay * half, 0.26, width, COLOR.barricade, 0.9);
   }
 }
 
