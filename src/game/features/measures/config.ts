@@ -25,10 +25,10 @@ export const MEASURES = {
   /** How much contact a curfew takes away, at full trust. */
   curfewCut: 0.5,
   actions: {
-    evacuate: { name: 'Evacuate', cost: 40, trust: 0.08, blurb: 'Moves the healthy to shelters elsewhere; the sick stay. Untested, hidden infection goes with them' },
-    fortify: { name: 'Fortify', perHome: 0.6, blurb: 'Boards up every occupied home here: their doors hold out twice as long' },
+    evacuate: { name: 'Evacuate', cost: 40, trust: 0.08, perSecond: 20, blurb: 'Walks the healthy to shelters in other districts over the next seconds; the sick stay. Untested, hidden infection goes with them' },
+    fortify: { name: 'Fortify', perCell: 0.2, trust: 0.08, blurb: 'Runs barricades along the district’s open perimeter: people on foot cannot get in or out across it' },
     strike: { name: 'Strike', cost: 80, trust: 0.12, blurb: 'Hits the biggest horde here after a short warning: everyone in the blast dies, people too' },
-  } satisfies Record<ActionId, { name: string; blurb: string; cost?: number; perHome?: number; trust?: number }>,
+  } satisfies Record<ActionId, { name: string; blurb: string; cost?: number; perCell?: number; perSecond?: number; trust?: number }>,
   teams: {
     foot: { name: 'On foot', cost: 20, speed: 2.4, blurb: 'Walks from the command post' },
     car: { name: 'By car', cost: 45, speed: 14, blurb: 'Drives from the command post' },

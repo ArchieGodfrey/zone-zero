@@ -166,6 +166,7 @@ export class Controls {
     if (building) {
       const place = building.kind === 'home' ? w.city.homes[building.id] : w.city.shelters[building.id];
       this.selection.selectDistrict(place.district);
+      this.renderer.focusDistrict(place.district);
       return;
     }
     const ground = this.renderer.districtAt(px, py);

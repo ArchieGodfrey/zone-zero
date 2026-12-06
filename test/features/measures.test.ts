@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { peopleIn } from '../../src/game/features/city/queries.ts';
 import { MEASURES } from '../../src/game/features/measures/config.ts';
-import { contactFactor, isQuarantining, isSealed } from '../../src/game/features/measures/queries.ts';
+import { barricadeCells, contactFactor, isQuarantining, isSealed } from '../../src/game/features/measures/queries.ts';
 import { outAndAbout } from '../../src/game/features/transport/queries.ts';
 import { reported, trueInfection } from '../../src/game/features/infection/queries.ts';
 import { spawnZombie } from '../../src/game/features/zombies/api.ts';
@@ -84,7 +84,7 @@ describe('standing measures', () => {
 });
 
 describe('acting now', () => {
-  it('evacuates the healthy elsewhere; the sick stay, the hidden infected go unless tested', () => {
+  it('evacuates over time: the healthy and hidden infection go to shelters elsewhere, the sick stay', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     const d = w.city.districts.find((x) => w.city.shelters.every((s) => s.district !== x.id)) ?? w.city.districts[0];
@@ -95,21 +95,42 @@ describe('acting now', () => {
     }
     const before = peopleIn(w, d);
     assert.ok(sim.apply({ kind: 'evacuate', district: d.id }));
+    assert.equal(peopleIn(w, d).healthy, before.healthy, 'nobody has gone yet: it takes time');
+    run(sim, 6);
     const after = peopleIn(w, d);
-    assert.ok(after.healthy < before.healthy, 'people left');
-    assert.equal(after.sick, before.sick, 'the sick stayed');
+    assert.ok(after.healthy < before.healthy, 'people are going');
+    assert.ok(w.city.shelters.filter((s) => s.district !== d.id).every((s) => s.ill.length === 0), 'the sick stayed');
     assert.ok(w.city.shelters.reduce((n, s) => n + s.infected, 0) > 0, 'hidden infection went with them');
+    run(sim, 120);
+    assert.equal(w.measures.byDistrict[d.id].evacuatingAt, null, 'the order finishes');
   });
 
-  it('fortifies every occupied home in a district', () => {
+  it('barricades the district’s open perimeter, and trust falls while people are inside', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     w.measures.authority = 1000;
     const d = w.city.districts[0];
-    const homes = w.city.homes.filter((h) => h.district === d.id && h.residents > 0);
-    const hp = homes.map((h) => h.maxHp);
+    const cells = barricadeCells(w, d);
+    assert.ok(cells.length > 0, 'the district has an open perimeter');
+    const trust = w.measures.byDistrict[d.id].trust;
     assert.ok(sim.apply({ kind: 'fortify', district: d.id }));
-    homes.forEach((h, k) => assert.ok(h.maxHp > hp[k]));
+    assert.ok(cells.every((i) => w.grid.barricade[i] === 1), 'the perimeter is barricaded');
+    assert.ok(w.measures.byDistrict[d.id].trust < trust, 'trust fell: people were inside');
+    assert.equal(sim.apply({ kind: 'fortify', district: d.id }), false, 'already barricaded');
+    const empty = w.city.districts[1];
+    for (const h of w.city.homes) if (h.district === empty.id) {
+      h.residents = 0;
+      h.infected = 0;
+      h.ill = [];
+    }
+    for (const s of w.city.shelters) if (s.district === empty.id) {
+      s.occupants = 0;
+      s.infected = 0;
+      s.ill = [];
+    }
+    const plain = w.measures.byDistrict[empty.id].trust;
+    assert.ok(sim.apply({ kind: 'fortify', district: empty.id }));
+    assert.equal(w.measures.byDistrict[empty.id].trust, plain, 'nobody inside: no trust lost');
   });
 
   it('strikes the biggest horde in a district after a warning, killing everything in the blast', () => {

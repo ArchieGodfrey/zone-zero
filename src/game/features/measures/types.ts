@@ -22,6 +22,11 @@ export interface DistrictMeasures {
   sealedAt: number | null;
   /** When the quarantine was ordered. */
   orderedAt: number;
+  /**
+   * When an evacuation was ordered: its people walk to shelters elsewhere over the next seconds
+   * or so. Null when none is under way.
+   */
+  evacuatingAt: number | null;
   /** Each standing measure lifts itself once trust falls below its level, if one is set. */
   liftBelow: Record<MeasureId, number | null>;
 }
@@ -39,4 +44,6 @@ export interface MeasuresState {
   strikes: Strike[];
   /** People killed by strikes, for the record. */
   struck: number;
+  /** Barricade cells placed so far, so the renderer can notice a fortify. */
+  barricades: number;
 }

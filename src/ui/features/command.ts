@@ -5,7 +5,7 @@ import { CURE } from '../../game/features/cure/config.ts';
 import { isLab, knowsTurning, labCost, labStatus, pendingMilestone, workingLabs } from '../../game/features/cure/queries.ts';
 import type { BreakthroughId } from '../../game/features/cure/types.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
-import { fortifyCost } from '../../game/features/measures/queries.ts';
+import { barricadeCost } from '../../game/features/measures/queries.ts';
 import type { TeamId } from '../../game/features/measures/types.ts';
 import { ARMY, SQUADS } from '../../game/features/squads/config.ts';
 import { experience, isUnlocked, maxSquads, squadsInField, tierOpen, unlockCost } from '../../game/features/squads/queries.ts';
@@ -219,7 +219,8 @@ export class CommandPanel {
     else {
       const d = w.city.districts[id];
       const a = MEASURES.actions;
-      const f = fortifyCost(w, d);
+      const m = w.measures.byDistrict[id];
+      const f = barricadeCost(w, d);
       const teams = TEAMS.map((t) => {
         const spec = MEASURES.teams[t];
         const locked = t === 'heli' && !isUnlocked(w, 'heli');
@@ -230,8 +231,8 @@ export class CommandPanel {
         <div class="measures three">${teams}</div>
         <div class="measures one">
           <button class="measure wide" data-order="strike" ${!isUnlocked(w, 'strike') || auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}${isUnlocked(w, 'strike') ? '' : ' 🔒'}</b><span>${esc(a.strike.blurb)}<small class="trust-cost">Trust −${percent(a.strike.trust)} at once if people die</small></span><em>${a.strike.cost}</em></button>
-          <button class="measure wide" data-order="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}<small class="trust-cost">Trust −${percent(a.evacuate.trust)} at once</small></span><em>${a.evacuate.cost}</em></button>
-          <button class="measure wide" data-order="fortify" ${f.homes === 0 || auth < f.cost ? 'disabled' : ''}><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)} (${f.homes} homes)</span><em>${f.cost}</em></button>
+          <button class="measure wide" data-order="evacuate" ${m.evacuatingAt !== null || auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}<small class="trust-cost">Trust −${percent(a.evacuate.trust)} at once</small></span><em>${m.evacuatingAt !== null ? 'Evacuating…' : a.evacuate.cost}</em></button>
+          <button class="measure wide" data-order="fortify" ${f.cells === 0 || auth < f.cost ? 'disabled' : ''}><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)}${f.cells === 0 ? '' : `<small class="trust-cost">Trust −${percent(a.fortify.trust)} if people are inside</small>`}</span><em>${f.cells === 0 ? '✓' : f.cost}</em></button>
         </div>`;
     }
     const tiers = ARMY.tiers

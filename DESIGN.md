@@ -99,7 +99,9 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    - **Army** (field experience, one for each of the dead put down): squads in the field and
      what each is doing (click one to select it and fly there), then orders for the selected
      district: **station a squad** on foot, by car or by helicopter (it hunts the dead there, or
-     waits for them), **strike**, **evacuate** and **fortify**. Field experience buys
+     waits for them), **strike**, **evacuate**, which walks the healthy to shelters elsewhere over
+     the next seconds, and **fortify**, which barricades the district’s open perimeter — people on
+     foot cannot get across it, and trust falls while anyone is still inside. Field experience buys
      **unlocks**, in three tiers where taking anything in one opens the next: body armour or
      another squad (three to start; can be taken again); rapid response or helicopters;
      marksmen or air strikes. Beside the tab, a list of every squad in the field, what it is

@@ -16,6 +16,7 @@ import { Ground, type Rgba } from './ground.ts';
 import { COLOR } from './palette.ts';
 import { fogEdges } from './edgefog.ts';
 import { linesInto } from '../game/features/transport/queries.ts';
+import { CELL } from '../map/grid.ts';
 import type { Pt } from '../map/types.ts';
 import { TESTING } from '../game/features/testing/config.ts';
 import { Sketch } from './sketch.ts';
@@ -290,7 +291,7 @@ export class Renderer {
   private drawBorders(w: World, selected: number | null): void {
     const sealed = w.city.districts.map((d) => isSealed(w, d));
     const curfew = w.city.districts.map((d) => measuresOf(w, d).curfew);
-    const key = `${selected}:${sealed.join('')}:${curfew.join('')}:${Math.round(this.zoom * 4)}`;
+    const key = `${selected}:${sealed.join('')}:${curfew.join('')}:${w.measures.barricades}:${Math.round(this.zoom * 4)}`;
     if (key === this.bordersKey) return;
     this.bordersKey = key;
     const s = this.ground.borders.begin();
@@ -302,6 +303,7 @@ export class Renderer {
       const width = red ? 4 * px : picked ? 6 * px : Math.max(0.6, 1.2 * px);
       s.segment(e.x0, e.y0, e.x1, e.y1, 0.27, width, colour, red || picked ? 0.9 : 0.4);
     }
+    if (w.measures.barricades > 0) drawBarricades(w, s, px);
     s.end();
   }
 
@@ -608,6 +610,43 @@ export class Renderer {
     this.rig.target = { x: lerp(f.from.x, f.to.x), y: lerp(f.from.y, f.to.y) };
     this.rig.zoom = lerp(f.from.zoom, f.to.zoom);
     if (t >= 1) this.flight = null;
+  }
+}
+
+const NDX = [1, -1, 0, 0];
+const NDY = [0, 0, 1, -1];
+
+/** A barricade plank lying across every barricaded cell, perpendicular to the way out of its district. */
+function drawBarricades(w: World, s: Sketch, px: number): void {
+  const { grid } = w;
+  const of = w.city.districtOf;
+  const bar = grid.barricade;
+  const width = Math.max(0.9, 1.6 * px);
+  const half = CELL * 0.55;
+  for (let i = 0; i < of.length; i++) {
+    if (bar[i] === 0 || of[i] < 0) continue;
+    const x = grid.centreX(i);
+    const y = grid.centreY(i);
+    // Outward, towards whatever is not in this district; the plank lies across that.
+    let ox = 0;
+    let oy = 0;
+    const cx = i % grid.w;
+    const cy = Math.floor(i / grid.w);
+    for (let k = 0; k < 4; k++) {
+      const nx = cx + NDX[k];
+      const ny = cy + NDY[k];
+      if (nx < 0 || ny < 0 || nx >= grid.w || ny >= grid.h) continue;
+      const j = ny * grid.w + nx;
+      if (of[j] !== of[i] && grid.blocked[j] === 0) {
+        ox += NDX[k];
+        oy += NDY[k];
+      }
+    }
+    const len = Math.hypot(ox, oy);
+    if (len === 0) continue;
+    const ax = -oy / len;
+    const ay = ox / len;
+    s.segment(x - ax * half, y - ay * half, x + ax * half, y + ay * half, 0.26, width, COLOR.barricade, 0.9);
   }
 }
 

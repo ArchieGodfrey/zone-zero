@@ -70,6 +70,8 @@ export const COLOR = {
   /** Showing symptoms nobody has confirmed. */
   unwell: 0xffb340,
   scientist: 0x5fe0d0,
+  /** Barricade planks across a fortified district's perimeter: pale wood against the dark streets. */
+  barricade: 0xd9cba8,
 };
 
 export const toCss = (color: number) => `#${color.toString(16).padStart(6, '0')}`;

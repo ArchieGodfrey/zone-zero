@@ -8,7 +8,7 @@ import { outAndAbout } from '../../game/features/transport/queries.ts';
 import { clockIn, MINUTES_PER_SECOND } from '../../game/core/clock.ts';
 import { TRANSPORT } from '../../game/features/transport/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
-import { measuresOf, trustDrain } from '../../game/features/measures/queries.ts';
+import { evacueesLeft, measuresOf, trustDrain } from '../../game/features/measures/queries.ts';
 import type { MeasureId } from '../../game/features/measures/types.ts';
 import { esc, percent, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
@@ -122,10 +122,12 @@ export class DistrictPanel {
   private advice(d: District): string {
     const w = this.sim.world;
     const m = measuresOf(w, d);
-    if (!m.quarantine) return '';
-    if (m.quarantine && m.sealedAt === null) return '<p class="advice"><b>Quarantining…</b> Everyone is heading home; the border closes once they are in.</p>';
-    if (isClear(w, d)) return '<p class="advice good"><b>No cases left.</b> Testing came back clean: safe to lift the quarantine.</p>';
-    if (m.trust < TRANSPORT.breakout.trustBelow) return '<p class="advice danger"><b>The quarantine is leaking.</b> Trust is too low to hold it: carloads are breaking out.</p>';
-    return '';
+    const out: string[] = [];
+    if (m.evacuatingAt !== null) out.push(`<p class="advice"><b>Evacuating…</b> ${evacueesLeft(w, d).toLocaleString()} people are still to go to shelters elsewhere.</p>`);
+    if (!m.quarantine) return out.join('');
+    if (m.sealedAt === null) out.push('<p class="advice"><b>Quarantining…</b> Everyone is heading home; the border closes once they are in.</p>');
+    else if (isClear(w, d)) out.push('<p class="advice good"><b>No cases left.</b> Testing came back clean: safe to lift the quarantine.</p>');
+    else if (m.trust < TRANSPORT.breakout.trustBelow) out.push('<p class="advice danger"><b>The quarantine is leaking.</b> Trust is too low to hold it: carloads are breaking out.</p>');
+    return out.join('');
   }
 }

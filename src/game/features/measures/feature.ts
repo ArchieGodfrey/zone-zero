@@ -1,7 +1,7 @@
 import type { Feature } from '../../core/feature.ts';
 import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
-import { hasRoom, headcount, homesIn } from '../city/queries.ts';
+import { hasRoom, headcount, homesIn, peopleIn } from '../city/queries.ts';
 import type { District, Home, Shelter } from '../city/types.ts';
 import { outAndAbout } from '../transport/queries.ts';
 import { trueInfection } from '../infection/queries.ts';
@@ -10,7 +10,7 @@ import { isUnlocked, maxSquads, squadsInField } from '../squads/queries.ts';
 import { damageZombie } from '../zombies/api.ts';
 import { spendAuthority } from './api.ts';
 import { MEASURES } from './config.ts';
-import { averageTrust, fortifyCost, isSealed } from './queries.ts';
+import { averageTrust, barricadeCells, barricadeCost, evacueesLeft, isSealed } from './queries.ts';
 import type { MeasureId, Strike, TeamId } from './types.ts';
 
 const STANDING: MeasureId[] = ['testing', 'curfew', 'quarantine'];
@@ -25,9 +25,10 @@ export const measures: Feature = {
   init(w) {
     w.measures = {
       authority: MEASURES.startAuthority,
-      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, liftBelow: { testing: null, curfew: null, quarantine: null } })),
+      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, evacuatingAt: null, liftBelow: { testing: null, curfew: null, quarantine: null } })),
       strikes: [],
       struck: 0,
+      barricades: 0,
     };
   },
   tick(w, dt) {
@@ -59,6 +60,7 @@ export const measures: Feature = {
       m.trust = Math.max(0, Math.min(1, m.trust));
       if (m.testing) measure(w, d);
       if (m.quarantine && m.sealedAt === null) seal(w, d);
+      if (m.evacuatingAt !== null) evacuateStep(w, d, dt);
     }
     const due = st.strikes.filter((s) => s.at <= w.t);
     if (due.length === 0) return;
@@ -104,61 +106,92 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): b
 }
 
 /**
- * Moves a district's healthy people into shelters with room in other districts, nearest first.
- * The sick stay behind; untested, the hidden infected cannot be told apart and go too.
+ * Orders a district emptied: over the next seconds or so its healthy people walk to shelters with
+ * room in other districts, the nearest to each home first. The sick stay behind; untested, the
+ * hidden infected cannot be told apart and go too.
  */
 export function evacuate(w: World, d: District): boolean {
-  const spec = MEASURES.actions.evacuate;
+  const m = w.measures.byDistrict[d.id];
+  if (m.evacuatingAt !== null) return false;
   if (isSealed(w, d)) {
     w.note('measure', `${d.name} is under quarantine: nobody leaves`);
     return false;
   }
-  const shelters = w.city.shelters
-    .filter((s) => s.district !== d.id && hasRoom(s) && !isSealed(w, w.city.districts[s.district]))
-    .sort((a, b) => Math.hypot(a.x - d.x, a.y - d.y) - Math.hypot(b.x - d.x, b.y - d.y));
-  if (shelters.length === 0) {
+  if (evacueesLeft(w, d) === 0) {
+    w.note('measure', `No one to evacuate from ${d.name}`);
+    return false;
+  }
+  if (!w.city.shelters.some((s) => s.district !== d.id && hasRoom(s) && !isSealed(w, w.city.districts[s.district]))) {
     w.note('measure', 'Every shelter outside it is full');
     return false;
   }
+  const spec = MEASURES.actions.evacuate;
   if (!spendAuthority(w, spec.cost, spec.name)) return false;
-  const tested = w.measures.byDistrict[d.id].testing;
-  let moved = 0;
-  for (const h of homesIn(w, d)) {
-    if (h.breached) continue;
-    for (const pool of ['healthy', 'infected'] as const) {
-      let left = pool === 'healthy' ? h.residents : tested ? 0 : h.infected;
-      for (const s of shelters) {
-        if (left <= 0) break;
-        const k = Math.min(s.capacity - headcount(s), left);
-        if (k <= 0) continue;
-        if (pool === 'healthy') {
-          s.occupants += k;
-          h.residents -= k;
-        } else {
-          s.infected += k;
-          h.infected -= k;
-        }
-        left -= k;
-        moved += k;
-      }
-    }
-  }
-  const m = w.measures.byDistrict[d.id];
+  m.evacuatingAt = w.t;
   m.trust = Math.max(0, m.trust - spec.trust);
-  w.note('measure', `${moved.toLocaleString()} people evacuated from ${d.name}`, d, d.id);
+  w.note('measure', `Evacuation ordered in ${d.name}: the healthy are heading for shelters elsewhere`, d, d.id);
   return true;
 }
 
-/** Boards up every occupied home in a district, paid per home. */
-export function fortify(w: World, d: District): boolean {
-  const { homes, cost } = fortifyCost(w, d);
-  if (homes === 0 || !spendAuthority(w, cost, MEASURES.actions.fortify.name)) return false;
+/** Moves a few people out of the ordered district each tick, until it is empty or nowhere has room. */
+function evacuateStep(w: World, d: District, dt: number): void {
+  const m = w.measures.byDistrict[d.id];
+  // A quarantine means nobody leaves: the order waits for it to lift.
+  if (isSealed(w, d)) return;
+  const tested = m.testing;
+  let budget = Math.floor(MEASURES.actions.evacuate.perSecond * dt);
+  if (budget <= 0) return;
   for (const h of homesIn(w, d)) {
-    if (h.breached || headcount(h) === 0) continue;
-    h.maxHp = Math.round(h.maxHp * (1 + MEASURES.boardUpGain));
-    h.hp = h.maxHp;
+    if (budget <= 0) break;
+    if (h.breached) continue;
+    for (const pool of tested ? (['healthy'] as const) : (['healthy', 'infected'] as const)) {
+      if (budget <= 0) break;
+      const left = pool === 'healthy' ? h.residents : h.infected;
+      if (left <= 0) continue;
+      // The shelter with room nearest this home.
+      const shelter = w.city.shelters
+        .filter((s) => s.district !== d.id && hasRoom(s) && !isSealed(w, w.city.districts[s.district]))
+        .sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
+      if (!shelter) continue;
+      const k = Math.min(budget, left, shelter.capacity - headcount(shelter));
+      if (k <= 0) continue;
+      if (pool === 'healthy') {
+        shelter.occupants += k;
+        h.residents -= k;
+      } else {
+        shelter.infected += k;
+        h.infected -= k;
+      }
+      budget -= k;
+    }
   }
-  w.note('measure', `${homes} homes boarded up in ${d.name}`, d, d.id);
+  const left = evacueesLeft(w, d);
+  if (left === 0) {
+    m.evacuatingAt = null;
+    w.note('measure', `Evacuation complete in ${d.name}: the healthy are safe in shelters elsewhere`, d, d.id);
+  } else if (!w.city.shelters.some((s) => s.district !== d.id && hasRoom(s) && !isSealed(w, w.city.districts[s.district]))) {
+    m.evacuatingAt = null;
+    w.note('measure', `Evacuation stopped in ${d.name}: every shelter outside is full, with ${left.toLocaleString()} still to go`, d, d.id);
+  }
+}
+
+/** Barricades the district's open perimeter: people on foot cannot get in or out across it. Sealing people in costs trust. */
+export function fortify(w: World, d: District): boolean {
+  const { cells, cost } = barricadeCost(w, d);
+  if (cells === 0) {
+    w.note('measure', `${d.name} is already barricaded`);
+    return false;
+  }
+  if (!spendAuthority(w, cost, MEASURES.actions.fortify.name)) return false;
+  for (const i of barricadeCells(w, d)) w.grid.barricade[i] = 1;
+  w.measures.barricades += cells;
+  const p = peopleIn(w, d);
+  const inside = p.healthy + p.infected + p.sick + w.transport.walkers.filter((c) => c.district === d.id).length;
+  if (inside > 0) {
+    const m = w.measures.byDistrict[d.id];
+    m.trust = Math.max(0, m.trust - MEASURES.actions.fortify.trust);
+  }
+  w.note('measure', `${d.name} is barricaded${inside > 0 ? `, with ${inside.toLocaleString()} still inside: trust falls` : ''}`, d, d.id);
   return true;
 }
 
