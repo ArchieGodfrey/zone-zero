@@ -74,8 +74,7 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      - Each one shows *On* or *Off*, what it costs in trust an in-game hour, and the clock time
        trust will run out (or a quarantine start to leak). A row under it lifts it automatically
        when trust falls to 50%, 25%, 10% or 0%; clicking the rest of the row stops that.
-     - A selected district shows every way in and out on the map: the roads its cars take to each
-       neighbour, and its railway or bus routes and stops.
+     - A selected district shows its railway or bus routes and stops on the map.
 
    - **Quarantine leaks when trust runs out.** Below 40% trust, a carload breaks out every 20
      seconds or so, taking whoever is in it (infection included) to a neighbouring district. The

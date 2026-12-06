@@ -15,7 +15,6 @@ import { CameraRig } from './camera.ts';
 import { Ground, type Rgba } from './ground.ts';
 import { COLOR } from './palette.ts';
 import { fogEdges } from './edgefog.ts';
-import { roadBetween } from '../game/features/transport/api.ts';
 import { linesInto } from '../game/features/transport/queries.ts';
 import type { Pt } from '../map/types.ts';
 import { TESTING } from '../game/features/testing/config.ts';
@@ -307,16 +306,12 @@ export class Renderer {
   }
 
   /**
-   * Every way in and out of the selected district: the roads cars take to each neighbour, and the
-   * railways and bus routes bringing people in from outside, with their stops.
+   * The railways and bus routes bringing people into the selected district from outside, with
+   * their stops.
    */
   private drawRoutes(w: World, id: number, marks: Sketch, px: number): void {
     const d = w.city.districts[id];
     const width = Math.max(2, 4 * px);
-    for (const nb of d.neighbours) {
-      const route = roadBetween(w, id, nb);
-      if (route) marks.line(route.map((p) => [p.x, p.y] as Pt), 0.26, width, COLOR.selection, 0.8, false);
-    }
     for (const l of linesInto(w, d)) {
       const colour = l.kind === 'bus' ? ROUTE_COLOUR.bus : ROUTE_COLOUR.train;
       if (l.route.length > 1) marks.line(l.route.map((p) => [p.x, p.y] as Pt), 0.27, width * 1.6, colour, 0.85, false);
