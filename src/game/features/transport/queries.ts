@@ -1,5 +1,7 @@
 import type { World } from '../../core/world.ts';
 import type { District } from '../city/types.ts';
+import { isCutOff } from '../measures/queries.ts';
+import { TRANSPORT } from './config.ts';
 import type { Line } from './types.ts';
 
 /** The stations and bus stops in a district where people come in from outside. */
@@ -8,3 +10,24 @@ export const linesInto = (w: World, d: District): Line[] => w.transport.lines.fi
 /** People from a district still out on foot, or driving to or from it: who a quarantine waits for. */
 export const outAndAbout = (w: World, d: District): number =>
   w.transport.walkers.filter((c) => c.district === d.id).length + w.transport.vehicles.filter((v) => v.kind === 'car' && !v.breakout && (v.from === d.id || v.to === d.id)).length;
+
+/** The districts a station's travellers come from: its own and those next door. */
+export const catchment = (w: World, id: number): District[] => {
+  const d = w.city.districts[w.transport.lines[id].district];
+  return [d, ...d.neighbours.map((n) => w.city.districts[n])];
+};
+
+/** What the station is doing next: a service boarding and when it leaves, one on its way, or nothing while shut. */
+export function nextDeparture(w: World, id: number, shut: boolean): { state: 'boarding' | 'due' | 'shut' | 'suspended'; seconds: number } {
+  const s = w.transport.stations[id];
+  if (w.transport.resumeAt === null) return { state: 'suspended', seconds: 0 };
+  if (s.boarding) return { state: 'boarding', seconds: Math.max(0, s.departsAt - w.t) };
+  if (shut) return { state: 'shut', seconds: 0 };
+  return { state: 'due', seconds: Math.max(0, s.nextAt - w.t) + TRANSPORT.stations.dwellSeconds };
+}
+
+/** Shut to travellers: quarantined, or closed and still heeded. */
+export function isStationShut(w: World, id: number): boolean {
+  const s = w.transport.stations[id];
+  return isCutOff(w, w.city.districts[w.transport.lines[id].district]) || (s.mode === 'closed' && !s.ignored);
+}

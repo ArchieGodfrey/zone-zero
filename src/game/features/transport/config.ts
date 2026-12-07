@@ -9,23 +9,47 @@ export const TRANSPORT = {
    */
   warmSeconds: 50,
   arrivals: {
-    /** The first bus or train, then one every so often. */
-    firstAt: 75,
-    everySeconds: [55, 85] as [number, number],
-    passengers: [10, 20] as [number, number],
-    /** Nobody coming in carries it at first: it starts in the city, in one district. */
-    cleanSeconds: 480,
-    /** Share of passengers infected without knowing it after that: rising by the minute, and with the virus's spread. */
-    infectedShare: 0.04,
-    sharePerMinute: 0.008,
-    maxShare: 0.3,
     busSpeed: 9,
     trainSpeed: 16,
-    dwellSeconds: 4,
     /** Bus routes in from the edge, when the city has fewer stations than this. */
     minLines: 3,
     /** Homes near the stop the passengers go to. */
     homesNearStop: 10,
+  },
+  /**
+   * Each station runs its own timetable: a service in from outside, people off, people on, and away
+   * again. Nobody coming in carries it; anyone leaving with it loses the city.
+   */
+  stations: {
+    /**
+     * Services are suspended while the illness is investigated. They resume this long after the
+     * hospital confirms the virus, or at the latest at `resumeBy`, each station's first service
+     * within `firstAt` of that.
+     */
+    resumeAfter: 120,
+    resumeBy: 480,
+    firstAt: [0, 40] as [number, number],
+    everySeconds: [70, 100] as [number, number],
+    /** People off, and people on, each service. A curfew thins those boarding. */
+    passengers: [6, 12] as [number, number],
+    /** Seconds at the platform between the last boarding and leaving: the time to hold it. */
+    dwellSeconds: 12,
+    /** Share of those boarding from the districts next to the station's. */
+    fromNeighbours: 0.3,
+    /** The visibly sick travel this much less than anyone else. */
+    unwellTravel: 0.3,
+    /** Authority each departure brings in: the city working. */
+    departureAuthority: 4,
+    /** Screening costs this much authority a departure, and a test kit for everyone boarding. */
+    screenCost: 3,
+    /** Screening finds everyone visibly sick, and this share of those carrying it unseen. */
+    screenHidden: 0.6,
+    /** Trust a second in the station's district while it is closed; below this, people ignore the closure. */
+    closeTrust: 0.002,
+    ignoreBelow: 0.4,
+    /** Holding a departure to take the sick off costs this much trust there, and this long. */
+    holdTrust: 0.02,
+    holdSeconds: 6,
   },
   /** A quarantine that has lost the people's trust leaks: a carload gets out every so often. */
   breakout: { trustBelow: 0.4, everySeconds: 20, people: [2, 4] as [number, number] },

@@ -10,6 +10,7 @@ const TOP_PX = 90;
 const BUCKET_DEG = 12;
 
 interface Target {
+  home: number;
   x: number;
   y: number;
   known: boolean;
@@ -22,13 +23,14 @@ interface Target {
 export class Pointers {
   private readonly root: HTMLElement;
   private refreshedAt = 0;
-  onGo: (x: number, y: number) => void = () => {};
+  /** Flies to the nearest home that way and opens it. */
+  onGo: (x: number, y: number, home: number) => void = () => {};
 
   constructor(root: HTMLElement) {
     this.root = root;
     root.addEventListener('click', (e) => {
       const a = (e.target as HTMLElement).closest<HTMLElement>('[data-x]');
-      if (a) this.onGo(Number(a.dataset.x), Number(a.dataset.y));
+      if (a) this.onGo(Number(a.dataset.x), Number(a.dataset.y), Number(a.dataset.home));
     });
   }
 
@@ -48,7 +50,7 @@ export class Pointers {
       const bucket = Math.round((angle * 180) / Math.PI / BUCKET_DEG);
       const d = Math.hypot(p.x - cx, p.y - cy);
       const g = groups.get(bucket);
-      const t = { x: h.x, y: h.y, known: h.ill.some((i) => i.confirmed) };
+      const t = { home: h.id, x: h.x, y: h.y, known: h.ill.some((i) => i.confirmed) };
       if (!g) groups.set(bucket, { t, n: 1, d, angle });
       else {
         g.n++;
@@ -59,7 +61,7 @@ export class Pointers {
       .map((g) => {
         const { x, y } = edgePoint(cx, cy, g.angle, view);
         const colour = toCss(g.t.known ? COLOR.sick : COLOR.unwell);
-        return `<button class="pointer" data-x="${g.t.x}" data-y="${g.t.y}" style="left:${x}px;top:${y}px;--c:${colour}" data-tip="${g.n === 1 ? 'A sick home needs you' : `${g.n} sick homes need you`} this way">
+        return `<button class="pointer" data-x="${g.t.x}" data-y="${g.t.y}" data-home="${g.t.home}" style="left:${x}px;top:${y}px;--c:${colour}" data-tip="${g.n === 1 ? 'A sick home needs you' : `${g.n} sick homes need you`} this way">
           <i style="transform:rotate(${g.angle}rad)"></i>${g.n > 1 ? `<b>${g.n}</b>` : ''}</button>`;
       })
       .join('');

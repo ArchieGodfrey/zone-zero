@@ -48,16 +48,72 @@ describe('transport', () => {
     assert.ok(w.transport.vehicles.every((v) => v.kind !== 'car' || (v.from !== d.id && v.to !== d.id)), 'nobody drives across it');
   });
 
-  it('brings trains in along the railway to the station, with some passengers infected', () => {
+  it('runs trains in along the railway to the station and out again, carrying people both ways', () => {
     const sim = newSim({ quiet: true, railway: true });
     const w = sim.world;
     const train = w.transport.lines.find((l) => l.kind === 'train');
     assert.ok(train, 'the station has a railway in');
     assert.ok(train.route[0].x <= 10, 'from the edge of the map');
-    run(sim, TRANSPORT.arrivals.firstAt + 1);
-    assert.equal(w.transport.arrivals, 1);
-    run(sim, 60);
+    run(sim, TRANSPORT.stations.firstAt[1] + 60);
+    assert.ok(w.transport.arrivals >= 1);
     assert.ok(w.transport.arrived > 0, 'its passengers got off');
+    run(sim, TRANSPORT.stations.dwellSeconds + 1);
+    assert.ok(w.transport.departed > 0, 'and others left');
+    assert.equal(w.transport.escaped, null, 'nobody carrying it');
+  });
+
+  it('loses the city when someone carrying it leaves, unless screening stops them', () => {
+    for (const screen of [false, true]) {
+      const sim = newSim({ quiet: true, railway: true });
+      const w = sim.world;
+      const id = w.transport.lines.findIndex((l) => l.kind === 'train');
+      const d = w.transport.lines[id].district;
+      // Half of everyone in the station's district carries it unseen.
+      for (const h of w.city.homes) if (h.district === d) {
+        const k = Math.ceil(h.residents / 2);
+        h.infected += k;
+        h.residents -= k;
+      }
+      w.measures.authority = 1e6;
+      if (screen) {
+        assert.ok(sim.apply({ kind: 'station', line: id, mode: 'screen' }));
+        w.testing.kits = 1e6;
+      }
+      for (let t = 0; t < 900 && w.transport.stations[id].departures < 5 && w.status === 'running'; t++) run(sim, 1);
+      if (!screen) {
+        assert.equal(w.status, 'lost', 'it got out');
+        assert.ok(w.campaign.outcome?.includes(w.transport.lines[id].name), w.campaign.outcome ?? '');
+      } else assert.ok(w.transport.stations[id].caught > 0, 'screening found some');
+    }
+  });
+
+  it('holds a departure to take the visibly sick off', () => {
+    const sim = newSim({ quiet: true, railway: true });
+    const w = sim.world;
+    const id = w.transport.lines.findIndex((l) => l.kind === 'train');
+    const d = w.transport.lines[id].district;
+    for (const h of w.city.homes) if (h.district === d) fallSick(w, h, h.residents);
+    for (let t = 0; t < 400 && !w.transport.stations[id].boarding?.some((p) => p.ill); t++) run(sim, 0.5);
+    const before = w.events.entries.filter((e) => e.kind === 'boarding').length;
+    assert.ok(before > 0, 'the sick boarding raised the alarm');
+    assert.ok(sim.apply({ kind: 'hold', line: id }));
+    assert.ok(!w.transport.stations[id].boarding?.some((p) => p.ill), 'nobody sick left aboard');
+  });
+
+  it('runs no services while a station is closed, until trust there runs too low to hold it', () => {
+    const sim = newSim({ quiet: true, railway: true });
+    const w = sim.world;
+    const id = w.transport.lines.findIndex((l) => l.kind === 'train');
+    const m = w.measures.byDistrict[w.transport.lines[id].district];
+    assert.ok(sim.apply({ kind: 'station', line: id, mode: 'closed' }));
+    const trust = m.trust;
+    run(sim, TRANSPORT.stations.firstAt[1] + 60);
+    assert.equal(w.transport.stations[id].departures, 0, 'nothing ran');
+    assert.ok(m.trust < trust, 'people resent it');
+    m.trust = TRANSPORT.stations.ignoreBelow - 0.05;
+    run(sim, 200);
+    assert.ok(w.transport.stations[id].ignored, 'the closure is ignored');
+    assert.ok(w.transport.stations[id].departures > 0, 'services run again');
   });
 
   it('sends buses in from the edge when there are too few stations', () => {
@@ -66,14 +122,16 @@ describe('transport', () => {
     assert.ok(w.transport.lines.every((l) => l.kind === 'bus'));
   });
 
-  it('turns arrivals away from a quarantined stop', () => {
+  it('runs no services at a quarantined stop', () => {
     const sim = newSim({ quiet: true, railway: true });
     const w = sim.world;
     w.measures.authority = 1e6;
     for (const l of w.transport.lines) sim.apply({ kind: 'measure', district: l.district, measure: 'quarantine', on: true });
     w.measures.byDistrict.forEach((m) => (m.trust = 1));
-    run(sim, TRANSPORT.arrivals.firstAt + 60);
-    assert.equal(w.transport.arrived, 0, 'nobody came in');
+    run(sim, MEASURES.sealWithinSeconds + 1);
+    const before = w.transport.arrived;
+    run(sim, TRANSPORT.stations.everySeconds[1] + 10);
+    assert.equal(w.transport.arrived, before, 'nobody came in once it was sealed');
   });
 
   it('leaks carloads out of a quarantine nobody trusts', () => {

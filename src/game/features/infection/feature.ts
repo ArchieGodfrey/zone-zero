@@ -3,7 +3,7 @@ import type { World } from '../../core/world.ts';
 import { headcount, homesIn } from '../city/queries.ts';
 import type { District, Home } from '../city/types.ts';
 import { cureMod, isCured } from '../cure/queries.ts';
-import { contactFactor, isCutOff } from '../measures/queries.ts';
+import { contactFactor, isCutOff, measuresOf } from '../measures/queries.ts';
 import { borderFactor } from '../testing/queries.ts';
 import { virusMod } from '../virus/queries.ts';
 import { flee, spawnZombie } from '../zombies/api.ts';
@@ -86,6 +86,8 @@ function contact(w: World, from: Place, district: Place[]): Place | undefined {
   const near = nearby(w);
   const d = w.city.districts[from.district];
   const shut = isCutOff(w, d);
+  // Kept indoors, people see less of everyone else and more of the people they live with.
+  const household = INFECTION.householdContact * (measuresOf(w, d).curfew ? INFECTION.curfewHousehold : 1);
   const range = INFECTION.contactRangeM;
   const bx = Math.floor(from.x / near.size);
   const by = Math.floor(from.y / near.size);
@@ -98,7 +100,7 @@ function contact(w: World, from: Place, district: Place[]): Place | undefined {
       for (const p of near.buckets.get(x * BUCKET_KEY + y) ?? []) {
         if (!isOpen(p)) continue;
         let k = headcount(p) * Math.exp(-Math.hypot(p.x - from.x, p.y - from.y) / range);
-        if (p === from) k *= INFECTION.householdContact;
+        if (p === from) k *= household;
         if (p.district !== from.district) {
           const other = w.city.districts[p.district];
           if (shut || isCutOff(w, other) || isCured(w, other)) continue;

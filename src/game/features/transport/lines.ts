@@ -21,7 +21,7 @@ export function findLines(w: World): Line[] {
     const district = districtNear(w, s);
     if (district < 0) continue;
     const route = rails ? railIn(w, rails, s) : null;
-    const name = s.name ?? 'the station';
+    const name = !s.name ? `${w.city.districts[district].name} station` : route && !/station$/i.test(s.name) ? `${s.name} station` : s.name;
     if (route) lines.push({ kind: 'train', name, route, stop: route[route.length - 1], district });
     else lines.push({ kind: 'tube', name, route: [], stop: { x: s.x, y: s.y }, district });
   }
@@ -134,7 +134,6 @@ function railIn(w: World, g: RailGraph, s: Point): Point[] | null {
   return route.length >= 2 ? route : null;
 }
 
-const SIDES = ['the west', 'the north', 'the south', 'the east'];
 
 /** A bus route in along the main roads from the nearest edge of the map to a district's middle. */
 function busIn(w: World, district: number): Line | null {
@@ -168,7 +167,5 @@ function busIn(w: World, district: number): Line | null {
     if (!cells || cells.length < 2) return null;
     route = [from, ...cells].map((c) => ({ x: w.grid.centreX(c), y: w.grid.centreY(c) }));
   }
-  const gaps = [entry.x, entry.y, w.map.size - entry.y, w.map.size - entry.x];
-  const sideName = SIDES[gaps.indexOf(Math.min(...gaps))];
-  return { kind: 'bus', name: `the bus from ${sideName}`, route, stop: route[route.length - 1], district };
+  return { kind: 'bus', name: `${d.name} bus stop`, route, stop: route[route.length - 1], district };
 }

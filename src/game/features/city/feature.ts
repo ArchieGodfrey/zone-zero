@@ -30,6 +30,7 @@ export const city: Feature = {
       shelters: [],
       homeDoorOf: new Int32Array(n).fill(-1),
       shelterDoorOf: new Int32Array(n).fill(-1),
+      scenery: [],
       hq: { x: w.map.size / 2, y: w.map.size / 2 },
       startPopulation: 0,
     };
@@ -43,15 +44,24 @@ export const city: Feature = {
 function buildDistricts(w: World): void {
   const { grid } = w;
   const n = grid.w * grid.h;
+  const of = w.city.districtOf;
+  const edge = Math.ceil(outskirts(w) / CELL);
+  const open = new Uint8Array(n);
+  const land: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const x = i % grid.w;
+    const y = Math.floor(i / grid.w);
+    if (grid.terrain[i] === WATER || Math.min(x, y, grid.w - 1 - x, grid.h - 1 - y) < edge) continue;
+    open[i] = 1;
+    if (!grid.solid(i)) land.push(i);
+  }
+  if (land.length === 0) return;
   const km2 = (n * CELL * CELL) / 1e6;
   const count = Math.max(CITY.minDistricts, Math.min(CITY.maxDistricts, Math.round(km2 / CITY.km2PerDistrict)));
-  const land: number[] = [];
-  for (let i = 0; i < n; i++) if (grid.terrain[i] !== WATER && !grid.solid(i)) land.push(i);
-  if (land.length === 0) return;
 
-  // Farthest-point sampling over a seeded sample of open cells keeps districts evenly sized.
+  // Farthest-point sampling over a seeded sample of open cells spreads the first seeds out.
   const sample = Array.from({ length: Math.min(4000, land.length) }, () => land[Math.floor(w.rng.next() * land.length)]);
-  const seeds = [sample[0]];
+  let seeds = [sample[0]];
   const nearest = sample.map((c) => dist2(grid.w, c, seeds[0]));
   while (seeds.length < count) {
     let best = 0;
@@ -60,23 +70,40 @@ function buildDistricts(w: World): void {
     for (let k = 0; k < sample.length; k++) nearest[k] = Math.min(nearest[k], dist2(grid.w, sample[k], sample[best]));
   }
 
-  const of = w.city.districtOf;
-  const queue = new Int32Array(n);
-  let head = 0;
-  let tail = 0;
-  seeds.forEach((s, k) => {
-    of[s] = k;
-    queue[tail++] = s;
-  });
-  while (head < tail) {
-    const i = queue[head++];
-    const x = i % grid.w;
-    for (const j of [i - 1, i + 1, i - grid.w, i + grid.w]) {
-      if (j < 0 || j >= n || (j === i - 1 && x === 0) || (j === i + 1 && x === grid.w - 1)) continue;
-      if (of[j] !== -1 || grid.terrain[j] === WATER) continue;
-      of[j] = of[i];
-      queue[tail++] = j;
+  // Settle the seeds into the middle of their areas, then even the areas out: a district too big
+  // counts its distances longer, one too small shorter, until each holds about its share.
+  let dist: Int32Array[] = [];
+  for (let round = 0; round < CITY.settleRounds; round++) {
+    dist = seeds.map((s) => walkFrom(grid, open, s));
+    assign(of, open, dist, seeds.map(() => 1));
+    seeds = seeds.map((s, k) => middleOf(grid, of, k, s, land));
+  }
+  dist = seeds.map((s) => walkFrom(grid, open, s));
+  const weight = seeds.map(() => 1);
+  let reached = 0;
+  for (let i = 0; i < n; i++) if (open[i] && dist.some((d) => d[i] >= 0)) reached++;
+  const target = reached / seeds.length;
+  for (let round = 0; round < CITY.evenRounds; round++) {
+    const size = assign(of, open, dist, weight);
+    size.forEach((s, k) => (weight[k] *= Math.min(1.25, Math.max(0.8, Math.sqrt(Math.max(1, s) / target)))));
+  }
+  assign(of, open, dist, weight);
+  joinUp(grid, of, open, seeds);
+
+  // A district too small to pick out is folded into its smallest neighbour.
+  for (;;) {
+    const size = new Array<number>(seeds.length).fill(0);
+    for (let i = 0; i < n; i++) if (of[i] >= 0) size[of[i]]++;
+    const small = size.findIndex((s) => s < target * CITY.minDistrictShare);
+    if (small < 0 || seeds.length <= CITY.minDistricts) break;
+    const next = neighboursOf(grid, of, small);
+    if (next.size === 0) break;
+    const into = [...next].sort((a, b) => size[a] - size[b])[0];
+    for (let i = 0; i < n; i++) {
+      if (of[i] === small) of[i] = into;
+      else if (of[i] > small) of[i]--;
     }
+    seeds.splice(small, 1);
   }
 
   const sums = seeds.map(() => ({ x: 0, y: 0, n: 0 }));
@@ -106,13 +133,137 @@ function buildDistricts(w: World): void {
   }
 }
 
+const outskirts = (w: World) => Math.min(CITY.outskirtsM, w.map.size * CITY.outskirtsShare);
+
 const dist2 = (gw: number, a: number, b: number) => ((a % gw) - (b % gw)) ** 2 + (Math.floor(a / gw) - Math.floor(b / gw)) ** 2;
+
+function stepsFrom(grid: World['grid'], i: number): number[] {
+  const x = i % grid.w;
+  const out: number[] = [];
+  if (x > 0) out.push(i - 1);
+  if (x < grid.w - 1) out.push(i + 1);
+  if (i >= grid.w) out.push(i - grid.w);
+  if (i + grid.w < grid.w * grid.h) out.push(i + grid.w);
+  return out;
+}
+
+/** Steps over open ground from a cell to every other it can reach; -1 where it cannot. */
+function walkFrom(grid: World['grid'], open: Uint8Array, from: number): Int32Array {
+  const d = new Int32Array(open.length).fill(-1);
+  const queue = new Int32Array(open.length);
+  let head = 0;
+  let tail = 0;
+  d[from] = 0;
+  queue[tail++] = from;
+  while (head < tail) {
+    const i = queue[head++];
+    for (const j of stepsFrom(grid, i)) {
+      if (!open[j] || d[j] >= 0) continue;
+      d[j] = d[i] + 1;
+      queue[tail++] = j;
+    }
+  }
+  return d;
+}
+
+/** Each open cell to the seed nearest it by walking, each seed's distances scaled by its weight; the sizes that gives. */
+function assign(of: Int16Array, open: Uint8Array, dist: Int32Array[], weight: number[]): number[] {
+  const size = new Array<number>(dist.length).fill(0);
+  for (let i = 0; i < of.length; i++) {
+    of[i] = -1;
+    if (!open[i]) continue;
+    let best = -1;
+    let bestD = Infinity;
+    for (let k = 0; k < dist.length; k++) {
+      const d = dist[k][i];
+      if (d < 0) continue;
+      const scaled = d * weight[k];
+      if (scaled < bestD) {
+        bestD = scaled;
+        best = k;
+      }
+    }
+    of[i] = best;
+    if (best >= 0) size[best]++;
+  }
+  return size;
+}
+
+/** The open land cell nearest the middle of a district, to seed it from next time. */
+function middleOf(grid: World['grid'], of: Int16Array, k: number, fallback: number, land: number[]): number {
+  let sx = 0;
+  let sy = 0;
+  let count = 0;
+  for (let i = 0; i < of.length; i++) {
+    if (of[i] !== k) continue;
+    sx += i % grid.w;
+    sy += Math.floor(i / grid.w);
+    count++;
+  }
+  if (count === 0) return fallback;
+  const cx = sx / count;
+  const cy = sy / count;
+  let best = fallback;
+  let bestD = Infinity;
+  for (const i of land) {
+    if (of[i] !== k) continue;
+    const d = (i % grid.w - cx) ** 2 + (Math.floor(i / grid.w) - cy) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/** Every district in one piece: stray patches cut off from their seed go to whichever district they touch. */
+function joinUp(grid: World['grid'], of: Int16Array, open: Uint8Array, seeds: number[]): void {
+  const keep = new Uint8Array(of.length);
+  const queue = new Int32Array(of.length);
+  let tail = 0;
+  seeds.forEach((s, k) => {
+    if (of[s] !== k) return;
+    keep[s] = 1;
+    queue[tail++] = s;
+  });
+  for (let head = 0; head < tail; head++) {
+    const i = queue[head];
+    for (const j of stepsFrom(grid, i)) {
+      if (keep[j] || of[j] !== of[i]) continue;
+      keep[j] = 1;
+      queue[tail++] = j;
+    }
+  }
+  for (let i = 0; i < of.length; i++) if (!keep[i]) of[i] = -1;
+  for (let head = 0; head < tail; head++) {
+    const i = queue[head];
+    for (const j of stepsFrom(grid, i)) {
+      if (!open[j] || of[j] >= 0) continue;
+      of[j] = of[i];
+      queue[tail++] = j;
+    }
+  }
+}
+
+function neighboursOf(grid: World['grid'], of: Int16Array, k: number): Set<number> {
+  const out = new Set<number>();
+  for (let i = 0; i < of.length; i++) {
+    if (of[i] !== k) continue;
+    for (const j of stepsFrom(grid, i)) if (of[j] >= 0 && of[j] !== k) out.add(of[j]);
+  }
+  return out;
+}
 
 function createBuildings(w: World): void {
   const { grid } = w;
   const districtAtCell = (cell: number) => (cell >= 0 ? w.city.districtOf[cell] : -1);
+  const size = w.map.size;
   for (const b of w.map.buildings) {
     const [x, y] = polygonCentroid(b.pts);
+    if (Math.min(x, y, size - x, size - y) < outskirts(w)) {
+      w.city.scenery.push({ pts: b.pts, levels: b.levels });
+      continue;
+    }
     const cell = grid.cellAt(x, y);
     if (b.poi) {
       const spec = CITY.shelter;

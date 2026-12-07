@@ -448,6 +448,32 @@ body:not(.playing) .district-labels {
   padding: 3px 8px;
   font-size: 12px;
 }
+.toast > span {
+  flex: 1;
+}
+.toast .digest {
+  flex: 1;
+}
+.toast .digest ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+.toast .digest li + li {
+  margin-top: 2px;
+  color: var(--muted);
+}
+.toast .digest small {
+  color: var(--muted);
+}
+.toast .queued {
+  flex: none;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+}
+.toast button.dismiss {
+  padding: 1px 7px;
+}
 
 .stat.virus .bar {
   width: 54px;
@@ -1137,4 +1163,102 @@ body:not(.playing) .district-labels {
   width: 0;
   background: #5fe0d0;
   border-radius: 2px;
+}
+
+/* Stations: a pin over each, picked out by how it is run. */
+.station-pins {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 11;
+}
+.game-ui button.station-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 3px;
+  border: 1px solid var(--info);
+  border-radius: 14px;
+  background: var(--panel-solid);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.station-pin[hidden] {
+  display: none;
+}
+.station-pin i {
+  font: 700 10px var(--font-display);
+  font-style: normal;
+  letter-spacing: 0.04em;
+  padding: 3px 5px;
+  border-radius: 10px;
+  background: var(--info);
+  color: #0e100f;
+}
+.station-pin span {
+  font-weight: 600;
+}
+.station-pin b {
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.station-pin.screen {
+  border-color: var(--good);
+}
+.station-pin.screen i {
+  background: var(--good);
+}
+.station-pin.shut {
+  border-color: var(--faint);
+  opacity: 0.8;
+}
+.station-pin.shut i {
+  background: var(--faint);
+}
+.station-pin.ignored {
+  border-color: var(--warn);
+}
+.station-pin.picked {
+  outline: 2px solid var(--accent);
+}
+.station-pin.alarm {
+  border-color: var(--danger);
+  animation: station-alarm 0.8s ease-in-out infinite alternate;
+}
+.station-pin.alarm i {
+  background: var(--danger);
+}
+@keyframes station-alarm {
+  from {
+    box-shadow: 0 0 0 0 rgba(255, 75, 85, 0.7);
+  }
+  to {
+    box-shadow: 0 0 0 7px rgba(255, 75, 85, 0);
+  }
+}
+.station-card {
+  border-color: var(--info);
+  width: 330px;
+}
+.station-card .danger-note {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  color: var(--danger);
+}
+.game-ui .danger-measure {
+  border-color: var(--danger);
+}
+
+.station-card dl.compact {
+  font-size: 12px;
+  row-gap: 0;
+}
+.station-card .measures .measure span {
+  font-size: 11px;
 }

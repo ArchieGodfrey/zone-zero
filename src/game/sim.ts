@@ -7,6 +7,8 @@ import { World } from './core/world.ts';
 import { begin, campaign } from './features/campaign/feature.ts';
 import { city } from './features/city/feature.ts';
 import { cure, openLab, pickBreakthrough } from './features/cure/feature.ts';
+import { holdDeparture, setStationMode } from './features/transport/feature.ts';
+import type { StationMode } from './features/transport/types.ts';
 import type { BreakthroughId } from './features/cure/types.ts';
 import type { Behaviour, UnlockId } from './features/squads/types.ts';
 import { infection } from './features/infection/feature.ts';
@@ -46,7 +48,9 @@ export type Action =
   | { kind: 'unlock'; id: UnlockId }
   | { kind: 'behaviour'; squad: number; mode: Behaviour }
   | { kind: 'terminate'; home: number }
-  | { kind: 'quarantine-home'; home: number };
+  | { kind: 'quarantine-home'; home: number }
+  | { kind: 'station'; line: number; mode: StationMode }
+  | { kind: 'hold'; line: number };
 
 export interface LoggedAction {
   tick: number;
@@ -129,6 +133,10 @@ export class Sim {
         return !!w.city.homes[action.home] && terminate(w, w.city.homes[action.home]);
       case 'quarantine-home':
         return !!w.city.homes[action.home] && quarantineHome(w, w.city.homes[action.home]);
+      case 'station':
+        return setStationMode(w, action.line, action.mode);
+      case 'hold':
+        return holdDeparture(w, action.line);
     }
   }
 }

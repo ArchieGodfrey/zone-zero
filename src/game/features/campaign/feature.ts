@@ -14,6 +14,12 @@ export const campaign: Feature = {
   tick(w) {
     if (w.ticks % 20 !== 0) return;
     if (w.cure.cured.every(Boolean)) return end(w, 'won', 'The cure has reached every district. The city is saved.');
+    const out = w.transport.escaped;
+    if (out) {
+      const line = w.transport.lines[out.line];
+      const via = line.kind === 'bus' ? 'a bus' : 'a train';
+      return end(w, 'lost', `The virus has left the city: ${out.carriers === 1 ? 'someone' : `${out.carriers} people`} carrying it left on ${via} from ${line.name}.`);
+    }
     if (lostShare(w) > CAMPAIGN.loseShare) return end(w, 'lost', 'The infection has taken the city.');
     if (averageTrust(w) < CAMPAIGN.collapseTrust) return end(w, 'lost', 'Nobody follows your orders any more. Order has collapsed.');
   },

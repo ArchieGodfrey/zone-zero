@@ -8,10 +8,18 @@ export function newSim({ seed = 1, quiet = false, outskirts = false, railway = f
   const map = gridTown(600, outskirts, railway);
   const sim = new Sim(map, buildGrid(map), seed);
   sim.apply({ kind: 'begin' });
-  if (quiet) for (const h of sim.world.city.homes) {
-    h.infected = 0;
-    h.ill = [];
-    h.suspect = 0;
+  if (quiet) {
+    for (const h of sim.world.city.homes) {
+      h.infected = 0;
+      h.ill = [];
+      h.suspect = 0;
+    }
+    // No services unless a test is about them: someone sick catching a train would end the run.
+    if (!railway) sim.world.transport.resumeAt = Infinity;
+    else {
+      sim.world.transport.resumeAt = 0;
+      for (const s of sim.world.transport.stations) s.nextAt = 0;
+    }
   }
   return sim;
 }

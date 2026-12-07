@@ -5,12 +5,15 @@ import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
 import { confirmedIn, headcount, peopleIn } from '../city/queries.ts';
 import type { District, Home } from '../city/types.ts';
-import { contactFactor, isCutOff, isSealed, trustOf } from '../measures/queries.ts';
-import { virusMod } from '../virus/queries.ts';
+import { contactFactor, isCutOff, trustOf } from '../measures/queries.ts';
 import { TRANSPORT } from './config.ts';
 import { findLines } from './lines.ts';
 import { roadBetween } from './api.ts';
-import type { Line, Load, Vehicle, VehicleKind } from './types.ts';
+import { isStationShut } from './queries.ts';
+import type { Line, Load, Passenger, Station, StationMode, Vehicle, VehicleKind } from './types.ts';
+import type { Illness } from '../city/types.ts';
+import { useKit } from '../testing/api.ts';
+import { cureMod } from '../cure/queries.ts';
 
 /**
  * People and traffic, in a plain visual language: on foot within their own district; by car between
@@ -33,13 +36,18 @@ export const transport: Feature = {
       roads: new Map(),
       deadEnds: new Set(),
       reached: new Set(),
-      nextArrivalAt: TRANSPORT.arrivals.firstAt,
+      stations: [],
+      resumeAt: null,
       arrivals: 0,
       arrived: 0,
-      imported: 0,
+      departed: 0,
+      escaped: null,
       breakoutCarry: w.city.districts.map(() => 0),
       breakouts: 0,
     };
+    w.transport.stations = w.transport.lines.map(
+      (): Station => ({ mode: 'open', nextAt: Infinity, inbound: false, boarding: null, departsAt: 0, ignored: false, departures: 0, caught: 0 }),
+    );
     // Every drive between neighbours is worked out now, while the city loads, not mid-game.
     for (const d of w.city.districts) for (const to of d.neighbours) roadBetween(w, d.id, to);
     fillStreets(w);
@@ -52,7 +60,8 @@ export const transport: Feature = {
       drive(w, d, dt);
       breakOut(w, d, dt);
     }
-    if (w.t >= w.transport.nextArrivalAt) arrive(w);
+    resume(w);
+    for (let id = 0; id < w.transport.stations.length; id++) runStation(w, id, dt);
   },
 };
 
@@ -74,6 +83,8 @@ function fillStreets(w: World): void {
   const walkersBefore = st.walkers.length;
   const carsBefore = st.vehicles.length;
   for (const d of w.city.districts) {
+    // Each road's trips start out of step with the others'.
+    for (const to of d.neighbours) st.driveCarry.set(`${d.id},${to}`, w.rng.next());
     setOutOnFoot(w, d, TRANSPORT.warmSeconds);
     drive(w, d, TRANSPORT.warmSeconds);
   }
@@ -246,15 +257,16 @@ function reachEnd(w: World, v: Vehicle): void {
     v.dead = true;
     return;
   }
-  const d = w.city.districts[v.to];
-  if (v.load && isSealed(w, d)) w.say('arrival', 'info', `The ${v.kind} into ${d.name} was turned back at the quarantine`, v, d.id);
-  else if (v.load) {
-    alight(w, v.to, v, v.load);
-    w.transport.arrived += v.load.healthy + v.load.infected + v.load.ill.length;
-    w.transport.imported += v.load.infected;
+  const s = w.transport.stations[v.line];
+  if (isStationShut(w, v.line)) {
+    // Turned back at a station that is shut: it heads straight out again.
+    s.inbound = false;
+    v.dwell = 1e-6;
+    return;
   }
-  v.load = null;
-  v.dwell = TRANSPORT.arrivals.dwellSeconds;
+  // It waits at the platform until the station sends it on its way.
+  v.dwell = Infinity;
+  atPlatform(w, v.line);
 }
 
 /** People off a vehicle go to the homes nearest where it stopped. */
@@ -270,39 +282,230 @@ function alight(w: World, district: number, at: Point, load: Load): void {
   for (const ill of load.ill) w.rng.pick(homes).ill.push(ill);
 }
 
-/** A bus or train comes in from outside; a quarantined stop sends it on to the next one open. */
-function arrive(w: World): void {
+/** How long a bus or train takes along its route from the edge of the map to the stop. */
+const travelSeconds = (line: Line) => {
+  let m = 0;
+  for (let k = 1; k < line.route.length; k++) m += Math.hypot(line.route[k].x - line.route[k - 1].x, line.route[k].y - line.route[k - 1].y);
+  return line.kind === 'tube' ? 0 : m / SPEED[line.kind];
+};
+
+/** Services resume once the virus is confirmed (or the morning wears on), with warning. */
+function resume(w: World): void {
+  const spec = TRANSPORT.stations;
   const st = w.transport;
-  const spec = TRANSPORT.arrivals;
-  st.nextArrivalAt = w.t + w.rng.range(...spec.everySeconds);
-  if (st.lines.length === 0) return;
-  const chosen = w.rng.pick(st.lines);
-  const open = st.lines.filter((l) => !isCutOff(w, w.city.districts[l.district]));
-  if (open.length === 0) {
-    w.say('arrival', 'info', `The ${chosen.kind === 'bus' ? 'bus' : 'train'} from outside was turned away: every stop is closed off`);
-    return;
-  }
-  const line = open.includes(chosen) ? chosen : open.reduce((a, b) => (Math.hypot(b.stop.x - chosen.stop.x, b.stop.y - chosen.stop.y) < Math.hypot(a.stop.x - chosen.stop.x, a.stop.y - chosen.stop.y) ? b : a));
+  if (st.resumeAt !== null || st.lines.length === 0 || w.status !== 'running') return;
+  if (!w.cure.announced && w.t < spec.resumeBy - spec.resumeAfter) return;
+  st.resumeAt = w.t + spec.resumeAfter;
+  for (const s of st.stations) s.nextAt = st.resumeAt + w.rng.range(...spec.firstAt);
+  const names = st.lines.map((l) => l.name);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+  w.say('station', 'danger', `Trains and buses run again in two minutes, at ${list}. If anyone carrying the virus leaves the city, it is lost: screen or close the stations near cases.`);
+}
+
+/** Each station on its own timetable: a service comes in, people get off and on, and it leaves. */
+function runStation(w: World, id: number, dt: number): void {
+  const spec = TRANSPORT.stations;
+  const st = w.transport;
+  const s = st.stations[id];
+  const line = st.lines[id];
   const d = w.city.districts[line.district];
-  if (line !== chosen) w.say('arrival', 'info', `${chosen.name} is under quarantine: the passengers came in at ${line.name} instead`, line.stop, d.id);
-  const since = w.t - spec.cleanSeconds;
-  const share = since < 0 ? 0 : Math.min(spec.maxShare, (spec.infectedShare + (spec.sharePerMinute * since) / 60) * virusMod(w, 'contact'));
-  const n = Math.round(w.rng.range(...spec.passengers));
-  const load: Load = { healthy: 0, infected: 0, ill: [] };
-  for (let k = 0; k < n; k++) {
-    if (w.rng.next() < share) load.infected++;
-    else load.healthy++;
-  }
-  st.arrivals++;
-  if (st.arrivals === 1) w.say('arrival', 'info', `People are arriving from outside the city at ${line.name}, in ${d.name}. Some may carry it without knowing.`, line.stop, d.id);
-  if (line.kind === 'tube') {
-    alight(w, line.district, line.stop, load);
-    st.arrived += n;
-    st.imported += load.infected;
-    comeUp(w, line, n);
+  const m = w.measures.byDistrict[d.id];
+  if (s.mode === 'closed' && !isCutOff(w, d)) {
+    m.trust = Math.max(0, m.trust - spec.closeTrust * dt);
+    const ignored = m.trust < spec.ignoreBelow;
+    if (ignored && !s.ignored) w.say('station', 'danger', `People in ${d.name} have stopped heeding the closure of ${line.name}: services are running again, unscreened`, line.stop, d.id);
+    s.ignored = ignored;
+  } else s.ignored = false;
+  const shut = isStationShut(w, id);
+  if (s.boarding) {
+    if (shut) {
+      for (const p of s.boarding) goHome(w, p);
+      s.boarding = null;
+      leave(w, id);
+      s.nextAt = w.t + w.rng.range(...spec.everySeconds);
+    } else if (w.t >= s.departsAt) depart(w, id);
     return;
   }
-  addVehicle(w, line.kind, line.route, -1, line.district, load, false, false, st.lines.indexOf(line));
+  if (shut) {
+    s.nextAt = Math.max(s.nextAt, w.t + travelSeconds(line));
+    return;
+  }
+  if (line.kind === 'tube') {
+    if (w.t >= s.nextAt) atPlatform(w, id);
+    return;
+  }
+  if (!s.inbound && w.t >= s.nextAt - travelSeconds(line)) {
+    s.inbound = true;
+    addVehicle(w, line.kind, line.route, -1, line.district, null, false, false, id);
+  }
+}
+
+/** A service at the platform: people from outside get off, healthy, and those leaving get on. */
+function atPlatform(w: World, id: number): void {
+  const spec = TRANSPORT.stations;
+  const st = w.transport;
+  const s = st.stations[id];
+  const line = st.lines[id];
+  s.inbound = false;
+  const n = Math.round(w.rng.range(...spec.passengers));
+  alight(w, line.district, line.stop, { healthy: n, infected: 0, ill: [] });
+  st.arrived += n;
+  st.arrivals++;
+  if (line.kind === 'tube') comeUp(w, line, n);
+  if (st.arrivals === 1) w.say('station', 'info', `Services are running in and out of the city. Nobody must leave carrying it: open a station to see who travels from where.`, line.stop, line.district);
+  board(w, id);
+}
+
+/**
+ * People from around the station get on: most from its own district, the rest from next door. The
+ * confirmed are isolated and households that called in sick stay home; the unwell travel less than
+ * most. Screening turns back everyone visibly sick and most of those carrying it unseen.
+ */
+function board(w: World, id: number): void {
+  const spec = TRANSPORT.stations;
+  const st = w.transport;
+  const s = st.stations[id];
+  const line = st.lines[id];
+  const d = w.city.districts[line.district];
+  const near = d.neighbours.filter((n) => !isCutOff(w, w.city.districts[n]));
+  const reported = new Set(w.infection.reported);
+  const travelling = (h: Home) => !h.breached && !reported.has(h.id) && confirmedIn(h) === 0;
+  const want = Math.round(w.rng.range(...spec.passengers) * contactFactor(w, d));
+  const aboard: Passenger[] = [];
+  for (let k = 0; k < want; k++) {
+    const from = near.length > 0 && w.rng.next() < spec.fromNeighbours ? w.rng.pick(near) : d.id;
+    const home = pickTraveller(w, from, travelling);
+    if (home) aboard.push(takeOne(w, home));
+  }
+  if (s.mode === 'screen' && !s.ignored) {
+    const paid = w.measures.authority >= spec.screenCost;
+    if (paid) w.measures.authority -= spec.screenCost;
+    else w.note('station', `Not enough authority to screen at ${line.name}: this departure boards unscreened`, line.stop, d.id);
+    for (let k = aboard.length - 1; paid && k >= 0; k--) {
+      const p = aboard[k];
+      if (!useKit(w)) break;
+      const found = p.ill !== null || (p.hidden && w.rng.next() < Math.min(1, spec.screenHidden * cureMod(w, 'screening')));
+      if (!found) continue;
+      aboard.splice(k, 1);
+      isolate(w, p);
+      s.caught++;
+    }
+  }
+  s.boarding = aboard;
+  s.departsAt = w.t + spec.dwellSeconds;
+  const sick = aboard.filter((p) => p.ill !== null).length;
+  const v = vehicleAt(w, id);
+  if (v) v.sickAboard = sick > 0;
+  if (sick > 0) w.say('boarding', 'danger', `Someone visibly sick has boarded at ${line.name}: hold the ${line.kind === 'bus' ? 'bus' : 'train'} before it leaves`, line.stop, d.id);
+}
+
+/** A home to take a traveller from, likelier the more live there; the visibly sick go out less. */
+function pickTraveller(w: World, district: number, ok: (h: Home) => boolean): Home | undefined {
+  const weight = (h: Home) => (ok(h) ? h.residents + h.infected + (h.ill.length - confirmedIn(h)) * TRANSPORT.stations.unwellTravel : 0);
+  const homes = w.transport.homesBy[district];
+  let total = 0;
+  for (const i of homes) total += weight(w.city.homes[i]);
+  if (total <= 0) return undefined;
+  let r = w.rng.next() * total;
+  for (const i of homes) {
+    r -= weight(w.city.homes[i]);
+    if (r < 0) return w.city.homes[i];
+  }
+  return undefined;
+}
+
+function takeOne(w: World, h: Home): Passenger {
+  const unwell = (h.ill.length - confirmedIn(h)) * TRANSPORT.stations.unwellTravel;
+  const r = w.rng.next() * (h.residents + h.infected + unwell);
+  if (r < h.residents) {
+    h.residents--;
+    return { home: h.id, ill: null, hidden: false };
+  }
+  if (r < h.residents + h.infected) {
+    h.infected--;
+    return { home: h.id, ill: null, hidden: true };
+  }
+  const k = h.ill.findIndex((i) => !i.confirmed);
+  const [ill] = h.ill.splice(k, 1);
+  return { home: h.id, ill, hidden: false };
+}
+
+function goHome(w: World, p: Passenger): void {
+  const h = w.city.homes[p.home];
+  if (p.ill) h.ill.push(p.ill);
+  else if (p.hidden) h.infected++;
+  else h.residents++;
+}
+
+/** A passenger found carrying it: tested, isolated, and counted as found in their district. */
+function isolate(w: World, p: Passenger): void {
+  const h = w.city.homes[p.home];
+  w.infection.byDistrict[h.district].found++;
+  w.testing.positives++;
+  w.testing.positivesAt.push({ x: h.x, y: h.y, t: w.t });
+}
+
+/** Runs a station as normal, screening everyone boarding, or closed. */
+export function setStationMode(w: World, id: number, mode: StationMode): boolean {
+  const s = w.transport.stations[id];
+  const line = w.transport.lines[id];
+  if (!s || s.mode === mode) return false;
+  s.mode = mode;
+  if (mode !== 'closed') s.ignored = false;
+  const what = mode === 'open' ? 'is open as normal' : mode === 'screen' ? 'is screening everyone who boards' : 'is closed';
+  w.note('station', `${line.name} ${what}`, line.stop, line.district);
+  return true;
+}
+
+/** Takes the visibly sick off a departure and back home, confirmed; it leaves a little later. False if nobody is aboard to take off. */
+export function holdDeparture(w: World, id: number): boolean {
+  const spec = TRANSPORT.stations;
+  const s = w.transport.stations[id];
+  const line = w.transport.lines[id];
+  if (!s?.boarding) return false;
+  const sick = s.boarding.filter((p) => p.ill !== null);
+  if (sick.length === 0) {
+    w.note('station', `Nobody visibly sick is aboard at ${line.name}`, line.stop, line.district);
+    return false;
+  }
+  s.boarding = s.boarding.filter((p) => p.ill === null);
+  for (const p of sick) {
+    (p.ill as Illness).confirmed = true;
+    goHome(w, p);
+  }
+  s.caught += sick.length;
+  s.departsAt = Math.max(s.departsAt, w.t + spec.holdSeconds);
+  const m = w.measures.byDistrict[line.district];
+  m.trust = Math.max(0, m.trust - spec.holdTrust);
+  const v = vehicleAt(w, id);
+  if (v) v.sickAboard = false;
+  w.note('station', `Held at ${line.name}: ${sick.length} sick taken off and home, confirmed`, line.stop, line.district);
+  return true;
+}
+
+/** The service leaves. With anyone aboard carrying it, the virus is out of the city. */
+function depart(w: World, id: number): void {
+  const spec = TRANSPORT.stations;
+  const st = w.transport;
+  const s = st.stations[id];
+  const aboard = s.boarding ?? [];
+  s.boarding = null;
+  s.nextAt = w.t + w.rng.range(...spec.everySeconds);
+  leave(w, id);
+  const carriers = aboard.filter((p) => p.hidden || p.ill !== null).length;
+  if (carriers > 0 && !st.escaped) st.escaped = { line: id, carriers };
+  st.departed += aboard.length;
+  s.departures++;
+  w.measures.authority += spec.departureAuthority;
+}
+
+function vehicleAt(w: World, id: number): Vehicle | undefined {
+  return w.transport.vehicles.find((v) => v.line === id && !v.leaving && v.dwell > 0);
+}
+
+function leave(w: World, id: number): void {
+  const v = vehicleAt(w, id);
+  if (v) v.dwell = 1e-6;
 }
 
 /** Passengers coming up out of an underground station, on foot to the homes nearby. */

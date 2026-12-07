@@ -1,6 +1,10 @@
 import type { PoiKind } from '../../../map/types.ts';
 
 export const TESTING = {
+  /** One shared supply of test kits: what there is at the start, the most there can be, and how fast more come in. */
+  kits: { start: 80, max: 120, perSecond: 0.8 },
+  /** At most one warning this often that tests are going undone for want of kits. */
+  kitWarnSeconds: 45,
   /** Visits to the test centre a second per thousand people, at full trust, by day. */
   visitsPerThousand: 2.5,
   /** Share of visits that still come with no trust at all: the worried go whatever you say. */

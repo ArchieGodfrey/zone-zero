@@ -73,6 +73,8 @@ export interface CityState {
   homeDoorOf: Int32Array;
   /** The shelter whose door is at each cell, or -1. */
   shelterDoorOf: Int32Array;
+  /** Buildings out in the haze at the map's edge: drawn, but nobody lives there and nothing happens to them. */
+  scenery: { pts: Pt[]; levels: number }[];
   /** The command post: where squads come from. */
   hq: { x: number; y: number };
   startPopulation: number;

@@ -9,6 +9,8 @@ export const INFECTION = {
   contactReach: 3,
   /** How much more often carriers meet the people they live with than a neighbour. */
   householdContact: 3,
+  /** Under a curfew, more of the contact left is with the people they live with: this much more. */
+  curfewHousehold: 2.5,
   /** Share of contact with anyone at all in the district: shops, work, the bus. */
   farContact: 0.04,
   /** Mean seconds from infection to falling sick, unseen. */

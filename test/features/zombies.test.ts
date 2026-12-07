@@ -14,7 +14,11 @@ describe('zombies', () => {
     const door = home.doors[0];
     for (let i = 0; i < 3; i++) spawnZombie(w, w.grid.centreX(door), w.grid.centreY(door));
     w.squads.list = [];
-    run(sim, 120);
+    // Nobody out on the street to chase instead: this is about the door.
+    for (let t = 0; t < 120; t++) {
+      w.transport.walkers = [];
+      run(sim, 1);
+    }
     const broken = w.city.homes.filter((h) => h.breached);
     assert.ok(broken.length > 0, 'a home was broken into');
     const sheltered = w.city.shelters.reduce((n, s) => n + s.occupants, 0);

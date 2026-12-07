@@ -1,7 +1,7 @@
 export type BreakthroughId = 'rapidTests' | 'contactTracing' | 'antivirals' | 'sedation' | 'fieldLabs' | 'massProduction';
 
 /** What a breakthrough changes: each is a multiplier other features read through `cureMod`. */
-export type CureModId = 'visits' | 'traced' | 'turnDelay' | 'housemateBite' | 'labSpeed' | 'rollout';
+export type CureModId = 'visits' | 'screening' | 'traced' | 'turnDelay' | 'housemateBite' | 'labSpeed' | 'rollout';
 
 export interface CureState {
   /** The breakthrough picked at each milestone, or null until it is reached and chosen. */

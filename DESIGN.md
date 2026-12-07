@@ -47,13 +47,32 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      healthy, green when sick. A curfew keeps most of them in.
    - **By car:** cars drive between neighbouring districts. A quarantine stops them; a curfew
      thins them.
-   - **By bus and train, from outside:** every minute or so a train comes in along the real
-     railway to a real station (out of a tunnel mouth where the track goes underground), or
-     passengers come up out of an underground station. Cities with too few stations get buses in
-     along the main roads from the edge of the map. After the first eight minutes some passengers carry the infection
-     without knowing, more as time goes on and as the virus spreads more easily. They go to the homes
-     near the stop. A quarantined stop sends them on to the nearest open one; with every stop
-     quarantined, they are turned away.
+   - **Stations: in and out of the city.** Trains come in along the real railway to a real
+     station (out of a tunnel mouth where the track goes underground), or passengers come up out of
+     an underground station; cities with too few stations get buses along the main roads from the
+     edge of the map. Each station runs its own timetable (a service every 70–100 s): people get
+     off (healthy: nobody coming in carries it) and go to the homes near the stop, then 6–12 board
+     (fewer under curfew), most from the station's district and the rest from next door. The
+     confirmed are isolated and households that called in sick stay home; the visibly sick travel
+     less than most. The service waits 12 s at the platform and leaves. **If anyone carrying the
+     virus leaves, hidden or sick, the city is lost.**
+     - Services are suspended at first while the illness is investigated. They resume two minutes
+       after the hospital confirms the virus (at minute eight at the latest), with an alert naming
+       every station.
+     - Every station has a pin on the map: its name, the countdown to its next departure, and how
+       it is run. It flashes red while someone visibly sick is aboard. Picking it (or the station in
+       the Virus tab) opens its card: the next departure, who is aboard, the districts its
+       travellers come from with what is known there, and how to run it:
+       - **Open:** nobody is checked, and every departure earns 4 authority.
+       - **Screen passengers:** 3 authority a departure and a test kit a passenger. It stops
+         everyone visibly sick and about 60% of hidden carriers (90% with Rapid tests), who are
+         isolated and found.
+       - **Close:** no services. Trust in the district falls and does not recover while it is
+         closed; below 40% people ignore the closure and travel anyway, unscreened. Closing
+         buys time; it is no answer on its own.
+       - **Hold it:** when someone visibly sick boards, an alert (and the card) offers to hold the
+         departure: the sick are taken off and home, confirmed, for 2% of the district's trust.
+     - A quarantined district's station runs no services.
    - Every vehicle routes on the real streets' centre lines, keeping to the left-hand lane.
    - Vehicles are small voxel models; zoomed out they become blocks (squares for cars, bars for
      buses and trains). A vehicle with someone visibly sick aboard carries a green marker (red for a known case).
@@ -63,7 +82,8 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      further you zoom out: a green `?` for the untested, until a scientist is sent; a red `!`
      for confirmed cases, until a quarantine team or a squad is sent.
      Clicking the bubble opens the home. When such homes are out of view, arrows at the edge of
-     the view point towards them, one per direction with a count, and take you there.
+     the view point towards them, one per direction with a count; clicking one flies to the
+     nearest home that way and opens it.
    - A vehicle's colour is the health of who is aboard and nothing else: white, green for the
      unwell, red for known cases.
 3. **You respond, district by district.** Click a district's sign, any building in it, or anywhere
@@ -87,6 +107,13 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
        known case come most. Whoever tests positive is isolated, found (samples for the labs),
        and a green ring marks their home; results come in grouped alerts. Booths check passing
        cars and halve the spread over that border.
+     - **Test kits** are shared: every test at a centre, every car a booth checks and every
+       passenger screened uses one. There are 80 at the start, up to 120, and 0.8 more a second,
+       about enough to test one district flat out. Run short and tests go undone (with a warning),
+       so testing everywhere at once is not an option.
+     - **Curfew** halves contact and thins who boards the trains, but shut in, households pass it
+       among themselves 2.5 times as much: good against an outbreak scattered across homes, poor
+       against one in a few households.
      - **Quarantine takes hold.** Ordering it sends everyone home: the district shows
        *Quarantining…* and the border stays open until they are in (at most 40 seconds).
      - Each one shows *On* or *Off*, what it costs in trust an in-game hour, and the clock time
@@ -140,6 +167,11 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      outside: picking one draws its route and rings any bus or train on it, with the way it has
      left to go.
 
+   **One alert at a time.** Alerts show one at a time at the top of the screen, with a count of
+   those waiting and a button to skip to the next; danger goes ahead of anything less pressing.
+   Waiting alerts of the same kind that ask nothing of you (no button) fold into one digest: a
+   count and the latest three. Alerts with an action (send a team, hold a departure) always
+   stand alone.
    **Alerts are for what the world does to you.** The results of your own actions (measures
    ordered, labs opened, teams and scientists sent, strikes, unlocks) show where you acted and go
    to the log only; so do refusals, which the disabled button already explains. Every alert takes
@@ -196,6 +228,11 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    your squads put down. A lab stops while its district is out of control. Studying enough samples
    also tells you when the sick will turn. At 100% the cure rolls out to the worst-hit districts
    first.
+
+**The map.** The outer edge of the map, 120 m deep (less on small maps), is haze: its buildings
+are drawn but stand empty, belong to no district and take no part in anything. Districts are
+grown from seeds settled into the middle of their areas, then evened out so each holds about the
+same land (within a few percent); any still under half the average is folded into a neighbour.
 
 **How it looks.** The city fades into haze at the map's edge. Zoomed out, everyone is a counter
 on the map: white dots for people, larger pulsing green dots for the unwell and red for known

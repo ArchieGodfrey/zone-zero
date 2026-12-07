@@ -6,7 +6,7 @@ export const MEASURES = {
   income: 1,
   incomeAtFullTrust: 2,
   startTrust: 0.7,
-  /** Trust drifts back towards this, closing this share of the gap a second, while no harsh measure runs. */
+  /** Trust drifts back towards this, closing this share of the gap a second, while no harsh measure runs (nor its station is closed). */
   restingTrust: 0.75,
   trustRecovery: 0.04,
   /** Trust lost for each new turned case in a district. */
@@ -15,7 +15,7 @@ export const MEASURES = {
   unrestBelow: 0.3,
   standing: {
     testing: { name: 'Testing', start: 0, perSecond: 0.3, trust: 0.0015, blurb: 'Opens a test centre people visit, and booths on the roads out: confirms the sick and finds hidden cases' },
-    curfew: { name: 'Curfew', start: 0, perSecond: 0.2, trust: 0.006, blurb: 'Halves contact inside the district' },
+    curfew: { name: 'Curfew', start: 0, perSecond: 0.2, trust: 0.006, blurb: 'Halves contact inside the district, and fewer board its trains: but shut in, households pass it among themselves more' },
     quarantine: { name: 'Quarantine', start: 0, perSecond: 0.4, trust: 0.004, blurb: 'Sends everyone home, then seals its borders: no spread, no people and no dead get across' },
   } satisfies Record<MeasureId, { name: string; start: number; perSecond: number; trust: number; blurb: string }>,
   /** Trust levels a standing measure can be set to lift itself at. */

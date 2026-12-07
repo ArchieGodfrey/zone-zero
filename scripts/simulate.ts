@@ -48,7 +48,7 @@ for (let minute = 1; minute <= Number(values.minutes) && w.status === 'running';
   const sealed = w.measures.byDistrict.filter((m) => m.quarantine).length;
   const t = w.transport;
   console.log(
-    `${String(minute).padStart(2)}m  infected ${p.infected}  sick ${p.sick}  turned ${turned}  zombies ${w.zombies.list.length}  lost ${Math.round(lostShare(w) * 100)}%  cure ${Math.round(w.cure.research * 100)}%  authority ${Math.round(w.measures.authority)}  quarantined ${sealed}  in ${t.arrivals}/${t.imported}  breakouts ${t.breakouts}  samples ${w.scientists.delivered}  ${w.status}`,
+    `${String(minute).padStart(2)}m  infected ${p.infected}  sick ${p.sick}  turned ${turned}  zombies ${w.zombies.list.length}  lost ${Math.round(lostShare(w) * 100)}%  cure ${Math.round(w.cure.research * 100)}%  authority ${Math.round(w.measures.authority)}  quarantined ${sealed}  trains ${t.arrivals} out ${t.departed}  breakouts ${t.breakouts}  samples ${w.scientists.delivered}  ${w.status}`,
   );
 }
 if (process.env.DUMP) for (const d of w.city.districts) {

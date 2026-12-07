@@ -309,15 +309,19 @@ export class CommandPanel {
       : '<li class="faint">Not yet. It changes faster the more people carry it.</li>';
     const t = w.transport;
     const lines = t.lines
-      .map((l, k) => `<li data-line="${k}" class="link ${this.selection.line === k ? 'picked' : ''}"><b>${esc(l.kind === 'bus' ? capital(l.name) : `${l.name} station`)}</b><span>${l.kind === 'train' ? 'Trains' : l.kind === 'tube' ? 'Underground' : 'Buses'} into ${esc(w.city.districts[l.district].name)}</span></li>`)
+      .map((l, k) => {
+        const s = t.stations[k];
+        const how = s.mode === 'screen' ? 'screening' : s.mode === 'closed' ? (s.ignored ? 'closure ignored' : 'closed') : 'open';
+        return `<li data-line="${k}" class="link ${this.selection.line === k ? 'picked' : ''}"><b>${esc(l.name)}</b><span>${l.kind === 'train' ? 'Trains' : l.kind === 'tube' ? 'Underground' : 'Buses'} in ${esc(w.city.districts[l.district].name)} · ${how} · ${s.departures} departures</span></li>`;
+      })
       .join('');
+    const resumed = t.resumeAt === null ? 'Suspended while the illness is investigated.' : t.resumeAt > w.t ? 'Running again in a moment.' : `${t.arrived.toLocaleString()} people in and ${t.departed.toLocaleString()} out so far.`;
     return `<h3>Mutations · ${w.virus.traits.length}</h3>
       <div class="cure-bar"><span class="bar danger"><i style="width:${percent(mutationProgress(w))}"></i></span><span class="muted">next</span></div>
       <ul class="traits">${traits}</ul>
-      <h3>From outside</h3>
-      <p class="muted">${t.arrivals} trains and buses so far, ${t.arrived.toLocaleString()} people. Some carry it without knowing, more as time goes on: test the districts they come into.</p>
+      <h3>In and out of the city</h3>
+      <p class="muted">${resumed} Nobody coming in carries it; if anyone carrying it leaves, the city is lost. Pick a station to see who travels from where, and screen or close it.</p>
       <ul class="traits">${lines || '<li class="faint">No ways in</li>'}</ul>`;
   }
 }
 
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

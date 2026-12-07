@@ -1,75 +1,135 @@
 import type { World } from '../../game/core/world.ts';
-import type { GameEvent } from '../../game/core/events.ts';
+import type { GameEvent, Severity } from '../../game/core/events.ts';
 import { esc } from '../dom.ts';
 
 const SHOW_MS = 5000;
+/** With more waiting behind it, an alert makes way sooner. */
+const BUSY_MS = 3200;
 const NEWS_MS = 10000;
-const MAX = 4;
-/** Break-ins come thick and fast once hordes form: one card per district this often at most; the log has every one. */
+/** A digest lists this many of its alerts; the rest are in the log. */
+const DIGEST_LINES = 3;
+/** Break-ins come thick and fast once hordes form: one alert per district this often at most; the log has every one. */
 const DISTRICT_GAP_MS = 60000;
 
-/** Danger and good news as cards at the top of the screen; everything else stays in the log. */
+/** One alert waiting to show, or several alike folded into a digest. */
+interface Alert {
+  kind: string;
+  severity: Severity;
+  texts: string[];
+  x?: number;
+  y?: number;
+  district?: number;
+  news: boolean;
+  /** It carries a button to act on: such alerts are never folded together. */
+  action: boolean;
+}
+
+/**
+ * Danger and good news as one card at a time at the top of the screen; everything else stays in
+ * the log. The rest wait their turn, danger first, and alerts alike that ask nothing of you fold
+ * into one digest while they wait.
+ */
 export class Toasts {
   private readonly root: HTMLElement;
   private seen = 0;
   private readonly districtAt = new Map<number, number>();
-  private world: World | null = null;
+  private readonly queue: Alert[] = [];
+  private showing: Alert | null = null;
+  private until = 0;
   onFocus: (x: number, y: number) => void = () => {};
   /** Where an alert with no place on the map takes you, by its kind. */
   onOpen: (kind: string) => void = () => {};
   /** Sends a response team to a district; false if it could not go. */
   onSendSquad: (district: number) => boolean = () => false;
+  /** Holds the departure at the station at a point; false if there was nothing to hold. */
+  onHold: (x: number, y: number) => boolean = () => false;
 
   constructor(root: HTMLElement) {
     this.root = root;
     root.addEventListener('click', (e) => {
-      const card = (e.target as HTMLElement).closest<HTMLElement>('.toast');
-      if (!card) return;
-      if ((e.target as HTMLElement).closest('[data-send]')) {
-        if (this.onSendSquad(Number(card.dataset.district))) card.remove();
+      const a = this.showing;
+      if (!a) return;
+      const target = e.target as HTMLElement;
+      if (target.closest('[data-dismiss]')) return this.next();
+      if (target.closest('[data-hold]')) {
+        if (a.x !== undefined && a.y !== undefined && this.onHold(a.x, a.y)) this.next();
         return;
       }
-      if (card.dataset.x !== undefined) this.onFocus(Number(card.dataset.x), Number(card.dataset.y));
-      else this.onOpen(card.dataset.kind ?? '');
+      if (target.closest('[data-send]')) {
+        if (a.district !== undefined && this.onSendSquad(a.district)) this.next();
+        return;
+      }
+      if (a.x !== undefined && a.y !== undefined) this.onFocus(a.x, a.y);
+      else this.onOpen(a.kind);
+      this.next();
     });
   }
 
   update(w: World): void {
-    this.world = w;
     // Before the run begins, the briefing over the first cases says it all.
     if (w.status === 'briefing') {
       this.seen = w.events.latestSeq;
       return;
     }
     const fresh = w.events.entries.filter((e) => e.seq > this.seen);
-    if (fresh.length === 0) return;
-    this.seen = w.events.latestSeq;
-    for (const e of fresh) if (!e.quiet && (e.severity === 'danger' || e.severity === 'good' || e.kind === 'measure' || e.kind === 'breach' || e.kind === 'squad' || e.kind === 'breakout' || e.kind === 'scientist' || e.kind === 'test' || e.kind === 'hospitals')) this.show(e);
+    if (fresh.length > 0) {
+      this.seen = w.events.latestSeq;
+      for (const e of fresh) if (!e.quiet && shown(e)) this.enqueue(w, e);
+    }
+    const now = performance.now();
+    if (this.showing && now < this.until) return;
+    if (this.showing || this.queue.length > 0) this.next();
   }
 
-  private show(e: GameEvent): void {
+  private enqueue(w: World, e: GameEvent): void {
     let text = e.text;
-    if (e.kind === 'breach' && this.world && e.x !== undefined && e.y !== undefined) {
-      const w = this.world;
+    if (e.kind === 'breach' && e.x !== undefined && e.y !== undefined) {
       const district = e.district ?? -1;
       if (performance.now() - (this.districtAt.get(district) ?? -Infinity) < DISTRICT_GAP_MS) return;
       this.districtAt.set(district, performance.now());
       if (district >= 0) text = `The dead are breaking into homes in ${w.city.districts[district].name}`;
     }
-    const card = document.createElement('div');
     const news = e.kind === 'hospitals' && e.severity === 'good';
-    card.className = `toast ${news ? 'news' : e.severity}`;
-    if (e.x !== undefined) {
-      card.dataset.x = String(e.x);
-      card.dataset.y = String(e.y);
+    const action = (e.kind === 'breach' && e.district !== undefined) || e.kind === 'boarding';
+    if (!news && !action) {
+      const alike = this.queue.find((a) => !a.news && !a.action && a.kind === e.kind && a.severity === e.severity);
+      if (alike) {
+        alike.texts.push(text);
+        // The digest takes you to the latest of them.
+        if (e.x !== undefined) Object.assign(alike, { x: e.x, y: e.y, district: e.district });
+        return;
+      }
     }
-    if (e.district !== undefined) card.dataset.district = String(e.district);
-    card.dataset.kind = e.kind;
-    card.innerHTML = news ? newspaper(text) : `<span>${esc(text)}</span>${e.kind === 'breach' && e.district !== undefined ? '<button data-send>Send a team by car</button>' : ''}`;
-    this.root.prepend(card);
-    while (this.root.children.length > MAX) this.root.lastElementChild?.remove();
-    setTimeout(() => card.remove(), news ? NEWS_MS : SHOW_MS);
+    const alert: Alert = { kind: e.kind, severity: e.severity, texts: [text], x: e.x, y: e.y, district: e.district, news, action };
+    // Danger goes ahead of anything less pressing still waiting.
+    const behind = e.severity === 'danger' || news ? this.queue.findIndex((a) => a.severity !== 'danger' && !a.news) : -1;
+    if (behind >= 0) this.queue.splice(behind, 0, alert);
+    else this.queue.push(alert);
   }
+
+  private next(): void {
+    this.showing = this.queue.shift() ?? null;
+    this.root.replaceChildren();
+    if (!this.showing) return;
+    const a = this.showing;
+    this.until = performance.now() + (a.news ? NEWS_MS : this.queue.length > 0 ? BUSY_MS : SHOW_MS);
+    const card = document.createElement('div');
+    card.className = `toast ${a.news ? 'news' : a.severity}`;
+    const more = this.queue.length > 0 ? `<em class="queued" data-tip="Alerts waiting">+${this.queue.length}</em>` : '';
+    const close = `<button class="dismiss" data-dismiss aria-label="Next alert">×</button>`;
+    if (a.news) card.innerHTML = newspaper(a.texts[0]);
+    else if (a.texts.length === 1) card.innerHTML = `<span>${esc(a.texts[0])}</span>${a.kind === 'boarding' ? '<button data-hold>Hold it</button>' : a.action ? '<button data-send>Send a team by car</button>' : ''}${more}${close}`;
+    else {
+      const latest = a.texts.slice(-DIGEST_LINES).reverse();
+      const rest = a.texts.length - latest.length;
+      card.innerHTML = `<div class="digest"><b>${a.texts.length} updates</b><ul>${latest.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>${rest ? `<small>and ${rest} more in the log</small>` : ''}</div>${more}${close}`;
+    }
+    this.root.append(card);
+  }
+}
+
+function shown(e: GameEvent): boolean {
+  return e.severity === 'danger' || e.severity === 'good' || ['measure', 'breach', 'squad', 'breakout', 'scientist', 'test', 'hospitals', 'station'].includes(e.kind);
 }
 
 /** The first sentence as the headline, the rest beneath it. */

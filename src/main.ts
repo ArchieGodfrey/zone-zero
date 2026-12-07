@@ -18,6 +18,7 @@ import { CommandPanel } from './ui/features/command.ts';
 import { HomePanel } from './ui/features/home.ts';
 import { HospitalCard } from './ui/features/hospital.ts';
 import { SquadsPanel } from './ui/features/squads.ts';
+import { StationCard, StationPins } from './ui/features/station.ts';
 import { navigate, showMenu } from './ui/menu.ts';
 import { Controls } from './ui/shell/controls.ts';
 import { Overlays } from './ui/shell/overlays.ts';
@@ -78,10 +79,16 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const home = new HomePanel(el('home-panel'), sim, selection);
   const hospitalCard = new HospitalCard(el('hospital-card'), sim, selection);
   const squads = new SquadsPanel(el('squads-panel'), sim, selection);
+  const stationCard = new StationCard(el('station-card'), sim, selection);
+  const stationPins = new StationPins(el('station-pins'));
+  stationPins.onPick = (id) => selection.selectLine(id);
   const toasts = new Toasts(el('toasts'));
   const pointers = new Pointers(el('pointers'));
   const sampling = new SamplingBars(el('sampling'));
-  pointers.onGo = (x, y) => renderer.flyTo(x, y);
+  pointers.onGo = (x, y, id) => {
+    renderer.flyTo(x, y);
+    selection.selectHome(id);
+  };
   topBar.onCure = () => command.open('cure');
   command.onFly = (x, y) => renderer.flyTo(x, y);
   command.onSquad = (id) => {
@@ -107,6 +114,10 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     else renderer.fit();
   };
   toasts.onSendSquad = (district) => sim.apply({ kind: 'team', district, team: 'car' });
+  toasts.onHold = (x, y) => {
+    const id = w.transport.lines.findIndex((l) => l.stop.x === x && l.stop.y === y);
+    return id >= 0 && sim.apply({ kind: 'hold', line: id });
+  };
 
   if (import.meta.env.DEV) Object.assign(window, { __zoneZero: { sim, renderer, selection } });
 
@@ -169,6 +180,8 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     const toScreen = (x: number, y: number) => renderer.groundToScreen(x, y);
     home.update(toScreen);
     hospitalCard.update(toScreen);
+    stationCard.update(toScreen);
+    stationPins.update(w, selection.line, toScreen);
     squads.update();
     toasts.update(w);
     if (w.cure.announced && !labsShown) {

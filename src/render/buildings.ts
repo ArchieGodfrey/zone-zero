@@ -19,9 +19,10 @@ const RUBBLE_FLOOR_M = 0.35;
 const RUBBLE_DUST = 0x5b554f;
 
 export type Kind = 'home' | 'shelter';
+type EntryKind = Kind | 'scenery';
 
 interface Entry {
-  kind: Kind;
+  kind: EntryKind;
   id: number;
   ring: Pt[];
   height: number;
@@ -53,7 +54,7 @@ export class Buildings {
     const positions: number[] = [];
     const normals: number[] = [];
     const base: number[] = [];
-    const add = (kind: Kind, id: number, pts: Pt[], levels: number, roof: number, wall: number) => {
+    const add = (kind: EntryKind, id: number, pts: Pt[], levels: number, roof: number, wall: number) => {
       const ring = ccw(openRing(pts));
       if (ring.length < 3) return;
       const height = Math.min(levels, MAX_LEVELS) * METRES_PER_LEVEL + (kind === 'shelter' ? SHELTER_LIFT_M : 0);
@@ -61,9 +62,10 @@ export class Buildings {
       extrude(ring, height, roof, wall, positions, normals, base);
       const index = this.entries.length;
       this.entries.push({ kind, id, ring, height, first, count: positions.length / 3 - first, tint: -1, boost: -1, roof, wall, wrecked: false });
-      (kind === 'home' ? this.homeIndex : this.shelterIndex)[id] = index;
+      if (kind !== 'scenery') (kind === 'home' ? this.homeIndex : this.shelterIndex)[id] = index;
     };
     for (const h of w.city.homes) add('home', h.id, h.pts, h.levels, pickRoof(h.id), pickWall(h.id));
+    w.city.scenery.forEach((b, k) => add('scenery', k, b.pts, b.levels, pickRoof(k + 50021), pickWall(k + 50021)));
     for (const s of w.city.shelters) {
       const c = POI_COLOR[s.kind];
       add('shelter', s.id, s.pts, s.levels, shade(c, 0.95), mix(pickWall(s.id + 7), c, SHELTER_WALL_TINT));
@@ -95,6 +97,7 @@ export class Buildings {
     let changed = false;
     let moved = false;
     for (const e of this.entries) {
+      if (e.kind === 'scenery') continue;
       if (!e.wrecked && e.kind === 'home' && w.city.homes[e.id].breached) {
         this.knockDown(e);
         moved = true;

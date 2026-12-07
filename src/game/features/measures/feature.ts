@@ -57,7 +57,8 @@ export const measures: Feature = {
       const turned = w.infection.byDistrict[d.id].turned;
       m.trust -= (turned - m.turnedSeen) * MEASURES.trustPerTurned;
       m.turnedSeen = turned;
-      if (!m.curfew && !m.quarantine && m.fortifiedAt === null) m.trust += (MEASURES.restingTrust - m.trust) * MEASURES.trustRecovery * dt;
+      const stationShut = w.transport.lines.some((l, i) => l.district === d.id && w.transport.stations[i]?.mode === 'closed');
+      if (!m.curfew && !m.quarantine && m.fortifiedAt === null && !stationShut) m.trust += (MEASURES.restingTrust - m.trust) * MEASURES.trustRecovery * dt;
       m.trust = Math.max(0, Math.min(1, m.trust));
       if (m.testing) measure(w, d);
       if (m.quarantine && m.sealedAt === null) seal(w, d);

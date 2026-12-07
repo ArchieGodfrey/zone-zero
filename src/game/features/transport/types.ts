@@ -59,6 +59,40 @@ export interface Line {
   district: number;
 }
 
+/** How a station runs: as normal, screening everyone who boards, or shut. */
+export type StationMode = 'open' | 'screen' | 'closed';
+
+/** Someone boarding a departure, and the home they came from. */
+export interface Passenger {
+  home: number;
+  /** Healthy; carrying it unseen; or visibly sick, with their illness. */
+  ill: Illness | null;
+  hidden: boolean;
+}
+
+/** A way into the city run as a station: its timetable, how it is run, and who is boarding the next departure. */
+export interface Station {
+  mode: StationMode;
+  /** When the next service reaches the platform. */
+  nextAt: number;
+  /** A bus or train is on its way in. */
+  inbound: boolean;
+  /** Passengers aboard the service at the platform, until it leaves; null when none is in. */
+  boarding: Passenger[] | null;
+  departsAt: number;
+  /** People have stopped heeding the closure: it runs as if open. */
+  ignored: boolean;
+  departures: number;
+  /** Carriers screening stopped from leaving, and the sick taken off held trains. */
+  caught: number;
+}
+
+/** A carrier who got out of the city: the run is lost. */
+export interface Escape {
+  line: number;
+  carriers: number;
+}
+
 export interface TransportState {
   walkers: Walker[];
   vehicles: Vehicle[];
@@ -73,11 +107,14 @@ export interface TransportState {
   deadEnds: Set<number>;
   /** Doors walks have set out from and got somewhere: proof each is not shut in. */
   reached: Set<number>;
-  nextArrivalAt: number;
+  stations: Station[];
+  /** When services resume after the morning's suspension; null until it is set. */
+  resumeAt: number | null;
   arrivals: number;
-  /** People who have come in from outside, and the hidden infected among them. */
+  /** People who have come in from outside, and those who have left. */
   arrived: number;
-  imported: number;
+  departed: number;
+  escaped: Escape | null;
   breakoutCarry: number[];
   breakouts: number;
 }
