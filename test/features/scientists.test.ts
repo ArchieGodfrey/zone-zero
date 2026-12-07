@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { fallSick } from '../../src/game/features/infection/api.ts';
 import { spawnZombie } from '../../src/game/features/zombies/api.ts';
+import { awaitingAction } from '../../src/game/features/scientists/queries.ts';
 import { SCIENTISTS } from '../../src/game/features/scientists/config.ts';
 import { TRANSPORT } from '../../src/game/features/transport/config.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
@@ -20,6 +21,21 @@ describe('scientists', () => {
     assert.equal(w.scientists.list.length, 0, 'back home');
     assert.ok(w.scientists.delivered > 0);
     assert.ok(w.cure.samples > before, 'the labs have more samples');
+  });
+
+  it('sample a home once: it cannot be sent another and stops asking for one', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const home = occupiedHome(w);
+    fallSick(w, home, 2);
+    home.ill.forEach((i) => (i.turnsAt = Infinity));
+    assert.ok(awaitingAction(w, home));
+    sim.apply({ kind: 'scientist', home: home.id });
+    for (let t = 0; t < 600 && w.scientists.list.length > 0; t++) run(sim, 1);
+    assert.equal(w.scientists.list.length, 0, 'back home');
+    assert.ok(!awaitingAction(w, home), 'no bubble once sampled');
+    assert.ok(!sim.apply({ kind: 'scientist', home: home.id }), 'no second scientist');
+    assert.equal(w.scientists.list.length, 0);
   });
 
   it('always drive, twice as fast as other cars, even next door', () => {

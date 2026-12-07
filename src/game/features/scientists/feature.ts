@@ -7,7 +7,7 @@ import type { Home } from '../city/types.ts';
 import { spendAuthority } from '../measures/api.ts';
 import { driveTo } from '../transport/api.ts';
 import { SCIENTISTS } from './config.ts';
-import { scientistFor } from './queries.ts';
+import { scientistFor, wasSampled } from './queries.ts';
 import type { Scientist } from './types.ts';
 
 /**
@@ -18,7 +18,7 @@ import type { Scientist } from './types.ts';
 export const scientists: Feature = {
   name: 'scientists',
   init(w) {
-    w.scientists = { list: [], delivered: 0, lost: 0 };
+    w.scientists = { list: [], delivered: 0, lost: 0, sampled: new Set() };
   },
   tick(w, dt) {
     const st = w.scientists;
@@ -46,6 +46,7 @@ function sample(w: World, s: Scientist): void {
   const h = w.city.homes[s.stops[s.stop]];
   const here = h.breached ? 0 : h.ill.length * SCIENTISTS.perSick + (h.infected > 0 ? SCIENTISTS.fromHidden : 0);
   s.samples += Math.min(SCIENTISTS.maxSamples, here);
+  w.scientists.sampled.add(h.id);
   s.phase = 'sampling';
   s.from = w.t;
   s.until = w.t + SCIENTISTS.sampleSeconds;
@@ -107,6 +108,10 @@ export function sendScientist(w: World, h: Home): boolean {
     w.note('scientist', 'A scientist is already on the way there');
     return false;
   }
+  if (wasSampled(w, h)) {
+    w.note('scientist', 'A scientist has already taken samples there');
+    return false;
+  }
   const base = baseFor(w, h);
   const s: Scientist = { id: w.newId(), x: base.x, y: base.y, dead: false, stops: [h.id], stop: 0, base, route: null, at: 1, heading: 0, phase: 'out', from: 0, until: 0, samples: 0 };
   if (!setOff(w, s, doorOf(w, h), 'out')) {
@@ -122,7 +127,7 @@ export function sendScientist(w: World, h: Home): boolean {
 /** Adds a home to a scientist's rounds: more samples, back later. */
 export function addStop(w: World, id: number, h: Home): boolean {
   const s = w.scientists.list.find((x) => x.id === id && !x.dead);
-  if (!s || s.phase === 'back' || h.breached || scientistFor(w, h)) return false;
+  if (!s || s.phase === 'back' || h.breached || scientistFor(w, h) || wasSampled(w, h)) return false;
   if (!spendAuthority(w, SCIENTISTS.stopCost, 'Another stop')) return false;
   s.stops.push(h.id);
   w.note('scientist', `The scientist will call ${w.places.describe(h.x, h.y)} too`, h, h.district);

@@ -498,6 +498,16 @@ export class Renderer {
     this.flight = null;
   }
 
+  /** Flies out to the whole city, as `fit` frames it. */
+  overview(): void {
+    const from = { ...this.rig.target, zoom: this.zoom };
+    this.fit();
+    const to = { ...this.rig.target, zoom: this.zoom };
+    this.focus(from.x, from.y, from.zoom);
+    this.following = null;
+    this.flight = { from, to, elapsed: 0 };
+  }
+
   focus(x: number, y: number, zoom: number): void {
     this.rig.target = { x, y };
     this.rig.zoom = Math.min(MAX_ZOOM, Math.max(this.minZoom, zoom));

@@ -103,6 +103,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   toasts.onFocus = (x, y) => renderer.flyTo(x, y);
   toasts.onOpen = (kind) => {
     if (kind === 'cure') command.open('cure');
+    else if (kind === 'hospitals') renderer.overview();
     else if (kind === 'virus') command.open('virus');
     else if (kind === 'squad') command.open('army');
     else renderer.fit();
@@ -113,6 +114,8 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
 
   let speed = 1;
   let resume = 1;
+  // The first samples bring every hospital's lab marker up: pull out so they can all be seen.
+  let labsShown = w.cure.announced;
   const setSpeed = (s: number) => {
     if (s > 0) resume = s;
     speed = s;
@@ -170,6 +173,10 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     hospitalCard.update(toScreen);
     squads.update();
     toasts.update(w);
+    if (w.cure.announced && !labsShown) {
+      labsShown = true;
+      renderer.overview();
+    }
     pointers.update(w, (x, y) => renderer.groundToScreen(x, y));
     sampling.update(w, (x, y, z) => renderer.groundToScreen(x, y, z));
     overlays.update();

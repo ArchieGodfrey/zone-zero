@@ -26,4 +26,6 @@ export interface ScientistsState {
   /** Samples scientists have brought back. */
   delivered: number;
   lost: number;
+  /** Homes a scientist has been inside: each is sampled once. */
+  sampled: Set<number>;
 }

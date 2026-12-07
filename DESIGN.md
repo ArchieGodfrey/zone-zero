@@ -145,13 +145,16 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      other cars — always, even next door, and across open ground where no road reaches. They go
      inside to take samples while the ambulance waits at the door, with a bar over the house
      filling as they work, then drive the samples back for the labs. Safe in the ambulance and
-     indoors, unless the dead break into the home while they are there.
+     indoors, unless the dead break into the home while they are there. Each home is sampled
+     once: after a scientist has been in, it shows **Samples taken**, cannot be sent another and
+     its bubble goes.
    - **Add a stop (4):** offered instead when a scientist already out has calls in the same
      district: they call here too. More samples per trip, but back at the hospital later.
    - **Terminate (30):** a squad drives there and clears the house. Everyone inside dies, sick or
      not, and trust in the district falls hard.
-7. **Research the cure at a hospital.** When the first samples come in, an alert says so and
-   clicking it zooms right out; every hospital has a large marker. Once you have picked one (or
+7. **Research the cure at a hospital.** When the first samples come in, the camera flies right
+   out over the whole city and a newspaper front page (*The Courier*) says so; every hospital has
+   a large marker. Once you have picked one (or
    opened a lab), the hospitals without a lab shrink to a small ✚ sign over a highlighted
    building. Clicking a hospital (or its ✚) opens a small card pinned over it asking whether to
    **open a lab** there, with the price: the first is free, each one after costs more, and more

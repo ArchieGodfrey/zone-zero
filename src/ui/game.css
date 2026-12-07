@@ -301,6 +301,39 @@ body:not(.playing) .district-labels {
 .toast.warn {
   border-left-color: var(--warn);
 }
+.toast.news {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 6px 14px 10px;
+  background: #ece6d8;
+  color: #1a1a1a;
+  border: none;
+  border-top: 3px double #1a1a1a;
+  border-radius: 2px;
+  font-family: Georgia, 'Times New Roman', serif;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+.toast.news .masthead {
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.35);
+  font-size: 10px;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  text-align: center;
+  color: #555;
+}
+.toast.news .headline {
+  font-size: 19px;
+  line-height: 1.15;
+  text-align: center;
+}
+.toast.news .standfirst {
+  font-size: 13px;
+  font-style: italic;
+  text-align: center;
+  color: #333;
+}
 
 .panel .advice {
   margin: 10px 0 4px;

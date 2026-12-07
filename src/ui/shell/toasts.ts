@@ -3,6 +3,7 @@ import type { GameEvent } from '../../game/core/events.ts';
 import { esc } from '../dom.ts';
 
 const SHOW_MS = 5000;
+const NEWS_MS = 10000;
 const MAX = 4;
 /** Break-ins come thick and fast once hordes form: one card per district this often at most; the log has every one. */
 const DISTRICT_GAP_MS = 60000;
@@ -56,16 +57,25 @@ export class Toasts {
       if (district >= 0) text = `The dead are breaking into homes in ${w.city.districts[district].name}`;
     }
     const card = document.createElement('div');
-    card.className = `toast ${e.severity}`;
+    const news = e.kind === 'hospitals' && e.severity === 'good';
+    card.className = `toast ${news ? 'news' : e.severity}`;
     if (e.x !== undefined) {
       card.dataset.x = String(e.x);
       card.dataset.y = String(e.y);
     }
     if (e.district !== undefined) card.dataset.district = String(e.district);
     card.dataset.kind = e.kind;
-    card.innerHTML = `<span>${esc(text)}</span>${e.kind === 'breach' && e.district !== undefined ? '<button data-send>Send a team by car</button>' : ''}`;
+    card.innerHTML = news ? newspaper(text) : `<span>${esc(text)}</span>${e.kind === 'breach' && e.district !== undefined ? '<button data-send>Send a team by car</button>' : ''}`;
     this.root.prepend(card);
     while (this.root.children.length > MAX) this.root.lastElementChild?.remove();
-    setTimeout(() => card.remove(), SHOW_MS);
+    setTimeout(() => card.remove(), news ? NEWS_MS : SHOW_MS);
   }
+}
+
+/** The first sentence as the headline, the rest beneath it. */
+function newspaper(text: string): string {
+  const cut = text.indexOf('. ');
+  const head = cut < 0 ? text : text.slice(0, cut);
+  const rest = cut < 0 ? '' : text.slice(cut + 2);
+  return `<span class="masthead">The Courier · Special edition</span><b class="headline">${esc(head)}</b>${rest ? `<span class="standfirst">${esc(rest)}</span>` : ''}`;
 }

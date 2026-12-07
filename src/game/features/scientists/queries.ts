@@ -10,8 +10,10 @@ export const scientistFor = (w: World, h: Home): Scientist | undefined =>
 export const scientistNearby = (w: World, h: Home): Scientist | undefined =>
   w.scientists.list.find((s) => !s.dead && s.phase !== 'back' && s.stops.some((id) => w.city.homes[id].district === h.district));
 
-/** A sick home nobody has acted on yet: no scientist due, no squad sent to clear it. */
+export const wasSampled = (w: World, h: Home): boolean => w.scientists.sampled.has(h.id);
+
+/** A sick home nobody has acted on yet: no scientist due or been, no squad sent to clear it. */
 export function awaitingAction(w: World, h: Home): boolean {
-  if (h.breached || h.ill.length === 0) return false;
+  if (h.breached || h.ill.length === 0 || wasSampled(w, h)) return false;
   return !scientistFor(w, h) && !w.squads.list.some((s) => !s.dead && s.clear === h.id);
 }

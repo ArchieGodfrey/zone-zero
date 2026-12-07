@@ -6,7 +6,7 @@ import { knowsTurning } from '../../game/features/cure/queries.ts';
 import { INFECTION } from '../../game/features/infection/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
 import { SCIENTISTS } from '../../game/features/scientists/config.ts';
-import { scientistFor, scientistNearby } from '../../game/features/scientists/queries.ts';
+import { scientistFor, scientistNearby, wasSampled } from '../../game/features/scientists/queries.ts';
 import { esc, pinAbove, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
@@ -84,8 +84,10 @@ export class HomePanel {
       const k = coming.stops.indexOf(h.id) - coming.stop;
       const state = coming.phase === 'sampling' && k === 0 ? 'Taking samples here' : k === 0 ? 'On the way here' : `Calling here after ${k} more ${k === 1 ? 'stop' : 'stops'}`;
       scientist = `<button class="measure wide pressed" disabled><b>Scientist sent</b><span>${state}</span><em>✓</em></button>`;
+    } else if (wasSampled(w, h)) {
+      scientist = `<button class="measure wide pressed" disabled><b>Samples taken</b><span>A scientist has been in: each home is sampled once</span><em>✓</em></button>`;
     } else {
-      const send = `<button class="measure wide ${nearby ? '' : 'primary-measure'}" data-scientist ${gone || auth < SCIENTISTS.cost ? 'disabled' : ''}><b>${nearby ? 'Send another scientist' : 'Send a scientist'}</b><span>Drives from the nearest hospital, takes samples at the door and drives them back. On foot at the door, the dead can catch them.</span><em>${SCIENTISTS.cost}</em></button>`;
+      const send = `<button class="measure wide ${nearby ? '' : 'primary-measure'}" data-scientist ${gone || auth < SCIENTISTS.cost ? 'disabled' : ''}><b>${nearby ? 'Send another scientist' : 'Send a scientist'}</b><span>Drives from the nearest hospital by ambulance, goes in to take samples and drives them back. Safe inside unless the dead break in.</span><em>${SCIENTISTS.cost}</em></button>`;
       const stop = nearby
         ? `<button class="measure wide primary-measure" data-stop="${nearby.id}" ${gone || auth < SCIENTISTS.stopCost ? 'disabled' : ''}><b>Add a stop</b><span>The scientist already out in ${esc(d.name)} calls here too (${nearby.stops.length - nearby.stop} ${nearby.stops.length - nearby.stop === 1 ? 'call' : 'calls'} left): more samples, but back at the hospital later.</span><em>${SCIENTISTS.stopCost}</em></button>`
         : '';
