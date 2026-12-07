@@ -51,6 +51,8 @@ export class HomePanel {
 
   /** Keeps the card pinned over its home's roof as the view moves. */
   update(toScreen: (x: number, y: number) => { x: number; y: number }): void {
+    // A wrecked home has nothing left to act on: its card closes.
+    if (this.selection.home !== null && this.sim.world.city.homes[this.selection.home].breached) this.selection.home = null;
     const id = this.selection.home;
     this.root.hidden = id === null;
     if (id === null) return;
@@ -111,7 +113,7 @@ export class HomePanel {
         <dt>Turns</dt><dd>${turns}</dd>
       </dl>
       <div class="measures one">
-        ${h.breached ? '<p class="danger"><b>Wrecked.</b> The dead got loose here: only the bitten are left in the ruins.</p>' : actions}
+        ${actions}
       </div>`;
   }
 

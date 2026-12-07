@@ -178,7 +178,7 @@ export class Controls {
       this.onHospital(building.id);
       return;
     }
-    if (building?.kind === 'home' && w.city.homes[building.id].ill.length > 0) {
+    if (building?.kind === 'home' && !w.city.homes[building.id].breached && w.city.homes[building.id].ill.length > 0) {
       this.selection.selectHome(building.id);
       return;
     }
