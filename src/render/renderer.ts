@@ -18,7 +18,9 @@ import { COLOR } from './palette.ts';
 import { fogEdges } from './edgefog.ts';
 import { linesInto } from '../game/features/transport/queries.ts';
 import type { Pt } from '../map/types.ts';
+import type { Point } from '../game/core/types.ts';
 import { TESTING } from '../game/features/testing/config.ts';
+import { NOISE } from '../game/features/noise/config.ts';
 import { Sketch } from './sketch.ts';
 import { Trees } from './trees.ts';
 
@@ -30,6 +32,10 @@ export interface View {
   hospital: number | null;
   home: number | null;
   line: number | null;
+  /** The district an armed order is aimed at. */
+  aim: number | null;
+  /** Where an armed siren would sound. */
+  spot: Point | null;
 }
 
 /** How far in from the map's edge the haze reaches. */
@@ -178,7 +184,7 @@ export class Renderer {
       this.paintedSelected = view.district;
       this.ground.paintDistricts(w, (id) => this.wash(w, id), view.district);
     }
-    this.drawBorders(w, view.district);
+    this.drawBorders(w, view.district, view.aim);
     this.names.scaleFor(this.zoom);
     const labs = this.labs.sync(w, this.zoom, view.hospital);
     this.bubbles.sync(w, this.zoom);
@@ -223,6 +229,7 @@ export class Renderer {
     }
     this.drawBreaches(w, now, px);
     this.drawTools(w, view, now, px);
+    this.drawNoise(w, view, now, px);
     for (const shot of w.squads.shots) overhead.segment(shot.x0, shot.y0, shot.x1, shot.y1, 1.4, Math.max(0.6, 1.5 * px), 0xfff2b0, 0.9);
     marks.end();
     overhead.end();
@@ -253,6 +260,36 @@ export class Renderer {
       const left = Math.max(0, s.at - w.t) / MEASURES.strike.delay;
       marks.disc(s.x, s.y, r, 0.29, COLOR.danger, 0.12 + 0.2 * pulse, 40);
       marks.ring(s.x, s.y, r * (0.3 + 0.7 * left), 0.3, 3 * px, COLOR.danger, 0.95, 40);
+    }
+  }
+
+  /**
+   * Noise as sound waves: rings spreading out to the edge of earshot, where a faint circle shows how
+   * far it carries. It fades out as it dies away. An armed siren shows its reach under the cursor.
+   */
+  private drawNoise(w: World, view: View, now: number, px: number): void {
+    const marks = this.ground.marks;
+    const wave = Math.max(2, 4 * px);
+    const edge = Math.max(1.5, 2.5 * px);
+    for (const n of w.noise.list) {
+      const life = Math.min(1, (n.until - w.t) / 2, (w.t - n.from) / 0.3 + 0.2);
+      const period = n.kind === 'gunfire' ? 700 : n.kind === 'blast' ? 1400 : 1100;
+      marks.disc(n.x, n.y, n.radius, 0.285, COLOR.noise, 0.12 * life, 56);
+      marks.ring(n.x, n.y, n.radius, 0.29, edge, COLOR.noise, 0.9 * life, 56);
+      for (let k = 0; k < 3; k++) {
+        const f = (now / period + k / 3) % 1;
+        marks.ring(n.x, n.y, Math.max(2, n.radius * f), 0.3, wave, COLOR.noise, life * (1 - f * 0.7), 48);
+      }
+      if (n.kind === 'siren') {
+        marks.disc(n.x, n.y, Math.max(3, 7 * px), 0.31, 0xffffff, 1, 16);
+        marks.ring(n.x, n.y, Math.max(5, 11 * px), 0.31, wave, COLOR.noise, 1, 20);
+      }
+    }
+    if (view.spot) {
+      const r = NOISE.kinds.siren.radius;
+      marks.disc(view.spot.x, view.spot.y, r, 0.285, COLOR.noise, 0.15, 56);
+      marks.ring(view.spot.x, view.spot.y, r, 0.29, wave, COLOR.noise, 0.95, 56);
+      marks.disc(view.spot.x, view.spot.y, Math.max(3, 7 * px), 0.31, 0xffffff, 1, 16);
     }
   }
 
@@ -291,10 +328,10 @@ export class Renderer {
   }
 
   /** District borders: faint, the selected one bright, quarantined ones red. Redrawn only when that changes. */
-  private drawBorders(w: World, selected: number | null): void {
+  private drawBorders(w: World, selected: number | null, aim: number | null): void {
     const sealed = w.city.districts.map((d) => isSealed(w, d));
     const curfew = w.city.districts.map((d) => measuresOf(w, d).curfew);
-    const key = `${selected}:${sealed.join('')}:${curfew.join('')}:${Math.round(this.zoom * 4)}`;
+    const key = `${selected}:${aim}:${sealed.join('')}:${curfew.join('')}:${Math.round(this.zoom * 4)}`;
     if (key === this.bordersKey) return;
     this.bordersKey = key;
     const s = this.ground.borders.begin();
@@ -302,9 +339,10 @@ export class Renderer {
     for (const e of this.ground.edges) {
       const red = sealed[e.a] || sealed[e.b];
       const picked = selected !== null && (e.a === selected || e.b === selected);
-      const colour = red ? COLOR.quarantine : picked ? COLOR.accent : 0xffffff;
-      const width = red ? 4 * px : picked ? 6 * px : Math.max(0.6, 1.2 * px);
-      s.segment(e.x0, e.y0, e.x1, e.y1, 0.27, width, colour, red || picked ? 0.9 : 0.4);
+      const aimed = aim !== null && (e.a === aim || e.b === aim);
+      const colour = aimed ? COLOR.hq : red ? COLOR.quarantine : picked ? COLOR.accent : 0xffffff;
+      const width = aimed ? 6 * px : red ? 4 * px : picked ? 6 * px : Math.max(0.6, 1.2 * px);
+      s.segment(e.x0, e.y0, e.x1, e.y1, 0.27, width, colour, aimed || red || picked ? 0.9 : 0.4);
     }
     s.end();
   }

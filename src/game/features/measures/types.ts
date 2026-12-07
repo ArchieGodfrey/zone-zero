@@ -3,7 +3,7 @@ import type { Point } from '../../core/types.ts';
 /** Measures that run until lifted. */
 export type MeasureId = 'testing' | 'curfew' | 'quarantine';
 /** Things done once, now. */
-export type ActionId = 'evacuate' | 'fortify' | 'strike';
+export type ActionId = 'evacuate' | 'fortify' | 'strike' | 'siren';
 /** How a response team gets there: you pay for speed. */
 export type TeamId = 'foot' | 'car' | 'heli';
 
@@ -27,6 +27,8 @@ export interface DistrictMeasures {
    * or so. Null when none is under way.
    */
   evacuatingAt: number | null;
+  /** When its perimeter was barricaded: from then on nothing gets in or out, the dead included. */
+  fortifiedAt: number | null;
   /** Each standing measure lifts itself once trust falls below its level, if one is set. */
   liftBelow: Record<MeasureId, number | null>;
 }

@@ -4,6 +4,7 @@ import { findPath } from '../../core/pathfind.ts';
 import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
 import { damageZombie } from '../zombies/api.ts';
+import { makeNoise } from '../noise/api.ts';
 import type { Zombie } from '../zombies/types.ts';
 import { MEASURES } from '../measures/config.ts';
 import { clearHome } from '../measures/api.ts';
@@ -103,6 +104,7 @@ function travel(w: World, s: Squad, dt: number): void {
 function fire(w: World, s: Squad, z: Zombie): void {
   s.cooldown = SQUADS.fireSeconds;
   w.squads.shots.push({ x0: s.x, y0: s.y, x1: z.x, y1: z.y, t: w.t });
+  makeNoise(w, 'gunfire', s.x, s.y, s.id);
   if (w.rng.next() < (isUnlocked(w, 'marksmen') ? ARMY.marksmanAccuracy : SQUADS.accuracy)) damageZombie(w, z, 1);
 }
 

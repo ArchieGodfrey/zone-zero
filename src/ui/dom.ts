@@ -41,3 +41,19 @@ function patchAttributes(have: Element, want: Element): void {
   for (const a of [...have.attributes]) if (!want.hasAttribute(a.name)) have.removeAttribute(a.name);
   for (const a of [...want.attributes]) if (have.getAttribute(a.name) !== a.value) have.setAttribute(a.name, a.value);
 }
+
+const PIN_GAP_PX = 22;
+const EDGE_PX = 10;
+
+/** Places a card above a point on screen, its pointer at the point, kept inside the window. */
+export function pinAbove(card: HTMLElement, x: number, y: number): void {
+  const w = card.offsetWidth;
+  const h = card.offsetHeight;
+  const left = Math.max(EDGE_PX, Math.min(window.innerWidth - w - EDGE_PX, x - w / 2));
+  const top = Math.max(EDGE_PX, Math.min(window.innerHeight - h - EDGE_PX, y - h - PIN_GAP_PX));
+  card.style.left = `${left}px`;
+  card.style.top = `${top}px`;
+  // The pointer stays over the point even when the card is pushed along an edge.
+  card.style.setProperty('--pointer-x', `${Math.max(16, Math.min(w - 16, x - left))}px`);
+  card.classList.toggle('below', top > y - h - PIN_GAP_PX + 1);
+}

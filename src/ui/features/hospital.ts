@@ -1,0 +1,60 @@
+import type { Sim } from '../../game/sim.ts';
+import { isLab, labCost, labStatus } from '../../game/features/cure/queries.ts';
+import { esc, pinAbove, render } from '../dom.ts';
+import type { Selection } from '../shell/selection.ts';
+
+const REFRESH_MS = 200;
+
+/**
+ * A hospital's card, pinned over it: without a lab, the offer to open one and what it costs (the
+ * first is free); with one, how it is doing.
+ */
+export class HospitalCard {
+  private readonly root: HTMLElement;
+  private readonly sim: Sim;
+  private readonly selection: Selection;
+  private refreshedAt = 0;
+
+  constructor(root: HTMLElement, sim: Sim, selection: Selection) {
+    this.root = root;
+    this.sim = sim;
+    this.selection = selection;
+    root.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+      const id = selection.hospital;
+      if (!b || b.disabled || id === null) return;
+      if (b.dataset.open !== undefined) sim.apply({ kind: 'open-lab', shelter: id });
+      if (b.dataset.close !== undefined) selection.hospital = null;
+      this.refreshedAt = 0;
+    });
+  }
+
+  update(toScreen: (x: number, y: number) => { x: number; y: number }): void {
+    const id = this.selection.hospital;
+    this.root.hidden = id === null;
+    if (id === null) return;
+    const w = this.sim.world;
+    const s = w.city.shelters[id];
+    const now = performance.now();
+    if (now - this.refreshedAt >= REFRESH_MS) {
+      this.refreshedAt = now;
+      const cost = labCost(w);
+      let body: string;
+      if (s.overrun) body = '<p class="danger"><b>Overrun.</b> Nothing more can be done here.</p>';
+      else if (isLab(w, s)) {
+        const stalled = labStatus(w, s);
+        body = `<p class="${stalled ? 'danger' : 'good'}"><b>${stalled ? 'Lab stalled' : 'Lab working'}.</b> ${esc(stalled ?? 'Studying samples.')}</p>`;
+      } else
+        body = `<p>Open a lab here? Labs turn samples into a cure${w.cure.labs.length ? ', and more of them study faster' : ''}.</p>
+          <div class="actions"><button class="primary" data-open ${w.measures.authority < cost ? 'disabled' : ''}>Open a lab · ${cost || 'free'}</button><button data-close>Not now</button></div>`;
+      render(
+        this.root,
+        `<header><h2>${esc(s.name)}</h2><button class="close" data-close aria-label="Close">×</button></header>
+        <p class="muted">${esc(w.city.districts[s.district].name)}${w.cure.labs.length ? ` · ${w.cure.labs.length} lab${w.cure.labs.length === 1 ? '' : 's'} open` : ''}</p>${body}`,
+      );
+    }
+    const door = s.doors[0];
+    const p = toScreen(w.grid.centreX(door), w.grid.centreY(door));
+    pinAbove(this.root, p.x, p.y);
+  }
+}

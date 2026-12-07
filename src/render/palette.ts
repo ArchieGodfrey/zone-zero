@@ -72,6 +72,8 @@ export const COLOR = {
   scientist: 0x5fe0d0,
   /** Barricade planks across a fortified district's perimeter: pale wood against the dark streets. */
   barricade: 0xd9cba8,
+  /** Sound the dead can hear: gunfire, blasts, sirens. */
+  noise: 0xb36bff,
 };
 
 export const toCss = (color: number) => `#${color.toString(16).padStart(6, '0')}`;

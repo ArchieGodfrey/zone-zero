@@ -8,15 +8,19 @@ import { fallSick } from '../infection/api.ts';
 import { virusMod } from '../virus/queries.ts';
 import { spawnZombie } from './api.ts';
 import type { Building } from '../city/types.ts';
-import { isSealed } from '../measures/queries.ts';
+import { isCutOff, perimeterOf } from '../measures/queries.ts';
+import { NOISE } from '../noise/config.ts';
+import { heardFrom } from '../noise/queries.ts';
+import type { Noise } from '../noise/types.ts';
 import { damageSquad, squadNear } from '../squads/api.ts';
 import { ZOMBIES } from './config.ts';
 import type { Zombie } from './types.ts';
 
 /**
- * The turned: they chase anyone out on the street first; otherwise each goes for one of the
- * occupied buildings nearest it, breaks the door down and bites everyone inside, then picks another. Squads in reach get attacked instead. Quarantined
- * district borders hold them in.
+ * The turned: they chase anyone out on the street first, then go to any noise they hear; otherwise
+ * each goes for one of the occupied buildings nearest it, breaks the door down and bites everyone
+ * inside, then picks another. Squads in reach get attacked instead. Quarantined and barricaded
+ * district borders hold them in: a noise beyond one draws them only as far as its edge.
  */
 export const zombies: Feature = {
   name: 'zombies',
@@ -41,6 +45,7 @@ export const zombies: Feature = {
         continue;
       }
       if (chase(w, z, prey, dt)) continue;
+      if (listen(w, z, dt)) continue;
       if (z.target && !occupied(z.target)) z.target = null;
       if (!z.target) {
         targets ??= occupiedBuildings(w);
@@ -83,7 +88,7 @@ function chase(w: World, z: Zombie, prey: SpatialHash<Prey>, dt: number): boolea
   const here = districtOfCell(w, w.grid.cellAt(z.x, z.y));
   const across = (q: Prey) => {
     const there = districtOfCell(w, w.grid.cellAt(q.x, q.y));
-    return there !== here && [here, there].some((d) => d >= 0 && isSealed(w, w.city.districts[d]));
+    return there !== here && [here, there].some((d) => d >= 0 && isCutOff(w, w.city.districts[d]));
   };
   const p = prey.nearest(z.x, z.y, ZOMBIES.chaseM, (q) => !across(q) && clearLine(w.grid, z.x, z.y, q.x, q.y));
   if (!p) return false;
@@ -107,6 +112,67 @@ function chase(w: World, z: Zombie, prey: SpatialHash<Prey>, dt: number): boolea
   return true;
 }
 
+/** Goes to the nearest noise it can hear, or as near as its side of a closed border lets it. Returns whether it heard one. */
+function listen(w: World, z: Zombie, dt: number): boolean {
+  const here = districtOfCell(w, w.grid.cellAt(z.x, z.y));
+  const n = heardFrom(w, z, (q) => goalFor(w, here, q) >= 0);
+  if (!n) {
+    if (z.heard !== 0) {
+      z.heard = 0;
+      z.path = null;
+    }
+    return false;
+  }
+  const goal = goalFor(w, here, n);
+  z.target = null;
+  if (z.heard !== n.id || z.goal !== goal || !z.path) {
+    z.heard = n.id;
+    z.goal = goal;
+    z.path = route(w, w.grid.cellAt(z.x, z.y), goal);
+    z.pathAt = 0;
+    z.movedAt = w.t;
+  }
+  if (Math.hypot(w.grid.centreX(goal) - z.x, w.grid.centreY(goal) - z.y) > NOISE.arriveM) march(w, z, speedOf(w, z) * dt);
+  return true;
+}
+
+/**
+ * Where a zombie in district `here` goes for a noise: the noise itself, or, across a border that
+ * holds it in, the edge of its own district nearest the noise. -1 if it cannot get any nearer.
+ */
+function goalFor(w: World, here: number, n: Noise): number {
+  if (goals.tick !== w.ticks) {
+    goals.tick = w.ticks;
+    goals.byKey.clear();
+  }
+  const key = `${here}:${n.id}`;
+  let goal = goals.byKey.get(key);
+  if (goal === undefined) goals.byKey.set(key, (goal = findGoal(w, here, n)));
+  return goal;
+}
+
+/** Each tick's goals, shared by every zombie in the same district hearing the same noise. */
+const goals = { tick: -1, byKey: new Map<string, number>() };
+
+function findGoal(w: World, here: number, n: Noise): number {
+  const cell = w.grid.cellAt(n.x, n.y);
+  if (cell < 0) return -1;
+  const there = districtOfCell(w, cell);
+  const held = (d: number) => d >= 0 && isCutOff(w, w.city.districts[d]);
+  if (there === here || (!held(here) && !held(there))) return cell;
+  if (!held(here)) return -1;
+  let best = -1;
+  let bestD = Infinity;
+  for (const c of perimeterOf(w, w.city.districts[here])) {
+    const d = Math.hypot(w.grid.centreX(c) - n.x, w.grid.centreY(c) - n.y);
+    if (d < bestD) {
+      bestD = d;
+      best = c;
+    }
+  }
+  return best;
+}
+
 const speedOf = (w: World, z: Zombie) => z.speed * virusMod(w, 'zombieSpeed') * (1 + ZOMBIES.nightSpeed * virusMod(w, 'nightSpeed') * w.dark);
 
 const occupied = (b: Building) => (b.kind === 'home' ? !b.home.breached : !b.shelter.overrun) && headcount(placeOf(b)) > 0;
@@ -124,12 +190,12 @@ const districtOfCell = (w: World, cell: number) => (cell >= 0 ? w.city.districtO
 
 function retarget(w: World, z: Zombie, targets: Building[]): void {
   const here = districtOfCell(w, w.grid.cellAt(z.x, z.y));
-  const sealedHere = here >= 0 && isSealed(w, w.city.districts[here]);
+  const sealedHere = here >= 0 && isCutOff(w, w.city.districts[here]);
   // A quarantine keeps the dead on their own side of its border.
   const reachable = targets.filter((b) => {
     const d = placeOf(b).district;
     if (sealedHere) return d === here;
-    return d === here || !isSealed(w, w.city.districts[d]);
+    return d === here || !isCutOff(w, w.city.districts[d]);
   });
   // The dead follow the dead: one near a zombie that has picked a building often goes for it too.
   const herd = w.zombies.hash.nearest(z.x, z.y, ZOMBIES.herdM, (o) => o !== z && !o.dead && o.target !== null && reachable.some((b) => placeOf(b) === placeOf(o.target as Building)));
@@ -165,7 +231,7 @@ function march(w: World, z: Zombie, step: number): void {
   // Stopped at a quarantined border: turn back and find something on this side.
   const from = districtOfCell(w, cell);
   const to = districtOfCell(w, next);
-  if (next >= 0 && from >= 0 && to >= 0 && from !== to && (isSealed(w, w.city.districts[from]) || isSealed(w, w.city.districts[to]))) {
+  if (next >= 0 && from >= 0 && to >= 0 && from !== to && (isCutOff(w, w.city.districts[from]) || isCutOff(w, w.city.districts[to]))) {
     z.target = null;
     z.path = null;
     return;
@@ -196,7 +262,7 @@ function strike(w: World, b: Building): void {
   // none. Some of the bitten turn on the spot; the others fall sick and turn before long.
   const healthy = b.kind === 'home' ? b.home.residents : b.shelter.occupants;
   const bitten = Math.ceil(healthy * ZOMBIES.breachBite);
-  const fled = flee(w, p, healthy - bitten);
+  const fled = flee(w, p, healthy - bitten, p.district);
   const caught = healthy - fled;
   const turned = Math.min(caught, Math.round(bitten * ZOMBIES.turnOnBite * virusMod(w, 'bite')));
   const door = p.doors[0];
@@ -214,10 +280,15 @@ function strike(w: World, b: Building): void {
   }
 }
 
-/** Sends people fleeing a break-in to the nearest shelters with room; returns how many got there. */
-function flee(w: World, from: { x: number; y: number }, n: number): number {
+/**
+ * Sends people fleeing a break-in to the nearest shelters with room that they can get to: inside a
+ * cut-off district, only its own. Returns how many got there.
+ */
+function flee(w: World, from: { x: number; y: number }, n: number, district: number): number {
   let left = n;
-  const open = w.city.shelters.filter(hasRoom).sort((a, b) => distance(a, from) - distance(b, from));
+  const shut = isCutOff(w, w.city.districts[district]);
+  const reachable = (s: { district: number }) => (shut ? s.district === district : s.district === district || !isCutOff(w, w.city.districts[s.district]));
+  const open = w.city.shelters.filter((s) => hasRoom(s) && reachable(s)).sort((a, b) => distance(a, from) - distance(b, from));
   for (const s of open) {
     if (left <= 0) break;
     const k = Math.min(left, s.capacity - headcount(s));

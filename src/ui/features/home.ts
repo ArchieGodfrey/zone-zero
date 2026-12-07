@@ -7,7 +7,7 @@ import { INFECTION } from '../../game/features/infection/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
 import { SCIENTISTS } from '../../game/features/scientists/config.ts';
 import { scientistFor, scientistNearby } from '../../game/features/scientists/queries.ts';
-import { esc, render } from '../dom.ts';
+import { esc, pinAbove, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
 const REFRESH_MS = 200;
@@ -19,7 +19,10 @@ const duration = (s: number) => {
   return t < 60 ? `${t}s` : `${Math.floor(t / 60)}m ${String(t % 60).padStart(2, '0')}s`;
 };
 
-/** A home with sick people in it: how long they have been ill, how long they have left once the labs know, and what to do about it. */
+/**
+ * A home with sick people in it, as a card pinned over its roof: how long they have been ill, how
+ * long they have left once the labs know, and what to do about it.
+ */
 export class HomePanel {
   private readonly root: HTMLElement;
   private readonly sim: Sim;
@@ -42,14 +45,19 @@ export class HomePanel {
     });
   }
 
-  update(): void {
+  /** Keeps the card pinned over its home's roof as the view moves. */
+  update(toScreen: (x: number, y: number) => { x: number; y: number }): void {
     const id = this.selection.home;
     this.root.hidden = id === null;
     if (id === null) return;
+    const h = this.sim.world.city.homes[id];
     const now = performance.now();
-    if (now - this.refreshedAt < REFRESH_MS) return;
-    this.refreshedAt = now;
-    render(this.root, this.html(this.sim.world.city.homes[id]));
+    if (now - this.refreshedAt >= REFRESH_MS) {
+      this.refreshedAt = now;
+      render(this.root, this.html(h));
+    }
+    const p = toScreen(h.x, h.y);
+    pinAbove(this.root, p.x, p.y);
   }
 
   private html(h: Home): string {

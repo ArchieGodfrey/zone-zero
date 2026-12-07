@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { peopleIn } from '../../src/game/features/city/queries.ts';
 import { MEASURES } from '../../src/game/features/measures/config.ts';
-import { barricadeCells, contactFactor, isQuarantining, isSealed } from '../../src/game/features/measures/queries.ts';
+import { barricadeCells, contactFactor, fortifyTrust, isCutOff, isQuarantining, isSealed } from '../../src/game/features/measures/queries.ts';
 import { outAndAbout } from '../../src/game/features/transport/queries.ts';
 import { reported, trueInfection } from '../../src/game/features/infection/queries.ts';
 import { spawnZombie } from '../../src/game/features/zombies/api.ts';
@@ -116,6 +116,7 @@ describe('acting now', () => {
     assert.ok(sim.apply({ kind: 'fortify', district: d.id }));
     assert.ok(cells.every((i) => w.grid.barricade[i] === 1), 'the perimeter is barricaded');
     assert.ok(w.measures.byDistrict[d.id].trust < trust, 'trust fell: people were inside');
+    assert.ok(isCutOff(w, d), 'nothing crosses its border now');
     assert.equal(sim.apply({ kind: 'fortify', district: d.id }), false, 'already barricaded');
     const empty = w.city.districts[1];
     for (const h of w.city.homes) if (h.district === empty.id) {
@@ -131,6 +132,42 @@ describe('acting now', () => {
     const plain = w.measures.byDistrict[empty.id].trust;
     assert.ok(sim.apply({ kind: 'fortify', district: empty.id }));
     assert.equal(w.measures.byDistrict[empty.id].trust, plain, 'nobody inside: no trust lost');
+  });
+
+  it('costs more trust the more people it shuts in, and some everywhere else', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const d = w.city.districts[0];
+    const full = fortifyTrust(w, d);
+    for (const h of w.city.homes) if (h.district === d.id) h.residents = Math.floor(h.residents / 4);
+    const fewer = fortifyTrust(w, d);
+    assert.ok(full.trapped > fewer.trapped);
+    assert.ok(full.here > fewer.here, 'more trapped, more trust lost');
+    assert.ok(full.here <= MEASURES.fortifyTrust.max);
+    w.measures.authority = 1000;
+    const other = w.city.districts[1];
+    const before = w.measures.byDistrict[other.id].trust;
+    sim.apply({ kind: 'fortify', district: d.id });
+    assert.ok(w.measures.byDistrict[other.id].trust < before, 'word gets round');
+  });
+
+  it('sounds a siren on the nearest road, which the dead go to', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    w.squads.list = [];
+    const home = occupiedHome(w);
+    const door = home.doors[0];
+    const z = spawnZombie(w, w.grid.centreX(door), w.grid.centreY(door));
+    const at = { x: home.x + 60, y: home.y };
+    w.measures.authority = 1000;
+    assert.ok(sim.apply({ kind: 'siren', at }));
+    const n = w.noise.list[0];
+    assert.ok(n && n.kind === 'siren');
+    const before = Math.hypot(z.x - n.x, z.y - n.y);
+    run(sim, 20);
+    assert.ok(Math.hypot(z.x - n.x, z.y - n.y) < before - 10, 'it walked towards the siren');
+    run(sim, 40);
+    assert.equal(w.noise.list.length, 0, 'the siren dies away');
   });
 
   it('strikes the biggest horde in a district after a warning, killing everything in the blast', () => {

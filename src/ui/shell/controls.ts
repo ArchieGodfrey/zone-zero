@@ -1,6 +1,8 @@
 import type { Renderer } from '../../render/renderer.ts';
 import type { Sim } from '../../game/sim.ts';
 import type { Selection } from './selection.ts';
+import type { Placement } from './placement.ts';
+import { districtNear } from '../../game/features/city/queries.ts';
 
 const DRAG_PX = 6;
 const PICK_SQUAD_PX = 20;
@@ -32,7 +34,10 @@ export class Controls {
   /** One of the dead was clicked, in this district. */
   onZombie: (district: number) => void = () => {};
 
-  constructor(canvas: HTMLCanvasElement, renderer: Renderer, sim: Sim, selection: Selection) {
+  private readonly placement: Placement;
+
+  constructor(canvas: HTMLCanvasElement, renderer: Renderer, sim: Sim, selection: Selection, placement: Placement) {
+    this.placement = placement;
     this.renderer = renderer;
     this.sim = sim;
     this.selection = selection;
@@ -78,6 +83,10 @@ export class Controls {
       if (this.touches.size === 2) this.pinch(e);
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     }
+    if (this.placement.order) {
+      const g = this.renderer.screenToGround(e.clientX, e.clientY);
+      this.placement.aimAt(this.sim.world, districtNear(this.sim.world, g.x, g.y)?.id ?? null, g);
+    }
     const d = this.drag;
     if (!d) return;
     if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > DRAG_PX) d.moved = true;
@@ -106,6 +115,16 @@ export class Controls {
     }
     if (d.moved) {
       if (d.button === 2) this.renderer.snapRotation();
+      return;
+    }
+    if (this.placement.order) {
+      if (d.button === 0) {
+        const g = this.renderer.screenToGround(e.clientX, e.clientY);
+        this.placement.aimAt(this.sim.world, districtNear(this.sim.world, g.x, g.y)?.id ?? null, g);
+      }
+      const action = d.button === 0 ? this.placement.action() : null;
+      if (action) this.sim.apply(action);
+      this.placement.cancel();
       return;
     }
     if (d.button === 0) this.click(e.clientX, e.clientY, e.shiftKey);
@@ -186,8 +205,12 @@ export class Controls {
     }
   }
 
+  /** Right-click sends the selected squads there; with none selected, it lets go of everything. */
   private order(px: number, py: number): void {
-    if (this.selection.squads.size === 0) return;
+    if (this.selection.squads.size === 0) {
+      this.selection.clear();
+      return;
+    }
     const to = this.renderer.screenToGround(px, py);
     this.sim.apply({ kind: 'move', squads: [...this.selection.squads], to });
   }
@@ -263,6 +286,9 @@ export class Controls {
     else if (key === 'e') this.renderer.rotate(1);
     else if (key === 'f') this.renderer.fit();
     else if (key === 'v') this.renderer.setView(!this.renderer.isometric);
-    else if (key === 'escape') this.selection.clear();
+    else if (key === 'escape') {
+      if (this.placement.order) this.placement.cancel();
+      else this.selection.clear();
+    }
   }
 }

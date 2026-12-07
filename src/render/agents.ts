@@ -69,13 +69,6 @@ export function figureGeometry(): BufferGeometry {
   return mergeGeometries([body.toNonIndexed(), head.toNonIndexed()]) ?? body;
 }
 
-/** A squad leader's flag: a pole with a pennant, so a squad reads as a unit and not four people. */
-function flagGeometry(): BufferGeometry {
-  const pole = new BoxGeometry(0.08, 2.6, 0.08).translate(0, 1.3, 0);
-  const pennant = new BoxGeometry(0.9, 0.5, 0.05).translate(0.45, 2.3, 0);
-  return mergeGeometries([pole.toNonIndexed(), pennant.toNonIndexed()]) ?? pole;
-}
-
 /**
  * Hunched forward (+x) with arms reaching out, over a flat ring that marks each one on the
  * ground: a different silhouette from the living even when tiny.
@@ -159,7 +152,6 @@ class Crowd {
 export class Agents {
   private readonly people: Crowd;
   private readonly zombies: Crowd;
-  private readonly flags: Crowd;
   private readonly counters: Counters;
   private readonly vehicles: Vehicles;
   private readonly last = new Map<number, { x: number; y: number }>();
@@ -179,7 +171,6 @@ export class Agents {
     const ghost = new MeshBasicMaterial({ transparent: true, opacity: GHOST_OPACITY, depthTest: false, depthWrite: false });
     this.people = new Crowd(parent, figureGeometry(), new MeshLambertMaterial(), ghost);
     this.zombies = new Crowd(parent, zombieGeometry(), new MeshLambertMaterial({ emissive: ZOMBIE_GLOW }), ghost);
-    this.flags = new Crowd(parent, flagGeometry(), new MeshLambertMaterial(), ghost);
     this.counters = new Counters(parent);
     this.vehicles = new Vehicles(parent);
   }
@@ -187,18 +178,16 @@ export class Agents {
   /**
    * Zoomed out, everyone is a counter on the map: dots for people (the sick larger and pulsing) and
    * for the dead, darts for squads. Up close they are figures: the dead hunched and lurching, the
-   * sick slumped, squads in a wedge behind a flag. `selected` squads are drawn in white.
+   * sick slumped, squads in a wedge. `selected` squads are drawn in white.
    */
   sync(w: World, zoom: number, animS: number, selected: ReadonlySet<number>): void {
     if (zoom < FIGURES_FROM_ZOOM) {
       this.people.begin(0);
       this.zombies.begin(this.corpses.size);
-      this.flags.begin(0);
       this.syncCounters(w, zoom, animS, selected);
       this.ageCorpses(w, animS);
       this.people.end(false);
       this.zombies.end(false);
-      this.flags.end(false);
       return;
     }
     this.counters.begin(0, 0);
@@ -206,13 +195,12 @@ export class Agents {
     this.vehicles.sync(w, null, zoom);
     this.people.begin(w.squads.list.length * 4 + w.transport.walkers.length + w.testing.visitors.length + w.scientists.list.length);
     this.zombies.begin(w.zombies.list.length + this.corpses.size);
-    this.flags.begin(w.squads.list.length);
     const base = Math.min(MAX_SCALE, Math.max(BASE_SCALE, MIN_FIGURE_PX / (FIGURE_HEIGHT_M * zoom)));
     this.syncZombies(w, base * ZOMBIE_SCALE, animS);
     for (const s of w.squads.list) {
       if (s.dead || Vehicles.riding(s)) continue;
       const colour = selected.has(s.id) ? SELECTED_COLOR : SQUAD_COLOR;
-      // A wedge: the leader at the point, three behind, the flag on the leader.
+      // A wedge: the leader at the point, three behind.
       const ahead = { x: Math.cos(s.heading), y: Math.sin(s.heading) };
       const side = { x: -ahead.y, y: ahead.x };
       const gap = FORMATION_M * base;
@@ -226,7 +214,6 @@ export class Agents {
         const x = s.x + (ahead.x * f + side.x * l) * gap;
         const y = s.y + (ahead.y * f + side.y * l) * gap;
         this.figure(this.people, s.id * 4 + k, x, y, s.heading, 0, base, animS, colour);
-        if (k === 0) this.figure(this.flags, s.id * 4, x, y, s.heading, 0, base, animS, colour);
       });
     }
     for (const c of w.transport.walkers) {
@@ -244,7 +231,6 @@ export class Agents {
     }
     this.people.end(true);
     this.zombies.end(true);
-    this.flags.end(true);
   }
 
   /** A standing figure, bobbing as it walks, leaning forward by `pitch`. */

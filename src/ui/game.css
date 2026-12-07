@@ -37,6 +37,8 @@
   z-index: 20;
 }
 .time-controls {
+  top: auto;
+  bottom: 14px;
   left: 50%;
   transform: translateX(-50%);
 }
@@ -197,7 +199,7 @@
 /* --- Squads --- */
 .squads-panel {
   position: fixed;
-  bottom: 18px;
+  bottom: 70px;
   left: 50%;
   transform: translateX(-50%);
   padding: 10px 16px;
@@ -270,7 +272,7 @@ body:not(.playing) .district-labels {
 /* --- Toasts --- */
 .toasts {
   position: fixed;
-  top: 64px;
+  top: 12px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -823,4 +825,181 @@ body:not(.playing) .district-labels {
   background: var(--c);
   color: #0e100f;
   font: 700 11px var(--font);
+}
+
+.game-ui button.begin {
+  padding: 7px 26px;
+  font: 700 16px var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.speed[hidden],
+.begin[hidden] {
+  display: none;
+}
+/* The briefing, pinned over the first cases while the clock has not started. */
+.brief-pop {
+  position: fixed;
+  width: 330px;
+  transform: translate(-50%, calc(-100% - 26px));
+  padding: 12px 14px;
+  background: var(--panel-solid);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.45;
+  z-index: 14;
+  pointer-events: none;
+}
+.brief-pop[hidden] {
+  display: none;
+}
+.brief-pop::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  transform: translateX(-50%);
+  border: 10px solid transparent;
+  border-bottom: 0;
+  border-top-color: var(--accent);
+}
+.brief-pop .kicker {
+  font: 600 11px var(--font);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.brief-pop p {
+  margin: 6px 0 0;
+}
+
+/* An armed order, waiting for a district. */
+.placing {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  background: var(--panel-solid);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  font-size: 13px;
+  z-index: 26;
+  cursor: pointer;
+}
+.placing[hidden] {
+  display: none;
+}
+
+.command h4 {
+  margin: 10px 0 2px;
+  font: 600 12px var(--font);
+  color: var(--text);
+}
+
+/* Cards pinned over a building on the map: a home, a hospital. */
+.map-card {
+  position: fixed;
+  width: 300px;
+  padding: 12px 14px;
+  background: var(--panel-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  z-index: 16;
+}
+.map-card[hidden] {
+  display: none;
+}
+.map-card::after {
+  content: '';
+  position: absolute;
+  left: var(--pointer-x, 50%);
+  bottom: -10px;
+  transform: translateX(-50%);
+  border: 10px solid transparent;
+  border-bottom: 0;
+  border-top-color: var(--border-strong);
+}
+.map-card.below::after {
+  display: none;
+}
+.map-card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.map-card h2 {
+  margin: 0;
+  font: 700 18px var(--font-display);
+}
+.map-card dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  margin: 8px 0;
+}
+.map-card dd {
+  margin: 0;
+  text-align: right;
+}
+.map-card .actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.home-panel {
+  border-color: #9be07a;
+}
+.hospital-card {
+  border-color: #e05570;
+}
+
+.map-card dd.unwell {
+  color: #ffb340;
+}
+.map-card dd.confirmed {
+  color: #b8f03a;
+}
+.map-card dd.warn {
+  color: var(--warn);
+}
+.map-card dd.danger {
+  color: var(--danger);
+}
+
+.placing .warn {
+  color: var(--danger);
+}
+
+/* Narrow screens: the stats bar spans the top, so the command menu starts below it and stops above the time controls. */
+@media (max-width: 760px) {
+  .top-stats {
+    left: 10px;
+    justify-content: center;
+  }
+  .top-stats .stats {
+    gap: 10px;
+    margin: 0 auto;
+  }
+  .panel.command {
+    top: 86px;
+    width: min(340px, calc(100vw - 20px));
+    max-height: calc(100vh - 86px - 76px);
+  }
+  .placing {
+    top: auto;
+    bottom: 70px;
+    max-width: calc(100vw - 20px);
+  }
+}
+
+.squad-card {
+  cursor: pointer;
+}
+.squad-card:hover {
+  border-color: var(--accent);
 }

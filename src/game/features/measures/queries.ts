@@ -1,4 +1,5 @@
 import type { World } from '../../core/world.ts';
+import { peopleIn } from '../city/queries.ts';
 import type { District } from '../city/types.ts';
 import { MEASURES } from './config.ts';
 import type { MeasureId } from './types.ts';
@@ -53,6 +54,36 @@ export function barricadeCells(w: World, d: District): number[] {
     }
   }
   return out;
+}
+
+/** No one crosses its border, living or dead: a quarantine that holds, or barricades. */
+export function isCutOff(w: World, d: District): boolean {
+  return isSealed(w, d) || w.measures.byDistrict[d.id].fortifiedAt !== null;
+}
+
+const perimeters = new WeakMap<World, Map<number, number[]>>();
+
+/** The district's open perimeter, worked out once: the map's cells do not move. */
+export function perimeterOf(w: World, d: District): number[] {
+  let byWorld = perimeters.get(w);
+  if (!byWorld) perimeters.set(w, (byWorld = new Map()));
+  let cells = byWorld.get(d.id);
+  if (!cells) byWorld.set(d.id, (cells = barricadeCells(w, d)));
+  return cells;
+}
+
+/** Everyone a fortify would shut in: people at home or in shelters, and anyone out on foot here. */
+export function trappedIn(w: World, d: District): number {
+  const p = peopleIn(w, d);
+  return p.healthy + p.infected + p.sick + w.transport.walkers.filter((c) => !c.dead && c.district === d.id).length;
+}
+
+/** The trust a fortify would cost, here and in every other district, for the people it shuts in. */
+export function fortifyTrust(w: World, d: District): { trapped: number; here: number; elsewhere: number } {
+  const trapped = trappedIn(w, d);
+  const spec = MEASURES.fortifyTrust;
+  const here = trapped === 0 ? 0 : Math.min(spec.max, MEASURES.actions.fortify.trust + trapped * spec.perTrapped);
+  return { trapped, here, elsewhere: here * spec.elsewhere };
 }
 
 /** What barricading the district would cost: only the cells not already barricaded. */

@@ -1,8 +1,8 @@
 import type { Feature } from '../../core/feature.ts';
 import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
-import { hasRoom, headcount, homesIn, peopleIn } from '../city/queries.ts';
-import type { District, Home, Shelter } from '../city/types.ts';
+import { hasRoom, headcount, homesIn } from '../city/queries.ts';
+import type { District, Home } from '../city/types.ts';
 import { outAndAbout } from '../transport/queries.ts';
 import { trueInfection } from '../infection/queries.ts';
 import { createSquad, damageSquad } from '../squads/api.ts';
@@ -10,7 +10,8 @@ import { isUnlocked, maxSquads, squadsInField } from '../squads/queries.ts';
 import { damageZombie } from '../zombies/api.ts';
 import { spendAuthority } from './api.ts';
 import { MEASURES } from './config.ts';
-import { averageTrust, barricadeCells, barricadeCost, evacueesLeft, isSealed } from './queries.ts';
+import { averageTrust, barricadeCells, barricadeCost, evacueesLeft, fortifyTrust, isCutOff } from './queries.ts';
+import { makeNoise } from '../noise/api.ts';
 import type { MeasureId, Strike, TeamId } from './types.ts';
 
 const STANDING: MeasureId[] = ['testing', 'curfew', 'quarantine'];
@@ -25,7 +26,7 @@ export const measures: Feature = {
   init(w) {
     w.measures = {
       authority: MEASURES.startAuthority,
-      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, evacuatingAt: null, liftBelow: { testing: null, curfew: null, quarantine: null } })),
+      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, evacuatingAt: null, fortifiedAt: null, liftBelow: { testing: null, curfew: null, quarantine: null } })),
       strikes: [],
       struck: 0,
       barricades: 0,
@@ -56,7 +57,7 @@ export const measures: Feature = {
       const turned = w.infection.byDistrict[d.id].turned;
       m.trust -= (turned - m.turnedSeen) * MEASURES.trustPerTurned;
       m.turnedSeen = turned;
-      if (!m.curfew && !m.quarantine) m.trust += (MEASURES.restingTrust - m.trust) * MEASURES.trustRecovery * dt;
+      if (!m.curfew && !m.quarantine && m.fortifiedAt === null) m.trust += (MEASURES.restingTrust - m.trust) * MEASURES.trustRecovery * dt;
       m.trust = Math.max(0, Math.min(1, m.trust));
       if (m.testing) measure(w, d);
       if (m.quarantine && m.sealedAt === null) seal(w, d);
@@ -113,15 +114,15 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): b
 export function evacuate(w: World, d: District): boolean {
   const m = w.measures.byDistrict[d.id];
   if (m.evacuatingAt !== null) return false;
-  if (isSealed(w, d)) {
-    w.note('measure', `${d.name} is under quarantine: nobody leaves`);
+  if (isCutOff(w, d)) {
+    w.note('measure', `${d.name} is cut off: nobody leaves`);
     return false;
   }
   if (evacueesLeft(w, d) === 0) {
     w.note('measure', `No one to evacuate from ${d.name}`);
     return false;
   }
-  if (!w.city.shelters.some((s) => s.district !== d.id && hasRoom(s) && !isSealed(w, w.city.districts[s.district]))) {
+  if (!w.city.shelters.some((s) => s.district !== d.id && hasRoom(s) && !isCutOff(w, w.city.districts[s.district]))) {
     w.note('measure', 'Every shelter outside it is full');
     return false;
   }
@@ -137,7 +138,7 @@ export function evacuate(w: World, d: District): boolean {
 function evacuateStep(w: World, d: District, dt: number): void {
   const m = w.measures.byDistrict[d.id];
   // A quarantine means nobody leaves: the order waits for it to lift.
-  if (isSealed(w, d)) return;
+  if (isCutOff(w, d)) return;
   const tested = m.testing;
   let budget = Math.floor(MEASURES.actions.evacuate.perSecond * dt);
   if (budget <= 0) return;
@@ -150,7 +151,7 @@ function evacuateStep(w: World, d: District, dt: number): void {
       if (left <= 0) continue;
       // The shelter with room nearest this home.
       const shelter = w.city.shelters
-        .filter((s) => s.district !== d.id && hasRoom(s) && !isSealed(w, w.city.districts[s.district]))
+        .filter((s) => s.district !== d.id && hasRoom(s) && !isCutOff(w, w.city.districts[s.district]))
         .sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
       if (!shelter) continue;
       const k = Math.min(budget, left, shelter.capacity - headcount(shelter));
@@ -169,13 +170,16 @@ function evacuateStep(w: World, d: District, dt: number): void {
   if (left === 0) {
     m.evacuatingAt = null;
     w.note('measure', `Evacuation complete in ${d.name}: the healthy are safe in shelters elsewhere`, d, d.id);
-  } else if (!w.city.shelters.some((s) => s.district !== d.id && hasRoom(s) && !isSealed(w, w.city.districts[s.district]))) {
+  } else if (!w.city.shelters.some((s) => s.district !== d.id && hasRoom(s) && !isCutOff(w, w.city.districts[s.district]))) {
     m.evacuatingAt = null;
     w.note('measure', `Evacuation stopped in ${d.name}: every shelter outside is full, with ${left.toLocaleString()} still to go`, d, d.id);
   }
 }
 
-/** Barricades the district's open perimeter: people on foot cannot get in or out across it. Sealing people in costs trust. */
+/**
+ * Barricades the district's whole perimeter, for good: from then on nothing gets in or out, the
+ * dead included. Whoever is left inside is left to them, and trust falls with every one of them.
+ */
 export function fortify(w: World, d: District): boolean {
   const { cells, cost } = barricadeCost(w, d);
   if (cells === 0) {
@@ -183,15 +187,27 @@ export function fortify(w: World, d: District): boolean {
     return false;
   }
   if (!spendAuthority(w, cost, MEASURES.actions.fortify.name)) return false;
+  const loss = fortifyTrust(w, d);
   for (const i of barricadeCells(w, d)) w.grid.barricade[i] = 1;
   w.measures.barricades += cells;
-  const p = peopleIn(w, d);
-  const inside = p.healthy + p.infected + p.sick + w.transport.walkers.filter((c) => c.district === d.id).length;
-  if (inside > 0) {
-    const m = w.measures.byDistrict[d.id];
-    m.trust = Math.max(0, m.trust - MEASURES.actions.fortify.trust);
-  }
-  w.note('measure', `${d.name} is barricaded${inside > 0 ? `, with ${inside.toLocaleString()} still inside: trust falls` : ''}`, d, d.id);
+  const m = w.measures.byDistrict[d.id];
+  m.fortifiedAt = w.t;
+  m.evacuatingAt = null;
+  m.trust = Math.max(0, m.trust - loss.here);
+  for (const o of w.measures.byDistrict) if (o !== m) o.trust = Math.max(0, o.trust - loss.elsewhere);
+  w.note('measure', `${d.name} is barricaded${loss.trapped > 0 ? ` with ${loss.trapped.toLocaleString()} people still inside` : ''}`, d, d.id);
+  return true;
+}
+
+/** A siren on the road nearest a spot: the dead within earshot go to it while it sounds. */
+export function siren(w: World, at: Point): boolean {
+  const spec = MEASURES.actions.siren;
+  const road = w.roads.nearest(at);
+  const spot = road >= 0 ? w.roads.pts[road] : at;
+  if (w.grid.cellAt(spot.x, spot.y) < 0) return false;
+  if (!spendAuthority(w, spec.cost, spec.name)) return false;
+  makeNoise(w, 'siren', spot.x, spot.y);
+  w.note('measure', `Siren sounding ${w.places.describe(spot.x, spot.y)}`, spot);
   return true;
 }
 
@@ -283,13 +299,6 @@ function land(w: World, s: Strike): void {
     m.trust = Math.max(0, m.trust - MEASURES.actions.strike.trust);
   }
   w.measures.struck += people;
+  makeNoise(w, 'blast', s.x, s.y);
   w.note('measure', `Strike ${w.places.describe(s.x, s.y)}: ${dead} of the dead${people > 0 ? `, and ${people} people with them` : ''}`, s, s.district);
-}
-
-/** Strengthens a hospital's doors, from its own panel. */
-export function boardUp(w: World, s: Shelter): boolean {
-  if (s.overrun || !spendAuthority(w, MEASURES.hospitalBoardUp, 'Boarding up')) return false;
-  s.maxHp = Math.round(s.maxHp * (1 + MEASURES.boardUpGain));
-  s.hp = s.maxHp;
-  return true;
 }

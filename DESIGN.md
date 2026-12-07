@@ -81,31 +81,39 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      seconds or so, taking whoever is in it (infection included) to a neighbouring district. The
      panel says so, and says when testing has come back clean and the quarantine is safe to lift.
 
-   Clicking the ground toggles the district under it; ground outside every district deselects
-   everything. Selected squads can be moved with right-click. Each
+   Clicking the ground or a district's sign selects that district and flies the camera to it;
+   clicking the selected district again lets it go, as does ground outside every district or a
+   right-click with no squads selected. Selected squads can be moved with right-click. Each
    district under attack raises one alert a minute, with **Send a team by car**.
 4. **The command menu, on the left,** runs the efforts that span the whole city. It carries the
    city's name and the day and time (there is no other clock), and three large tabs; folded
    away, it becomes a slim rail on the left edge with the tabs stacked. Speed sits on its own at
-   the top in the middle, and the run's standing on its own at the top right. The tabs answer to keys 1, 2, 3; a dot on a tab means something
+   the bottom in the middle, and the run's standing on its own at the top right. On a narrow
+   screen the standing spans the top and the menu starts below it. The tabs answer to keys 1, 2, 3; a dot on a tab means something
    there wants you. Each tab has its own currency, earned by doing its job:
    - **Cure** (research, from samples): the cure bar with its milestones. At 25%, 50% and 75%
      the labs make a **breakthrough** and you pick one of two, shown as a vertical track with
      the later choices visible ahead: rapid tests or contact tracing; antivirals (the sick take
      longer to turn) or sedation (turning bites fewer housemates); field labs (labs twice as
-     fast) or mass production (the cure rolls out twice as fast). Below it, the card of the
-     hospital last clicked on the map: open a lab (the first is free, each one after costs more:
-     more labs are how research goes faster), its status, board up.
-   - **Army** (field experience, one for each of the dead put down): squads in the field and
-     what each is doing (click one to select it and fly there), then orders for the selected
-     district: **station a squad** on foot, by car or by helicopter (it hunts the dead there, or
-     waits for them), **strike**, **evacuate**, which walks the healthy to shelters elsewhere over
-     the next seconds, and **fortify**, which barricades the district’s open perimeter — people on
-     foot cannot get across it, and trust falls while anyone is still inside. Field experience buys
+     fast) or mass production (the cure rolls out twice as fast). Labs are opened from the
+     hospitals on the map, not here.
+   - **Army** (field experience, one for each of the dead put down): **orders**, aimed like a
+     strategy game's: pick one, the cursor arms and a banner says what a click will do, the
+     district under the cursor lights up, and a click gives the order there (Esc or right-click
+     lets go). **Station a squad** on foot, by car or by helicopter (it hunts the dead there, or
+     waits for them); **strike**; **evacuate**, which walks the healthy to shelters elsewhere
+     over the next seconds; a **siren**, aimed at a spot rather than a district (see noise,
+     below); and **fortify**, the last resort. Fortify barricades the district's whole edge for
+     good: nothing crosses it again, living or dead, by foot, car, bus or train, and the infection
+     stops spreading across it. Whoever is still inside is left to the dead: a break-in there
+     has nowhere to flee but the district's own shelters. Trust falls with every person shut
+     in, up to 75% at once, never recovers there while the barricades stand, and every other
+     district loses almost a third as much. Aiming it shows the cost, the number trapped and the
+     trust it will take. Field experience buys
      **unlocks**, in three tiers where taking anything in one opens the next: body armour or
      another squad (three to start; can be taken again); rapid response or helicopters;
      marksmen or air strikes. Beside the tab, a list of every squad in the field, what it is
-     doing, and its behaviour: **hunt** the dead across its district, **hold** where it stands,
+     doing (clicking anywhere on one selects it and flies there), and its behaviour: **hunt** the dead across its district, **hold** where it stands,
      or **stand down** back to the command post, freeing its place. Clicking one of the dead on
      the map selects its district and opens this tab.
    - **Virus**: its mutations and what each does, progress to the next, and the ways in from
@@ -116,10 +124,18 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    ordered, labs opened, teams and scientists sent, strikes, unlocks) show where you acted and go
    to the log only; so do refusals, which the disabled button already explains. Every alert takes
    you to where it happened, or to the tab it concerns, when clicked.
+   **Noise draws the dead.** A squad firing, a strike landing and a siren each make a noise for
+   a while: the dead within earshot leave the doors they were after and go to it (only someone
+   on the street, close and in sight, comes first). Across a quarantined or barricaded border they
+   can only press against their own side, so a siren outside a fortified district pulls the dead
+   inside to its edge, away from the people still shut in with them. On the map a noise is violet
+   sound waves spreading out to a circle that marks how far it carries, fading as it dies away;
+   an armed siren shows its reach under the cursor.
 5. **Trust decides how well measures work.** A measure's effect scales with the district's
    trust. Harsh measures and the turned wear it down; quiet time builds it back.
-6. **Sick homes have their own card.** Clicking a home with sick people in it opens it (a healthy
-   home still selects its district). It shows how many are sick and for how long, and once the
+6. **Sick homes have their own card**, pinned over the home on the map, so the district card can
+   stay open beside it. Clicking a home with sick people in it (or its bubble) opens it; a
+   healthy home selects its district and flies there. It shows how many are sick and for how long, and once the
    labs have studied enough samples, how long until the first of them turns. Two actions:
    - While a home is open, anyone on the way to it shows their route: a scientist's walk, a
      squad's drive. An action already taken shows as a button held down.
@@ -134,9 +150,11 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
 7. **Research the cure at a hospital.** When the first samples come in, an alert says so and
    clicking it zooms right out; every hospital has a large marker. Once you have picked one (or
    opened a lab), the hospitals without a lab shrink to a small ✚ sign over a highlighted
-   building. Clicking a hospital opens the Cure tab at its card. **Open a lab** there. Labs study **samples**: mainly those scientists bring
-   back, plus the cases testing isolates and the dead your squads put down. A lab stops while its
-   district is out of control. You can fund it, and board up its doors. Studying enough samples
+   building. Clicking a hospital (or its ✚) opens a small card pinned over it asking whether to
+   **open a lab** there, with the price: the first is free, each one after costs more, and more
+   labs are how research goes faster. With a lab, the card shows its status. Labs study
+   **samples**: mainly those scientists bring back, plus the cases testing isolates and the dead
+   your squads put down. A lab stops while its district is out of control. Studying enough samples
    also tells you when the sick will turn. At 100% the cure rolls out to the worst-hit districts
    first.
 
@@ -144,7 +162,7 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
 on the map: white dots for people, larger pulsing amber dots for the unwell and green for known
 cases, red dots for the dead, blue darts for squads. A red haze
 spreads over the ground wherever the dead gather. Up close they become figures: the dead hunched
-and lurching, the sick slumped, squads in a wedge behind a flag; teams sent by car or helicopter
+and lurching, the sick slumped, squads in a wedge; teams sent by car or helicopter
 ride in their vehicle until they arrive. Up close, the district signs give way to the card of the
 district in the middle of the view.
 
@@ -171,8 +189,8 @@ src/
       world.ts             the state container: map, grid, clock, rng, events, one slot per feature
       feature.ts           the Feature interface: init(w), tick(w, dt)
       clock.ts events.ts rng.ts spatial.ts flowfield.ts pathfind.ts movement.ts places.ts types.ts
-    features/<name>/       city, infection, virus, zombies, squads, scientists, transport,
-                           testing, measures, cure, campaign
+    features/<name>/       city, noise, infection, virus, zombies, squads, scientists,
+                           transport, testing, measures, cure, campaign
       types.ts             the feature's state and entities
       config.ts            every tunable it uses
       queries.ts           read-only questions other features and the UI may ask
@@ -201,8 +219,8 @@ panel in `ui/features/`, and add `test/features/<name>.test.ts`.
 
 ## Status
 
-Built: the core and all nine features, the district, hospital and home panels, signs, top bar,
+Built: the core and all twelve features, the district panel, the hospital and home cards, signs,
 controls and overlays. With nobody acting, York is lost in about 13 minutes. A scripted
 player that quarantines and tests, lifts before trust runs out and tests the station districts
 wins York in about 30 minutes with 3–6% lost, acting every 10 or 60 seconds. Still to do: a balance pass from
-playtesting, second waves, and a mobile layout.
+playtesting, second waves, and a fuller mobile layout.

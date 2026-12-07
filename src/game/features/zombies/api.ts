@@ -16,6 +16,8 @@ export function spawnZombie(w: World, x: number, y: number): Zombie {
     target: null,
     path: null,
     pathAt: 0,
+    heard: 0,
+    goal: -1,
     movedAt: w.t,
   };
   w.zombies.list.push(z);

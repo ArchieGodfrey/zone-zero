@@ -16,11 +16,13 @@ import { DistrictPanel } from './ui/features/district.ts';
 import { DistrictLabels } from './ui/features/labels.ts';
 import { CommandPanel } from './ui/features/command.ts';
 import { HomePanel } from './ui/features/home.ts';
+import { HospitalCard } from './ui/features/hospital.ts';
 import { SquadsPanel } from './ui/features/squads.ts';
 import { navigate, showMenu } from './ui/menu.ts';
 import { Controls } from './ui/shell/controls.ts';
 import { Overlays } from './ui/shell/overlays.ts';
 import { Selection } from './ui/shell/selection.ts';
+import { Placement } from './ui/shell/placement.ts';
 import { Toasts } from './ui/shell/toasts.ts';
 import { Pointers } from './ui/shell/pointers.ts';
 import { TopBar } from './ui/shell/topbar.ts';
@@ -68,11 +70,13 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   };
   const selection = new Selection();
   const topBar = new TopBar(sim);
-  const controls = new Controls(renderer.canvas, renderer, sim, selection);
+  const placement = new Placement(el('placing'), renderer.canvas);
+  const controls = new Controls(renderer.canvas, renderer, sim, selection, placement);
   const labels = new DistrictLabels(sim);
   const district = new DistrictPanel(el('district-panel'), sim, selection);
-  const command = new CommandPanel(el('command'), sim, selection, loaded.map.name);
+  const command = new CommandPanel(el('command'), sim, selection, loaded.map.name, placement);
   const home = new HomePanel(el('home-panel'), sim, selection);
+  const hospitalCard = new HospitalCard(el('hospital-card'), sim, selection);
   const squads = new SquadsPanel(el('squads-panel'), sim, selection);
   const toasts = new Toasts(el('toasts'));
   const pointers = new Pointers(el('pointers'));
@@ -84,10 +88,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     const s = w.squads.list.find((q) => q.id === id);
     if (s) renderer.flyTo(s.x, s.y);
   };
-  controls.onHospital = (id) => {
-    selection.selectHospital(id);
-    command.open('cure', id);
-  };
+  controls.onHospital = (id) => selection.selectHospital(id);
   controls.onZombie = (district) => {
     selection.selectDistrict(district);
     command.open('army');
@@ -135,7 +136,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     const d = districtNear(w, c.x, c.y);
     if (!d || d.id === centre) return;
     centre = d.id;
-    if (selection.home !== null || selection.hospital !== null || selection.line !== null || selection.squads.size > 0) return;
+    if (selection.line !== null || selection.squads.size > 0) return;
     if (d.id === selection.district) return;
     selection.selectDistrict(d.id, true);
   };
@@ -155,14 +156,16 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     followView();
     renderer.frame(
       w,
-      { district: selection.district, squads: selection.squads, hospital: selection.hospital, home: selection.home, line: selection.line, paused: speed === 0 || w.status !== 'running' },
+      { district: selection.district, squads: selection.squads, hospital: selection.hospital, home: selection.home, line: selection.line, aim: placement.aim, spot: placement.spot, paused: speed === 0 || w.status !== 'running' },
       dt * 1000,
     );
     labels.update(renderer, selection.district);
     topBar.update();
     district.update();
     command.update();
-    home.update();
+    const toScreen = (x: number, y: number) => renderer.groundToScreen(x, y);
+    home.update(toScreen);
+    hospitalCard.update(toScreen);
     squads.update();
     toasts.update(w);
     pointers.update(w, (x, y) => renderer.groundToScreen(x, y));

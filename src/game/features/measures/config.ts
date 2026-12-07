@@ -26,7 +26,13 @@ export const MEASURES = {
   curfewCut: 0.5,
   actions: {
     evacuate: { name: 'Evacuate', cost: 40, trust: 0.08, perSecond: 20, blurb: 'Walks the healthy to shelters in other districts over the next seconds; the sick stay. Untested, hidden infection goes with them' },
-    fortify: { name: 'Fortify', perCell: 0.2, trust: 0.08, blurb: 'Runs barricades along the district’s open perimeter: people on foot cannot get in or out across it' },
+    fortify: {
+      name: 'Fortify',
+      perCell: 0.2,
+      trust: 0.05,
+      blurb: 'A last resort: barricades the whole edge of the district. Nothing gets in or out, the dead included, and whoever is still inside is left to them',
+    },
+    siren: { name: 'Siren', cost: 25, blurb: 'Sets off a siren where you click: the dead within earshot go to it instead of to doors. Outside a barricade, it pulls those inside to the edge' },
     strike: { name: 'Strike', cost: 80, trust: 0.12, blurb: 'Hits the biggest horde here after a short warning: everyone in the blast dies, people too' },
   } satisfies Record<ActionId, { name: string; blurb: string; cost?: number; perCell?: number; perSecond?: number; trust?: number }>,
   teams: {
@@ -37,7 +43,9 @@ export const MEASURES = {
   /** Sending a squad to clear a sick home: everyone inside dies, and the district never forgives it. */
   terminate: { name: 'Terminate', cost: 30, trust: 0.25 },
   strike: { radius: 22, delay: 3 },
-  /** Boarding up a door: it holds this much more. A hospital's doors, from its own panel, cost this. */
-  boardUpGain: 1,
-  hospitalBoardUp: 15,
+  /**
+   * What fortifying costs in trust: a little for the barricades, much more for each person shut in
+   * with the dead, up to a cap. Every other district loses a share of it too: word gets round.
+   */
+  fortifyTrust: { perTrapped: 0.002, max: 0.75, elsewhere: 0.3 },
 } as const;

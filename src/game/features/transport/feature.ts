@@ -5,7 +5,7 @@ import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
 import { confirmedIn, headcount, peopleIn } from '../city/queries.ts';
 import type { District, Home } from '../city/types.ts';
-import { contactFactor, isSealed, trustOf } from '../measures/queries.ts';
+import { contactFactor, isCutOff, isSealed, trustOf } from '../measures/queries.ts';
 import { virusMod } from '../virus/queries.ts';
 import { TRANSPORT } from './config.ts';
 import { findLines } from './lines.ts';
@@ -177,7 +177,7 @@ const SPEED: Record<VehicleKind, number> = { car: TRANSPORT.drive.speed, bus: TR
 function moveVehicles(w: World, dt: number): void {
   const st = w.transport;
   for (const v of st.vehicles) {
-    if (v.kind === 'car' && !v.breakout && (isSealed(w, w.city.districts[v.from]) || isSealed(w, w.city.districts[v.to]))) {
+    if (v.kind === 'car' && !v.breakout && (isCutOff(w, w.city.districts[v.from]) || isCutOff(w, w.city.districts[v.to]))) {
       v.dead = true;
       continue;
     }
@@ -237,9 +237,9 @@ function arrive(w: World): void {
   st.nextArrivalAt = w.t + w.rng.range(...spec.everySeconds);
   if (st.lines.length === 0) return;
   const chosen = w.rng.pick(st.lines);
-  const open = st.lines.filter((l) => !isSealed(w, w.city.districts[l.district]));
+  const open = st.lines.filter((l) => !isCutOff(w, w.city.districts[l.district]));
   if (open.length === 0) {
-    w.say('arrival', 'info', `The ${chosen.kind === 'bus' ? 'bus' : 'train'} from outside was turned away: every stop is under quarantine`);
+    w.say('arrival', 'info', `The ${chosen.kind === 'bus' ? 'bus' : 'train'} from outside was turned away: every stop is closed off`);
     return;
   }
   const line = open.includes(chosen) ? chosen : open.reduce((a, b) => (Math.hypot(b.stop.x - chosen.stop.x, b.stop.y - chosen.stop.y) < Math.hypot(a.stop.x - chosen.stop.x, a.stop.y - chosen.stop.y) ? b : a));

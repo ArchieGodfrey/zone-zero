@@ -10,7 +10,7 @@ import { cure, openLab, pickBreakthrough } from './features/cure/feature.ts';
 import type { BreakthroughId } from './features/cure/types.ts';
 import type { Behaviour, UnlockId } from './features/squads/types.ts';
 import { infection } from './features/infection/feature.ts';
-import { boardUp, evacuate, fortify, measures, sendTeam, setAutoLift, setMeasure, strike, terminate } from './features/measures/feature.ts';
+import { evacuate, fortify, measures, sendTeam, setAutoLift, setMeasure, siren, strike, terminate } from './features/measures/feature.ts';
 import type { MeasureId, TeamId } from './features/measures/types.ts';
 import { huntWith, moveSquads, setBehaviour, squads, unlock } from './features/squads/feature.ts';
 import { zombies } from './features/zombies/feature.ts';
@@ -18,12 +18,13 @@ import { virus } from './features/virus/feature.ts';
 import { transport } from './features/transport/feature.ts';
 import { addStop, scientists, sendScientist } from './features/scientists/feature.ts';
 import { testing } from './features/testing/feature.ts';
+import { noise } from './features/noise/feature.ts';
 
 /** Seconds of game time per tick: the sim always steps by this, whatever the frame rate. */
 export const TICK = 0.05;
 
 /** Set up in this order; ticked in this order (the city has no tick of its own). */
-const FEATURES: Feature[] = [city, zombies, virus, cure, infection, measures, squads, scientists, transport, testing, campaign];
+const FEATURES: Feature[] = [city, noise, zombies, virus, cure, infection, measures, squads, scientists, transport, testing, campaign];
 
 export type Action =
   | { kind: 'begin' }
@@ -32,11 +33,11 @@ export type Action =
   | { kind: 'evacuate'; district: number }
   | { kind: 'fortify'; district: number }
   | { kind: 'strike'; district: number }
+  | { kind: 'siren'; at: Point }
   | { kind: 'team'; district: number; team: TeamId }
   | { kind: 'move'; squads: number[]; to: Point }
   | { kind: 'hunt'; squads: number[]; district: number }
   | { kind: 'open-lab'; shelter: number }
-  | { kind: 'board-up'; shelter: number }
   | { kind: 'scientist'; home: number }
   | { kind: 'scientist-stop'; scientist: number; home: number }
   | { kind: 'breakthrough'; id: BreakthroughId }
@@ -101,6 +102,8 @@ export class Sim {
         return !!district && fortify(w, district);
       case 'strike':
         return !!district && strike(w, district);
+      case 'siren':
+        return siren(w, action.at);
       case 'team':
         return !!district && sendTeam(w, district, action.team);
       case 'move':
@@ -109,8 +112,6 @@ export class Sim {
         return huntWith(w, action.squads, action.district) > 0;
       case 'open-lab':
         return !!w.city.shelters[action.shelter] && openLab(w, w.city.shelters[action.shelter]);
-      case 'board-up':
-        return !!w.city.shelters[action.shelter] && boardUp(w, w.city.shelters[action.shelter]);
       case 'breakthrough':
         return pickBreakthrough(w, action.id);
       case 'unlock':

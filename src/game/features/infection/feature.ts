@@ -2,7 +2,7 @@ import type { Feature } from '../../core/feature.ts';
 import type { World } from '../../core/world.ts';
 import type { District } from '../city/types.ts';
 import { cureMod, isCured } from '../cure/queries.ts';
-import { contactFactor, isSealed } from '../measures/queries.ts';
+import { contactFactor, isCutOff } from '../measures/queries.ts';
 import { borderFactor } from '../testing/queries.ts';
 import { virusMod } from '../virus/queries.ts';
 import { spawnZombie } from '../zombies/api.ts';
@@ -72,10 +72,10 @@ function pressure(w: World, d: District, counts: Count[], rate: number): number 
   const c = counts[d.id];
   const people = c.healthy + c.spreaders;
   let p = people > 0 ? (rate * contactFactor(w, d) * c.spreaders * c.healthy) / people : 0;
-  if (isSealed(w, d)) return p;
+  if (isCutOff(w, d)) return p;
   for (const id of d.neighbours) {
     const nb = w.city.districts[id];
-    if (isSealed(w, nb) || isCured(w, nb)) continue;
+    if (isCutOff(w, nb) || isCured(w, nb)) continue;
     const o = counts[id];
     const theirs = o.healthy + o.spreaders;
     if (theirs > 0) p += (INFECTION.crossShare * borderFactor(w, d, nb) * rate * contactFactor(w, nb) * o.spreaders * c.healthy) / theirs;

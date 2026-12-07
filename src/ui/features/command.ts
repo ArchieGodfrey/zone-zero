@@ -1,11 +1,9 @@
 import { clockText, dayIndex } from '../../game/core/clock.ts';
 import type { Sim } from '../../game/sim.ts';
-import type { Shelter } from '../../game/features/city/types.ts';
 import { CURE } from '../../game/features/cure/config.ts';
-import { isLab, knowsTurning, labCost, labStatus, pendingMilestone, workingLabs } from '../../game/features/cure/queries.ts';
+import { knowsTurning, pendingMilestone, workingLabs } from '../../game/features/cure/queries.ts';
 import type { BreakthroughId } from '../../game/features/cure/types.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
-import { barricadeCost } from '../../game/features/measures/queries.ts';
 import type { TeamId } from '../../game/features/measures/types.ts';
 import { ARMY, SQUADS } from '../../game/features/squads/config.ts';
 import { experience, isUnlocked, maxSquads, squadsInField, tierOpen, unlockCost } from '../../game/features/squads/queries.ts';
@@ -14,6 +12,7 @@ import { VIRUS } from '../../game/features/virus/config.ts';
 import { mutationProgress } from '../../game/features/virus/queries.ts';
 import { esc, percent, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
+import type { Order, Placement } from '../shell/placement.ts';
 
 const REFRESH_MS = 200;
 export type Tab = 'cure' | 'army' | 'virus';
@@ -40,8 +39,6 @@ export class CommandPanel {
   private readonly title: string;
   private tab: Tab = 'cure';
   private collapsed = false;
-  /** A hospital to bring into view in the Cure tab. */
-  private focusHospital: number | null = null;
   private refreshedAt = 0;
   private mutationsSeen = 0;
   private mutatedAt = -Infinity;
@@ -50,7 +47,10 @@ export class CommandPanel {
 
   private readonly side: HTMLElement;
 
-  constructor(root: HTMLElement, sim: Sim, selection: Selection, title: string) {
+  private readonly placement: Placement;
+
+  constructor(root: HTMLElement, sim: Sim, selection: Selection, title: string, placement: Placement) {
+    this.placement = placement;
     this.root = root;
     this.side = document.createElement('aside');
     this.side.className = 'game-ui panel command-side';
@@ -68,11 +68,10 @@ export class CommandPanel {
     });
   }
 
-  /** Brings a tab forward, opening the menu if it was folded away; a hospital to show in the Cure tab. */
-  open(tab: Tab, hospital: number | null = null): void {
+  /** Brings a tab forward, opening the menu if it was folded away. */
+  open(tab: Tab): void {
     this.tab = tab;
     this.collapsed = false;
-    this.focusHospital = hospital;
     this.refreshedAt = 0;
   }
 
@@ -81,17 +80,13 @@ export class CommandPanel {
     if (!b || (b as HTMLButtonElement).disabled) return;
     const d = b.dataset;
     const w = this.sim.world;
-    const district = this.selection.district;
     if (d.tab) this.tab = d.tab as Tab;
     if (d.open) this.open(d.open as Tab);
     if (d.fold !== undefined) this.collapsed = !this.collapsed;
     if (d.pick) this.sim.apply({ kind: 'breakthrough', id: d.pick as BreakthroughId });
-    if (d.lab) this.sim.apply({ kind: 'open-lab', shelter: Number(d.lab) });
-    if (d.board) this.sim.apply({ kind: 'board-up', shelter: Number(d.board) });
     if (d.unlock) this.sim.apply({ kind: 'unlock', id: d.unlock as UnlockId });
     if (d.behaviour) this.sim.apply({ kind: 'behaviour', squad: Number(d.of), mode: d.behaviour as Behaviour });
-    if (d.team && district !== null) this.sim.apply({ kind: 'team', district, team: d.team as TeamId });
-    if ((d.order === 'evacuate' || d.order === 'fortify' || d.order === 'strike') && district !== null) this.sim.apply({ kind: d.order, district });
+    if (d.arm) this.placement.arm(d.arm.startsWith('team:') ? { kind: 'team', team: d.arm.slice(5) as TeamId } : ({ kind: d.arm } as Order));
     if (d.fly) {
       const [x, y] = d.fly.split(',').map(Number);
       this.onFly(x, y);
@@ -105,8 +100,10 @@ export class CommandPanel {
       if (v) this.onFly(v.x, v.y);
       else if (l) this.onFly(l.stop.x, l.stop.y);
     }
-    if (d.squad) {
-      const s = w.squads.list.find((q) => q.id === Number(d.squad));
+    // Anywhere on a squad's card, its buttons included, looks at that squad.
+    const card = b.closest<HTMLElement>('[data-squad]');
+    if (card) {
+      const s = w.squads.list.find((q) => q.id === Number(card.dataset.squad));
       if (s) this.onSquad(s.id);
     }
     this.refreshedAt = 0;
@@ -149,10 +146,6 @@ export class CommandPanel {
     const side = this.tab === 'army' && !this.collapsed && w.squads.list.some((s) => !s.dead);
     this.side.hidden = !side;
     if (side) render(this.side, this.flyout());
-    if (this.focusHospital !== null && this.tab === 'cure') {
-      this.root.querySelector(`[data-hospital="${this.focusHospital}"]`)?.scrollIntoView({ block: 'nearest' });
-      this.focusHospital = null;
-    }
   }
 
   private cure(): string {
@@ -178,63 +171,37 @@ export class CommandPanel {
         return `<li class="${picked ? 'done' : reached ? 'now' : ''}"><em>${percent(m.at)}</em><div>${body}</div></li>`;
       })
       .join('');
-    const picked = this.selection.hospital !== null ? w.city.shelters[this.selection.hospital] : null;
-    const hospital = picked
-      ? `<h3>${esc(picked.name)}</h3>${this.lab(picked)}`
-      : `<p class="hint">${w.city.shelters.some((s) => s.kind === 'hospital') ? 'Click a hospital on the map to open a lab there.' : 'No hospitals on this map: samples cannot be studied.'}</p>`;
     return `<div class="cure-bar"><span class="bar"><i style="width:${percent(st.research)}"></i>${ticks}</span><b>${percent(st.research)}</b></div>
       <p class="muted">${Math.floor(st.samples)} samples waiting · ${workingLabs(w).length} of ${st.labs.length} labs working. Samples come from scientists sent to sick homes, cases testing isolates, and the dead put down.</p>
       <p class="muted">Turn estimates: ${knowsTurning(w) ? '<b class="good">known</b> (open a sick home to see)' : `${Math.floor(st.studied)} of ${CURE.knowTurningAfter} samples studied`}</p>
       <h3>Breakthroughs</h3>
       <ol class="track">${track}<li class="${st.research >= 1 ? 'done' : ''}"><em>100%</em><div><b>The cure</b><span>Rolls out to the worst-hit districts first</span></div></li></ol>
-      ${hospital}`;
-  }
-
-  private lab(s: Shelter): string {
-    const w = this.sim.world;
-    const auth = w.measures.authority;
-    const lab = isLab(w, s);
-    const stalled = lab ? labStatus(w, s) : null;
-    const status = s.overrun ? '<span class="danger">Overrun</span>' : lab ? (stalled ? `<span class="danger">Stalled: ${esc(stalled)}</span>` : '<span class="good">Lab working</span>') : '<span class="faint">No lab</span>';
-    const door = s.doors[0];
-    const at = `${w.grid.centreX(door)},${w.grid.centreY(door)}`;
-    const actions = s.overrun
-      ? ''
-      : `${lab ? '' : `<button class="mini" data-lab="${s.id}" ${auth < labCost(w) ? 'disabled' : ''}>Open a lab · ${labCost(w) || 'free'}</button>`}
-        <button class="mini" data-board="${s.id}" ${auth < MEASURES.hospitalBoardUp ? 'disabled' : ''} data-tip="Its doors hold out twice as long">Board up · ${MEASURES.hospitalBoardUp}</button>`;
-    return `<div class="card ${this.selection.hospital === s.id ? 'picked' : ''}" data-hospital="${s.id}">
-      <div class="card-head"><b data-fly="${at}" class="link">${esc(s.name)}</b><span>${esc(w.city.districts[s.district].name)}</span></div>
-      <div class="card-row">${status}<span class="muted">doors ${Math.ceil(s.hp)}/${s.maxHp}</span></div>
-      <div class="card-row">${actions}</div></div>`;
+      <p class="hint">More labs study faster: click a hospital on the map to open one.</p>`;
   }
 
   private army(): string {
     const w = this.sim.world;
     const auth = w.measures.authority;
     const xp = experience(w);
-    const id = this.selection.district;
     const full = squadsInField(w) >= maxSquads(w);
-    let orders: string;
-    if (id === null) orders = '<p class="muted">Select a district (or click one of the dead) to give orders there.</p>';
-    else {
-      const d = w.city.districts[id];
-      const a = MEASURES.actions;
-      const m = w.measures.byDistrict[id];
-      const f = barricadeCost(w, d);
-      const teams = TEAMS.map((t) => {
-        const spec = MEASURES.teams[t];
-        const locked = t === 'heli' && !isUnlocked(w, 'heli');
-        return `<button class="measure" data-team="${t}" ${locked || full || auth < spec.cost ? 'disabled' : ''} data-tip="${esc(spec.blurb)}"><b>${spec.name}</b><span>${locked ? 'Locked' : esc(spec.blurb)}</span><em>${locked ? '🔒' : spec.cost}</em></button>`;
-      }).join('');
-      orders = `<h3>Orders for ${esc(d.name)}</h3>
-        <p class="hint">Station a squad there: it hunts the dead anywhere in the district, and waits for them if there are none yet. You pay for how fast it gets there.${full ? ' <b class="warn">All squads are in the field.</b>' : ''}</p>
-        <div class="measures three">${teams}</div>
-        <div class="measures one">
-          <button class="measure wide" data-order="strike" ${!isUnlocked(w, 'strike') || auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}${isUnlocked(w, 'strike') ? '' : ' 🔒'}</b><span>${esc(a.strike.blurb)}<small class="trust-cost">Trust −${percent(a.strike.trust)} at once if people die</small></span><em>${a.strike.cost}</em></button>
-          <button class="measure wide" data-order="evacuate" ${m.evacuatingAt !== null || auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}<small class="trust-cost">Trust −${percent(a.evacuate.trust)} at once</small></span><em>${m.evacuatingAt !== null ? 'Evacuating…' : a.evacuate.cost}</em></button>
-          <button class="measure wide" data-order="fortify" ${f.cells === 0 || auth < f.cost ? 'disabled' : ''}><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)}${f.cells === 0 ? '' : `<small class="trust-cost">Trust −${percent(a.fortify.trust)} if people are inside</small>`}</span><em>${f.cells === 0 ? '✓' : f.cost}</em></button>
-        </div>`;
-    }
+    const a = MEASURES.actions;
+    const armed = (o: Order) => (this.placement.armed(o) ? 'pressed' : '');
+    const teams = TEAMS.map((t) => {
+      const spec = MEASURES.teams[t];
+      const locked = t === 'heli' && !isUnlocked(w, 'heli');
+      return `<button class="measure ${armed({ kind: 'team', team: t })}" data-arm="team:${t}" ${locked || full || auth < spec.cost ? 'disabled' : ''} data-tip="${esc(spec.blurb)}"><b>${spec.name}</b><span>${locked ? 'Locked' : esc(spec.blurb)}</span><em>${locked ? '🔒' : spec.cost}</em></button>`;
+    }).join('');
+    const orders = `<h3>Orders</h3>
+      <p class="hint">Pick an order, then click a district on the map (a spot, for a siren).${full ? ' <b class="warn">All squads are in the field.</b>' : ''}</p>
+      <h4>Station a squad</h4>
+      <p class="hint">It hunts the dead anywhere in the district, and waits for them if there are none yet. You pay for how fast it gets there.</p>
+      <div class="measures three">${teams}</div>
+      <div class="measures one">
+        <button class="measure wide ${armed({ kind: 'strike' })}" data-arm="strike" ${!isUnlocked(w, 'strike') || auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}${isUnlocked(w, 'strike') ? '' : ' 🔒'}</b><span>${esc(a.strike.blurb)}<small class="trust-cost">Trust −${percent(a.strike.trust)} at once if people die</small></span><em>${a.strike.cost}</em></button>
+        <button class="measure wide ${armed({ kind: 'evacuate' })}" data-arm="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}<small class="trust-cost">Trust −${percent(a.evacuate.trust)} at once</small></span><em>${a.evacuate.cost}</em></button>
+        <button class="measure wide ${armed({ kind: 'siren' })}" data-arm="siren" ${auth < a.siren.cost ? 'disabled' : ''}><b>${a.siren.name}</b><span>${esc(a.siren.blurb)}</span><em>${a.siren.cost}</em></button>
+        <button class="measure wide harsh ${armed({ kind: 'fortify' })}" data-arm="fortify"><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)}<small class="trust-cost">Trust falls hard for everyone shut inside, and a little everywhere</small></span><em>By length</em></button>
+      </div>`;
     const tiers = ARMY.tiers
       .map((tier, k) => {
         const open = tierOpen(w, k);
@@ -267,8 +234,8 @@ export class CommandPanel {
       .map((s, k) => {
         const mode = s.returning ? 'return' : s.hunt !== null ? 'hunt' : 'hold';
         const b = (m: Behaviour, name: string, tip: string) => `<button class="mini ${mode === m ? 'active' : ''}" data-behaviour="${m}" data-of="${s.id}" data-tip="${tip}">${name}</button>`;
-        return `<div class="card ${this.selection.squads.has(s.id) ? 'picked' : ''}">
-          <div class="card-head"><b class="link" data-squad="${s.id}">Squad ${k + 1} · ${MEASURES.teams[s.team].name.toLowerCase()}</b><span>${Math.ceil(s.hp)}/${max} hp</span></div>
+        return `<div class="card squad-card ${this.selection.squads.has(s.id) ? 'picked' : ''}" data-squad="${s.id}">
+          <div class="card-head"><b>Squad ${k + 1} · ${MEASURES.teams[s.team].name.toLowerCase()}</b><span>${Math.ceil(s.hp)}/${max} hp</span></div>
           <div class="card-row"><span class="muted">${esc(this.doing(s))}</span></div>
           <div class="card-row behaviours">${b('hunt', 'Hunt', 'Hunt the dead anywhere in the district it is in')}${b('hold', 'Hold here', 'Stay where it is and fire at whatever comes in range')}${b('return', 'Stand down', 'Back to the command post, freeing a place in the field')}</div></div>`;
       })
