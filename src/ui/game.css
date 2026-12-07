@@ -1056,6 +1056,12 @@ body:not(.playing) .district-labels {
   border-radius: 4px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
+.sample-bar.testing {
+  border-color: #ff8fa6;
+}
+.sample-bar.testing i {
+  background: #ff8fa6;
+}
 .sample-bar[hidden] {
   display: none;
 }

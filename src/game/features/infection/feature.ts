@@ -1,5 +1,6 @@
 import type { Feature } from '../../core/feature.ts';
 import type { World } from '../../core/world.ts';
+import { homesIn } from '../city/queries.ts';
 import type { District } from '../city/types.ts';
 import { cureMod, isCured } from '../cure/queries.ts';
 import { contactFactor, isCutOff } from '../measures/queries.ts';
@@ -28,6 +29,7 @@ export const infection: Feature = {
     w.infection = {
       byDistrict: w.city.districts.map(() => ({ turned: 0, found: 0, measured: 0, measuredAt: -1, spreadCarry: 0, sickCarry: 0 })),
       origin: { x: w.city.hq.x, y: w.city.hq.y, district: -1 },
+      reported: [],
     };
     seedPatientZero(w);
   },
@@ -120,15 +122,32 @@ function recover(here: Place[], dt: number): void {
   }
 }
 
-/** The first cases: a few people in one home away from the command post, some already sick and reported. */
+/**
+ * The first cases: a few people in one home away from the command post, some already sick, the rest
+ * hidden. Other households across the city call in sick too, with something else: they look the
+ * same until a sample is tested.
+ */
 function seedPatientZero(w: World): void {
   const hq = w.city.hq;
   const need = INFECTION.patientZeroSick + INFECTION.patientZeroHidden;
   const far = w.city.homes.filter((h) => h.residents >= need && Math.hypot(h.x - hq.x, h.y - hq.y) > 150);
   const home = far.length ? w.rng.pick(far) : w.city.homes.find((h) => h.residents > 0);
   if (!home) return;
-  bite(w, home, INFECTION.patientZeroSick);
+  home.residents -= INFECTION.patientZeroSick;
+  fallSick(w, home, INFECTION.patientZeroSick);
+  for (const i of home.ill) i.turnsAt = w.t + w.rng.range(...INFECTION.patientZeroTurnSeconds);
   infect(home, INFECTION.patientZeroHidden);
   w.infection.origin = { x: home.x, y: home.y, district: home.district };
-  w.say('outbreak', 'danger', `${INFECTION.patientZeroSick} people have fallen sick ${w.places.describe(home.x, home.y)} with something nobody recognises. There will be others.`, home, home.district);
+  const reported = [home];
+  const others = w.rng.shuffle(w.city.districts.filter((d) => d.id !== home.district));
+  for (const d of others) {
+    if (reported.length >= INFECTION.reportedHomes) break;
+    const candidates = homesIn(w, d).filter((h) => h.residents >= 2);
+    if (candidates.length === 0) continue;
+    const h = w.rng.pick(candidates);
+    h.suspect = Math.round(w.rng.range(...INFECTION.suspectSick));
+    reported.push(h);
+  }
+  w.infection.reported = reported.map((h) => h.id);
+  w.say('outbreak', 'danger', `${reported.length} households have called in sick with something nobody recognises. Send scientists to take samples: the hospital will find which is real.`);
 }

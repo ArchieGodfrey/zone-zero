@@ -5,7 +5,7 @@ export const POI_COLOR: Record<PoiKind, number> = {
   police: 0x4f7cff,
   fire: 0xff7a3d,
   school: 0xc9a227,
-  pharmacy: 0x3ec7a0,
+  pharmacy: 0x5a9fd6,
   supermarket: 0x9b6bff,
   hardware: 0xb08a5a,
   fuel: 0xe0604a,
@@ -29,9 +29,12 @@ export const WORLD = {
   treeTrunk: 0x4a3626,
 };
 
-/** Roof and wall materials; each building picks one of each from its index, so streets look varied. */
+/**
+ * Roof and wall materials; each building picks one of each from its index, so streets look varied.
+ * Nothing green or olive: green is how a confirmed sick home reads, so it must stand alone.
+ */
 export const MATERIALS = {
-  roofs: [0x8e4f3d, 0x6b7079, 0x9a8a6c, 0x7d5a47, 0x5d6b64, 0xa59c8b, 0x84483a, 0x737a82],
+  roofs: [0x8e4f3d, 0x6b7079, 0x9a8273, 0x7d5a47, 0x6e6266, 0xa59a94, 0x84483a, 0x737a82],
   walls: [0xc2ad8c, 0xa06e56, 0xcdc4b2, 0x958f86, 0xb48a6a, 0xd3c7ad],
 };
 

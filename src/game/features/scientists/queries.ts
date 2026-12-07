@@ -1,5 +1,7 @@
 import type { World } from '../../core/world.ts';
+import { confirmedIn } from '../city/queries.ts';
 import type { Home } from '../city/types.ts';
+import { wardTeamFor } from '../wards/queries.ts';
 import type { Scientist } from './types.ts';
 
 /** The scientist calling at a home, if one is due there and has not been yet. */
@@ -12,8 +14,16 @@ export const scientistNearby = (w: World, h: Home): Scientist | undefined =>
 
 export const wasSampled = (w: World, h: Home): boolean => w.scientists.sampled.has(h.id);
 
-/** A sick home nobody has acted on yet: no scientist due or been, no squad sent to clear it. */
+/**
+ * A home that wants something from you: confirmed sick nobody has sent a team for, or people unwell
+ * with something untested and no scientist due or samples being tested.
+ */
 export function awaitingAction(w: World, h: Home): boolean {
-  if (h.breached || h.ill.length === 0 || wasSampled(w, h)) return false;
-  return !scientistFor(w, h) && !w.squads.list.some((s) => !s.dead && s.clear === h.id);
+  if (h.breached || (h.ill.length === 0 && h.suspect === 0)) return false;
+  if (wardTeamFor(w, h) || w.squads.list.some((s) => !s.dead && s.clear === h.id)) return false;
+  if (confirmedIn(h) > 0) return true;
+  return !wasSampled(w, h) && !scientistFor(w, h);
 }
+
+/** Showing symptoms nobody has confirmed: the sick untested, and those with something else. */
+export const unwellIn = (h: Home): number => h.ill.length - confirmedIn(h) + h.suspect;

@@ -19,12 +19,14 @@ import { transport } from './features/transport/feature.ts';
 import { addStop, scientists, sendScientist } from './features/scientists/feature.ts';
 import { testing } from './features/testing/feature.ts';
 import { noise } from './features/noise/feature.ts';
+import { wards } from './features/wards/feature.ts';
+import { quarantineHome } from './features/wards/api.ts';
 
 /** Seconds of game time per tick: the sim always steps by this, whatever the frame rate. */
 export const TICK = 0.05;
 
 /** Set up in this order; ticked in this order (the city has no tick of its own). */
-const FEATURES: Feature[] = [city, noise, zombies, virus, cure, infection, measures, squads, scientists, transport, testing, campaign];
+const FEATURES: Feature[] = [city, noise, zombies, virus, cure, infection, measures, squads, wards, scientists, transport, testing, campaign];
 
 export type Action =
   | { kind: 'begin' }
@@ -43,7 +45,8 @@ export type Action =
   | { kind: 'breakthrough'; id: BreakthroughId }
   | { kind: 'unlock'; id: UnlockId }
   | { kind: 'behaviour'; squad: number; mode: Behaviour }
-  | { kind: 'terminate'; home: number };
+  | { kind: 'terminate'; home: number }
+  | { kind: 'quarantine-home'; home: number };
 
 export interface LoggedAction {
   tick: number;
@@ -124,6 +127,8 @@ export class Sim {
         return !!w.city.homes[action.home] && sendScientist(w, w.city.homes[action.home]);
       case 'terminate':
         return !!w.city.homes[action.home] && terminate(w, w.city.homes[action.home]);
+      case 'quarantine-home':
+        return !!w.city.homes[action.home] && quarantineHome(w, w.city.homes[action.home]);
     }
   }
 }

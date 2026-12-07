@@ -9,6 +9,8 @@ import type { Zombie } from '../zombies/types.ts';
 import { MEASURES } from '../measures/config.ts';
 import { clearHome } from '../measures/api.ts';
 import { driveTo } from '../transport/api.ts';
+import { admit, collect } from '../wards/api.ts';
+import { WARDS } from '../wards/config.ts';
 import { ARMY, SQUADS } from './config.ts';
 import { experience, isUnlocked, tierOf, tierOpen, unlockCost } from './queries.ts';
 import type { Behaviour, Squad, UnlockId } from './types.ts';
@@ -30,7 +32,8 @@ export const squads: Feature = {
         if (!s.transit && s.clear !== null) {
           clearHome(w, w.city.homes[s.clear]);
           s.clear = null;
-        }
+        } else if (!s.transit && s.collect !== null) collect(w, s);
+        else if (!s.transit && s.ward !== null) admit(w, s);
         continue;
       }
       const target = w.zombies.hash.nearest(s.x, s.y, SQUADS.range, (z) => !z.dead && clearLine(w.grid, s.x, s.y, z.x, z.y));
@@ -62,7 +65,8 @@ function travel(w: World, s: Squad, dt: number): void {
     if (s.returning) s.dead = true;
     return;
   }
-  const step = MEASURES.teams[s.team].speed * (s.team === 'car' && isUnlocked(w, 'rapid') ? ARMY.rapidSpeed : 1) * dt;
+  const lights = s.collect !== null || s.ward !== null;
+  const step = (lights ? WARDS.driveSpeed : MEASURES.teams[s.team].speed * (s.team === 'car' && isUnlocked(w, 'rapid') ? ARMY.rapidSpeed : 1)) * dt;
   const x = s.x;
   const y = s.y;
   if (s.team === 'heli') {

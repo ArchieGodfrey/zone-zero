@@ -34,6 +34,8 @@ export interface Home {
   infected: number;
   /** People inside who have fallen sick: everyone knows, and each turns at their own time. */
   ill: Illness[];
+  /** Of the residents, those unwell with something else: they look the same until a sample is tested. */
+  suspect: number;
   hp: number;
   maxHp: number;
   breached: boolean;

@@ -13,13 +13,18 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    - **Hidden:** the infected carry it unseen and pass it to the people they live with, and more
      weakly to the districts next door.
    - **Sick:** after a while they fall sick. Their symptoms show: they are **unwell** (amber),
-     not yet confirmed, and more contagious. A test confirms them. People bitten in plain sight,
-     and the first reported cases, are **known** (green) from the start and keep away from others.
+     not yet confirmed, and more contagious. A test confirms them. People bitten in plain sight
+     are **known** (green) from the start, and the known keep away from others.
      Each sick person has their own clock: when they fell sick, and when they will turn.
    - **Turned:** when their time comes they break out as zombies and bite whoever is with them.
 
-   The run opens with the clock stopped: a briefing is pinned over the first reported cases, and
-   the map can be explored freely until **Begin**, at the bottom in the middle, starts it (the
+   **The opening:** one household per district (up to eight) calls in sick with something nobody
+   recognises, all amber and alike. Only patient zero's has the virus (two sick, who hold on five
+   to six minutes, and three hidden); the rest are unwell with something else. Only a scientist's
+   samples, tested at the hospital, tell them apart.
+
+   The run opens with the clock stopped, the whole city in view: a briefing is pinned over the
+   middle of the map, and the map can be explored freely until **Begin**, at the bottom in the middle, starts it (the
    speed controls then take its place). It is 8am and the city is already up: people are out
    walking and driving from the first moment, caught partway through their trips. After that, a
    short grace period before anyone can turn gives time to set up.
@@ -45,9 +50,11 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    - Every vehicle routes on the real streets' centre lines, keeping to the left-hand lane.
    - Vehicles are small voxel models; zoomed out they become blocks (squares for cars, bars for
      buses and trains). A vehicle with someone visibly sick aboard carries a green marker.
-   - Homes with sick people in them are painted amber (unwell) or green (known). Those nobody
-     has acted on yet carry a bubble over the roof (`?` or `!`) that keeps its size on screen, so
-     they stand out more the further you zoom out; it goes once a scientist or a squad is sent.
+   - Homes with sick people in them are painted amber (unwell) or green (known). No ordinary roof
+     or wall is green or olive, so a sick home always stands out. Homes that want something from
+     you carry a bubble over the roof that keeps its size on screen, so they stand out more the
+     further you zoom out: an amber `?` for the untested, until a scientist is sent; a green `!`
+     for confirmed cases, until a quarantine team or a squad is sent.
      Clicking the bubble opens the home. When such homes are out of view, arrows at the edge of
      the view point towards them, one per direction with a count, and take you there.
    - A vehicle's colour is the health of who is aboard and nothing else: white, amber for the
@@ -137,21 +144,34 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
 6. **Sick homes have their own card**, pinned over the home on the map, so the district card can
    stay open beside it. Clicking a home with sick people in it (or its bubble) opens it; a
    healthy home selects its district and flies there. It shows how many are sick and for how long, and once the
-   labs have studied enough samples, how long until the first of them turns. Two actions:
+   labs have studied enough samples, how long until the first of them turns. What it offers
+   follows the case:
    - While a home is open, anyone on the way to it shows their route: a scientist's ambulance, a
      squad's drive. An action already taken shows as a button held down.
    - **Send a scientist (10):** drives from the nearest hospital (or the command post) in an
      ambulance — white with a red stripe, a roof cross and a light bar, driving twice as fast as
      other cars — always, even next door, and across open ground where no road reaches. They go
      inside to take samples while the ambulance waits at the door, with a bar over the house
-     filling as they work, then drive the samples back for the labs. Safe in the ambulance and
-     indoors, unless the dead break into the home while they are there. Each home is sampled
-     once: after a scientist has been in, it shows **Samples taken**, cannot be sent another and
-     its bubble goes.
+     filling as they work, then drive the samples back to the hospital. Safe in the ambulance and
+     indoors, unless the dead break into the home while they are there. Offered only before a case
+     is confirmed.
+   - **Testing at the hospital:** each home's samples are tested there, one home at a time (10 s
+     each), with a bar per home stacked over the hospital. Positive: the sick there are confirmed
+     and the home turns green; the samples go to the labs. Hidden carriers stay hidden until they
+     fall sick. Negative: it was something else, and the home is all clear. Until the result, the
+     home shows **Samples taken** and cannot be sent another scientist.
    - **Add a stop (4):** offered instead when a scientist already out has calls in the same
      district: they call here too. More samples per trip, but back at the hospital later.
-   - **Terminate (30):** a squad drives there and clears the house. Everyone inside dies, sick or
-     not, and trust in the district falls hard.
+   - **Quarantine (20), once confirmed, and the right call:** a team drives there with blue lights
+     at ambulance speed, takes the confirmed sick, and drives them to the nearest hospital, where
+     they are held. Trust in the district −4%. If a patient's time runs out on the way, they turn in
+     the car and the team of three turns with them. Each patient admitted gives the labs samples.
+     The more a hospital holds, the likelier an outbreak there, with the square of the patients
+     held (about 1% a minute for two, 6% for four, 30% for ten; the hospital card shows it). An
+     outbreak turns them all at the door and bites some of those sheltering inside. Patients in a
+     cured district recover.
+   - **Or terminate (30), once confirmed:** a squad drives there and clears the house. Everyone
+     inside dies, sick or not, and trust in the district falls 25%.
 7. **Research the cure at a hospital.** When the first samples come in, the camera flies right
    out over the whole city and a newspaper front page (*The Courier*) says so; every hospital has
    a large marker. Once you have picked one (or
@@ -195,7 +215,7 @@ src/
       world.ts             the state container: map, grid, clock, rng, events, one slot per feature
       feature.ts           the Feature interface: init(w), tick(w, dt)
       clock.ts events.ts rng.ts spatial.ts flowfield.ts pathfind.ts movement.ts places.ts types.ts
-    features/<name>/       city, noise, infection, virus, zombies, squads, scientists,
+    features/<name>/       city, noise, infection, virus, zombies, squads, wards, scientists,
                            transport, testing, measures, cure, campaign
       types.ts             the feature's state and entities
       config.ts            every tunable it uses

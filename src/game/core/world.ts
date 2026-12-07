@@ -12,6 +12,7 @@ import type { TransportState } from '../features/transport/types.ts';
 import type { ScientistsState } from '../features/scientists/types.ts';
 import type { TestingState } from '../features/testing/types.ts';
 import type { NoiseState } from '../features/noise/types.ts';
+import type { WardsState } from '../features/wards/types.ts';
 import { EventLog, type Severity } from './events.ts';
 import { PlaceIndex } from './places.ts';
 import { RoadGraph } from './roadgraph.ts';
@@ -50,6 +51,7 @@ export class World {
   scientists!: ScientistsState;
   testing!: TestingState;
   noise!: NoiseState;
+  wards!: WardsState;
 
   constructor(map: MapData, grid: Grid, seed: number) {
     this.map = map;

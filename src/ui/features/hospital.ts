@@ -1,5 +1,6 @@
 import type { Sim } from '../../game/sim.ts';
 import { isLab, labCost, labStatus } from '../../game/features/cure/queries.ts';
+import { heldAt, outbreakRisk } from '../../game/features/wards/queries.ts';
 import { esc, pinAbove, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
@@ -47,6 +48,12 @@ export class HospitalCard {
       } else
         body = `<p>Open a lab here? Labs turn samples into a cure${w.cure.labs.length ? ', and more of them study faster' : ''}.</p>
           <div class="actions"><button class="primary" data-open ${w.measures.authority < cost ? 'disabled' : ''}>Open a lab · ${cost || 'free'}</button><button data-close>Not now</button></div>`;
+      const held = heldAt(w, s);
+      const tests = w.scientists.testing.filter((d) => d.lab === s.id).length;
+      const ward =
+        (tests ? `<p class="muted">Testing samples from ${tests} ${tests === 1 ? 'home' : 'homes'}.</p>` : '') +
+        (held ? `<p class="${outbreakRisk(w, s) > 0.2 ? 'danger' : 'warn'}"><b>${held} in quarantine.</b> Chance of an outbreak here in the next minute: ${Math.round(outbreakRisk(w, s) * 100)}%, and rising with every patient.</p>` : '');
+      body = ward + body;
       render(
         this.root,
         `<header><h2>${esc(s.name)}</h2><button class="close" data-close aria-label="Close">×</button></header>

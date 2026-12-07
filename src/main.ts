@@ -33,7 +33,6 @@ import './ui/game.css';
 
 /** Frames slower than this are treated as this long, so a stall doesn't fast-forward the outbreak. */
 const MAX_FRAME_S = 0.25;
-const START_ZOOM = 1;
 
 async function main(): Promise<void> {
   const params = new URLSearchParams(location.search);
@@ -59,7 +58,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const w = sim.world;
   console.info(`map=${loaded.map.name} seed=${loaded.seed} (add &seed=${loaded.seed} to the URL to replay)`);
   const renderer = new Renderer(el('stage'), w);
-  renderer.focus(w.infection.origin.x, w.infection.origin.y, START_ZOOM);
+  renderer.fit();
   loading.hidden = true;
   document.body.classList.add('playing');
   installTooltips();
@@ -98,7 +97,6 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const overlays = new Overlays(sim, loaded.title, loaded.dailyKey);
   overlays.onRetry = () => (location.search === scenario() ? location.reload() : (location.search = scenario()));
   overlays.onMenu = () => (location.search = '');
-  overlays.onBegin = () => selection.selectDistrict(w.infection.origin.district);
   overlays.anchor = (x, y) => renderer.groundToScreen(x, y);
   toasts.onFocus = (x, y) => renderer.flyTo(x, y);
   toasts.onOpen = (kind) => {

@@ -19,6 +19,10 @@ describe('scientists', () => {
     const before = w.cure.samples;
     for (let t = 0; t < 600 && w.scientists.list.length > 0; t++) run(sim, 1);
     assert.equal(w.scientists.list.length, 0, 'back home');
+    assert.equal(w.scientists.testing.length, 1, 'the hospital tests them');
+    assert.ok(home.ill.every((i) => !i.confirmed), 'not confirmed until the result');
+    run(sim, SCIENTISTS.testSeconds + 1);
+    assert.ok(home.ill.every((i) => i.confirmed), 'positive: confirmed');
     assert.ok(w.scientists.delivered > 0);
     assert.ok(w.cure.samples > before, 'the labs have more samples');
   });
@@ -33,9 +37,25 @@ describe('scientists', () => {
     sim.apply({ kind: 'scientist', home: home.id });
     for (let t = 0; t < 600 && w.scientists.list.length > 0; t++) run(sim, 1);
     assert.equal(w.scientists.list.length, 0, 'back home');
-    assert.ok(!awaitingAction(w, home), 'no bubble once sampled');
+    assert.ok(!awaitingAction(w, home), 'no bubble while the samples are tested');
     assert.ok(!sim.apply({ kind: 'scientist', home: home.id }), 'no second scientist');
     assert.equal(w.scientists.list.length, 0);
+    run(sim, SCIENTISTS.testSeconds + 1);
+    assert.ok(awaitingAction(w, home), 'confirmed: now it wants a quarantine team');
+    assert.ok(!sim.apply({ kind: 'scientist', home: home.id }), 'and no scientist');
+  });
+
+  it('find the households unwell with something else: all clear, nothing to do', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const home = occupiedHome(w);
+    home.suspect = 2;
+    assert.ok(awaitingAction(w, home), 'they look the same as the sick');
+    sim.apply({ kind: 'scientist', home: home.id });
+    for (let t = 0; t < 600 && (w.scientists.list.length > 0 || w.scientists.testing.length > 0); t++) run(sim, 1);
+    assert.equal(home.suspect, 0, 'all clear');
+    assert.ok(!awaitingAction(w, home));
+    assert.equal(w.scientists.delivered, 0, 'nothing for the labs');
   });
 
   it('always drive, twice as fast as other cars, even next door', () => {
@@ -86,6 +106,9 @@ describe('scientists', () => {
     assert.ok(sim.apply({ kind: 'scientist-stop', scientist: s.id, home: homes[1].id }));
     assert.deepEqual(s.stops, [homes[0].id, homes[1].id]);
     for (let t = 0; t < 900 && w.scientists.list.length > 0; t++) run(sim, 1);
+    const [a, b] = w.scientists.testing;
+    assert.equal(b.from, a.until, 'one home tested at a time');
+    run(sim, 2 * SCIENTISTS.testSeconds + 1);
     assert.equal(w.scientists.delivered, 2 * 2 * 2, 'samples from both homes');
   });
 });

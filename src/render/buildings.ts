@@ -213,7 +213,7 @@ export function mix(a: number, b: number, t: number): number {
 function homeTint(h: Home): number {
   if (h.breached) return HOME_TINT.breached;
   if (h.ill.some((i) => i.confirmed)) return HOME_TINT.sick;
-  if (h.ill.length > 0) return HOME_TINT.unwell;
+  if (h.ill.length > 0 || h.suspect > 0) return HOME_TINT.unwell;
   if (h.residents + h.infected === 0) return HOME_TINT.empty;
   return HOME_TINT.occupied;
 }

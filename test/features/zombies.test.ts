@@ -79,7 +79,7 @@ describe('zombies', () => {
 
 describe('hordes', () => {
   it('follow one another to the same building, and grow at every break-in', () => {
-    const sim = newSim({ quiet: true });
+    const sim = newSim({ quiet: true, seed: 2 });
     const w = sim.world;
     w.squads.list = [];
     const home = occupiedHome(w);

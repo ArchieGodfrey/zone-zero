@@ -15,4 +15,6 @@ export interface InfectionState {
   byDistrict: DistrictInfection[];
   /** Where it started: the home of the first case. */
   origin: { x: number; y: number; district: number };
+  /** The households that called in sick at the start, patient zero's among them. */
+  reported: number[];
 }

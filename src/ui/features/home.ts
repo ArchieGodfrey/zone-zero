@@ -7,6 +7,9 @@ import { INFECTION } from '../../game/features/infection/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
 import { SCIENTISTS } from '../../game/features/scientists/config.ts';
 import { scientistFor, scientistNearby, wasSampled } from '../../game/features/scientists/queries.ts';
+import { nearestHospital } from '../../game/features/wards/api.ts';
+import { WARDS } from '../../game/features/wards/config.ts';
+import { wardTeamFor } from '../../game/features/wards/queries.ts';
 import { esc, pinAbove, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
@@ -40,6 +43,7 @@ export class HomePanel {
       if (b.dataset.scientist !== undefined) sim.apply({ kind: 'scientist', home: id });
       if (b.dataset.stop !== undefined) sim.apply({ kind: 'scientist-stop', scientist: Number(b.dataset.stop), home: id });
       if (b.dataset.terminate !== undefined) sim.apply({ kind: 'terminate', home: id });
+      if (b.dataset.quarantine !== undefined) sim.apply({ kind: 'quarantine-home', home: id });
       if (b.dataset.close !== undefined) selection.clear();
       this.refreshedAt = 0;
     });
@@ -67,47 +71,71 @@ export class HomePanel {
     const people = headcount(h);
     const sick = h.ill.length;
     const confirmed = confirmedIn(h);
-    const longest = sick ? Math.max(...h.ill.map((i) => w.t - i.since)) : 0;
+    const unwell = sick - confirmed + h.suspect;
+    const longest = sick ? Math.max(...h.ill.map((i) => w.t - i.since)) : h.suspect ? w.t : 0;
     // Nobody turns before the grace period ends, whatever their own clock says.
     const soonest = sick ? Math.max(Math.min(...h.ill.map((i) => i.turnsAt)), INFECTION.graceSeconds) - w.t : 0;
-    const turns = !sick
+    const turns = !sick && !h.suspect
       ? '<span class="muted">Nobody sick now</span>'
-      : knowsTurning(w)
+      : sick && knowsTurning(w)
         ? `<b class="${soonest < 20 ? 'danger' : 'warn'}">First in ~${duration(soonest)}</b>`
         : `<span class="muted">Unknown: the labs need to study more samples (${Math.floor(w.cure.studied)} of ${CURE.knowTurningAfter})</span>`;
-    const coming = scientistFor(w, h);
-    const nearby = coming ? undefined : scientistNearby(w, h);
-    const clearing = w.squads.list.some((s) => !s.dead && s.clear === h.id);
     const gone = h.breached || people === 0;
-    let scientist: string;
-    if (coming) {
-      const k = coming.stops.indexOf(h.id) - coming.stop;
-      const state = coming.phase === 'sampling' && k === 0 ? 'Taking samples here' : k === 0 ? 'On the way here' : `Calling here after ${k} more ${k === 1 ? 'stop' : 'stops'}`;
-      scientist = `<button class="measure wide pressed" disabled><b>Scientist sent</b><span>${state}</span><em>✓</em></button>`;
-    } else if (wasSampled(w, h)) {
-      scientist = `<button class="measure wide pressed" disabled><b>Samples taken</b><span>A scientist has been in: each home is sampled once</span><em>✓</em></button>`;
-    } else {
-      const send = `<button class="measure wide ${nearby ? '' : 'primary-measure'}" data-scientist ${gone || auth < SCIENTISTS.cost ? 'disabled' : ''}><b>${nearby ? 'Send another scientist' : 'Send a scientist'}</b><span>Drives from the nearest hospital by ambulance, goes in to take samples and drives them back. Safe inside unless the dead break in.</span><em>${SCIENTISTS.cost}</em></button>`;
-      const stop = nearby
-        ? `<button class="measure wide primary-measure" data-stop="${nearby.id}" ${gone || auth < SCIENTISTS.stopCost ? 'disabled' : ''}><b>Add a stop</b><span>The scientist already out in ${esc(d.name)} calls here too (${nearby.stops.length - nearby.stop} ${nearby.stops.length - nearby.stop === 1 ? 'call' : 'calls'} left): more samples, but back at the hospital later.</span><em>${SCIENTISTS.stopCost}</em></button>`
-        : '';
-      scientist = stop + send;
-    }
+    const trustCost = (share: number) => `<small class="trust-cost">Trust in ${esc(d.name)} −${Math.round(share * 100)}%</small>`;
+    const team = wardTeamFor(w, h);
+    const clearing = w.squads.list.some((s) => !s.dead && s.clear === h.id);
     const terminate = clearing
       ? `<button class="measure wide pressed harsh" disabled><b>${MEASURES.terminate.name} ordered</b><span>A squad is on its way to clear it</span><em>✓</em></button>`
-      : `<button class="measure wide harsh" data-terminate ${gone || auth < MEASURES.terminate.cost ? 'disabled' : ''}><b>${MEASURES.terminate.name}</b><span>A squad clears the house: everyone inside dies, sick or not.<small class="trust-cost">Trust in ${esc(d.name)} −${Math.round(MEASURES.terminate.trust * 100)}% at once</small></span><em>${MEASURES.terminate.cost}</em></button>`;
+      : `<button class="measure wide harsh" data-terminate ${gone || auth < MEASURES.terminate.cost ? 'disabled' : ''}><b>Or terminate</b><span>A squad clears the house: everyone inside dies, sick or not.${trustCost(MEASURES.terminate.trust)}</span><em>${MEASURES.terminate.cost}</em></button>`;
+    let actions: string;
+    if (team) {
+      const n = team.patients.length;
+      const state = team.collect !== null ? 'On the way here' : `Driving ${n} ${n === 1 ? 'patient' : 'patients'} to ${esc(w.city.shelters[team.ward ?? 0]?.name ?? 'hospital')}`;
+      actions = `<button class="measure wide pressed" disabled><b>Quarantine team sent</b><span>${state}</span><em>✓</em></button>`;
+    } else if (confirmed && !clearing) {
+      const hospital = nearestHospital(w, h);
+      actions = `<button class="measure wide primary-measure" data-quarantine ${gone || !hospital || auth < WARDS.cost ? 'disabled' : ''}><b>Quarantine</b><span>A team takes the ${confirmed === 1 ? 'confirmed case' : `${confirmed} confirmed cases`} to ${esc(hospital?.name ?? 'a hospital')} and holds them there. If one turns on the way, the team turns too.${trustCost(WARDS.trust)}</span><em>${WARDS.cost}</em></button>${terminate}`;
+    } else if (clearing) {
+      actions = terminate;
+    } else {
+      actions = this.scientist(h, gone);
+    }
     const title = confirmed ? 'A sick household' : 'An unwell household';
     return `<header><h2>${title}</h2><button class="close" data-close aria-label="Close">×</button></header>
       <p class="muted">${esc(capital(w.places.describe(h.x, h.y)))}, ${esc(d.name)}</p>
       <dl>
         <dt>Confirmed sick</dt><dd class="${confirmed ? 'confirmed' : ''}">${confirmed}</dd>
-        <dt>Unwell, untested</dt><dd class="${sick - confirmed ? 'unwell' : ''}">${sick - confirmed}</dd>
+        <dt>Unwell, untested</dt><dd class="${unwell ? 'unwell' : ''}">${unwell}</dd>
         <dt>Living here</dt><dd>${people}</dd>
-        <dt>Sick for</dt><dd>${sick ? duration(longest) : '–'}</dd>
+        <dt>Sick for</dt><dd>${sick || h.suspect ? duration(longest) : '–'}</dd>
         <dt>Turns</dt><dd>${turns}</dd>
       </dl>
       <div class="measures one">
-        ${h.breached ? '<p class="danger"><b>Broken into.</b> Nobody is left here.</p>' : `${scientist}${terminate}`}
+        ${h.breached ? '<p class="danger"><b>Broken into.</b> Nobody is left here.</p>' : actions}
       </div>`;
+  }
+
+  /** Before a case is confirmed: send a scientist for samples, or see how far along they are. */
+  private scientist(h: Home, gone: boolean): string {
+    const w = this.sim.world;
+    const d = w.city.districts[h.district];
+    const auth = w.measures.authority;
+    const coming = scientistFor(w, h);
+    if (coming) {
+      const k = coming.stops.indexOf(h.id) - coming.stop;
+      const state = coming.phase === 'sampling' && k === 0 ? 'Taking samples here' : k === 0 ? 'On the way here' : `Calling here after ${k} more ${k === 1 ? 'stop' : 'stops'}`;
+      return `<button class="measure wide pressed" disabled><b>Scientist sent</b><span>${state}</span><em>✓</em></button>`;
+    }
+    if (wasSampled(w, h)) {
+      const test = w.scientists.testing.find((t) => t.home === h.id);
+      const state = !test ? 'On the way to the hospital to be tested' : w.t < test.from ? 'Queued for testing at the hospital' : `Being tested at the hospital: ${Math.round(((w.t - test.from) / (test.until - test.from)) * 100)}%`;
+      return `<button class="measure wide pressed" disabled><b>Samples taken</b><span>${state}</span><em>✓</em></button>`;
+    }
+    const nearby = scientistNearby(w, h);
+    const send = `<button class="measure wide ${nearby ? '' : 'primary-measure'}" data-scientist ${gone || auth < SCIENTISTS.cost ? 'disabled' : ''}><b>${nearby ? 'Send another scientist' : 'Send a scientist'}</b><span>Drives from the nearest hospital by ambulance, takes samples inside and brings them back to be tested: only a test says whether it is the virus.</span><em>${SCIENTISTS.cost}</em></button>`;
+    const stop = nearby
+      ? `<button class="measure wide primary-measure" data-stop="${nearby.id}" ${gone || auth < SCIENTISTS.stopCost ? 'disabled' : ''}><b>Add a stop</b><span>The scientist already out in ${esc(d.name)} calls here too (${nearby.stops.length - nearby.stop} ${nearby.stops.length - nearby.stop === 1 ? 'call' : 'calls'} left): more samples, but back at the hospital later.</span><em>${SCIENTISTS.stopCost}</em></button>`
+      : '';
+    return stop + send;
   }
 }

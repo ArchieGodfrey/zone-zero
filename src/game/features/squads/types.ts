@@ -1,4 +1,5 @@
 import type { Body, Point } from '../../core/types.ts';
+import type { Illness } from '../city/types.ts';
 import type { TeamId } from '../measures/types.ts';
 
 export interface Squad extends Body {
@@ -24,6 +25,12 @@ export interface Squad extends Body {
   returning: boolean;
   /** A home it was ordered to clear once there, by id. */
   clear: number | null;
+  /** A home whose confirmed sick it was sent to take into quarantine, by id. */
+  collect: number | null;
+  /** Confirmed sick it carries to a hospital, the home they came from, and the hospital (shelter id). */
+  patients: Illness[];
+  collectedFrom: number | null;
+  ward: number | null;
 }
 
 export interface Shot {

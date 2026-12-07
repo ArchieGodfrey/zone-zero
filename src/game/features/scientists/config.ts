@@ -11,4 +11,6 @@ export const SCIENTISTS = {
   perSick: 2,
   fromHidden: 1,
   maxSamples: 8,
+  /** Testing one home's samples at the hospital; a hospital tests one home's at a time. */
+  testSeconds: 10,
 } as const;

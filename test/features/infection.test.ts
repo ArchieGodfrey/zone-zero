@@ -8,14 +8,20 @@ import { fallSick } from '../../src/game/features/infection/api.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
 
 describe('infection', () => {
-  it('starts with a few people sick in one home, reported, and more hidden', () => {
+  it('starts with households across the city calling in sick, only one of them with the virus', () => {
     const w = newSim().world;
     const home = w.city.homes.find((h) => h.ill.length > 0);
     assert.ok(home);
     assert.equal(home.ill.length, INFECTION.patientZeroSick);
     assert.equal(home.infected, INFECTION.patientZeroHidden);
+    assert.ok(home.ill.every((i) => !i.confirmed), 'nobody knows which is real');
     const d = w.city.districts[home.district];
-    assert.equal(reported(w, d).sick, INFECTION.patientZeroSick, 'the sick are reported');
+    assert.equal(reported(w, d).sick, 0);
+    assert.equal(reported(w, d).unwell, INFECTION.patientZeroSick, 'the sick are reported unwell');
+    const others = w.infection.reported.filter((id) => id !== home.id).map((id) => w.city.homes[id]);
+    assert.equal(w.infection.reported.length, Math.min(INFECTION.reportedHomes, w.city.districts.length));
+    assert.ok(others.every((h) => h.suspect > 0 && h.ill.length === 0 && h.infected === 0), 'the rest have something else');
+    assert.equal(new Set(w.infection.reported.map((id) => w.city.homes[id].district)).size, w.infection.reported.length, 'one a district');
     assert.equal(w.zombies.list.length, 0, 'nobody has turned yet');
     assert.ok(INFECTION.graceSeconds > 0, 'and nobody will for a while');
     assert.ok(w.events.entries.some((e) => e.kind === 'outbreak'));

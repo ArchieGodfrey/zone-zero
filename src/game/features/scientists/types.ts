@@ -19,6 +19,26 @@ export interface Scientist extends Body {
   from: number;
   until: number;
   samples: number;
+  /** The hospital they drive from and back to, or -1 for the command post. */
+  lab: number;
+  /** What each home visited gave, for the hospital to test. */
+  taken: Taken[];
+}
+
+export interface Taken {
+  home: number;
+  samples: number;
+  /** Whether the samples carry the virus: the hospital's test will say so. */
+  positive: boolean;
+}
+
+/** One home's samples being tested at a hospital: queued behind the others there, then a result. */
+export interface Diagnosis extends Taken {
+  lab: number;
+  x: number;
+  y: number;
+  from: number;
+  until: number;
 }
 
 export interface ScientistsState {
@@ -26,6 +46,7 @@ export interface ScientistsState {
   /** Samples scientists have brought back. */
   delivered: number;
   lost: number;
-  /** Homes a scientist has been inside: each is sampled once. */
+  /** Homes sampled whose result is not in yet: each is sampled once. */
   sampled: Set<number>;
+  testing: Diagnosis[];
 }

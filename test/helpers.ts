@@ -11,6 +11,7 @@ export function newSim({ seed = 1, quiet = false, outskirts = false, railway = f
   if (quiet) for (const h of sim.world.city.homes) {
     h.infected = 0;
     h.ill = [];
+    h.suspect = 0;
   }
   return sim;
 }

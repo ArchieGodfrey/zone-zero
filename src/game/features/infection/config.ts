@@ -18,6 +18,12 @@ export const INFECTION = {
   /** The first cases, in one home: some already sick and reported, the rest hidden. */
   patientZeroSick: 2,
   patientZeroHidden: 3,
+  /** Patient zero's sick hold on this long: time to sample, test, and send a team. */
+  patientZeroTurnSeconds: [300, 360] as [number, number],
+  /** Households that call in sick at the start, one a district up to this many: only one has it. */
+  reportedHomes: 8,
+  /** People unwell with something else in each of the others. */
+  suspectSick: [1, 2] as [number, number],
   /** A test result is only trusted for this long. */
   measurementSeconds: 60,
 } as const;

@@ -36,8 +36,13 @@ describe('squads', () => {
     const home = w.city.homes.find((h) => h.district === d.id) as (typeof w.city.homes)[number];
     const z = spawnZombie(w, w.grid.centreX(home.doors[0]), w.grid.centreY(home.doors[0]));
     z.speed = 0;
+    const at = { x: z.x, y: z.y };
     assert.ok(sim.apply({ kind: 'team', district: d.id, team: 'car' }));
-    run(sim, 300);
+    // Held where it stands: even a still zombie is nudged along when stuck.
+    for (let t = 0; t < 300 && !z.dead; t++) {
+      Object.assign(z, at);
+      run(sim, 1);
+    }
     assert.ok(z.dead, 'the team found it');
   });
 });

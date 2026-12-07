@@ -1,5 +1,5 @@
 import type { World } from '../../core/world.ts';
-import { peopleIn } from '../city/queries.ts';
+import { homesIn, peopleIn } from '../city/queries.ts';
 import type { District } from '../city/types.ts';
 import { liveZombies } from '../zombies/api.ts';
 import { INFECTION } from './config.ts';
@@ -18,7 +18,7 @@ export function reported(w: World, d: District): { sick: number; unwell: number;
   const s = w.infection.byDistrict[d.id];
   const fresh = s.measuredAt >= 0 && w.t - s.measuredAt <= INFECTION.measurementSeconds;
   const p = peopleIn(w, d);
-  return { sick: p.confirmed, unwell: p.sick - p.confirmed, turned: s.turned, cases: p.confirmed + s.turned + s.found, share: fresh ? s.measured : null };
+  return { sick: p.confirmed, unwell: p.sick - p.confirmed + homesIn(w, d).reduce((n, h) => n + (h.breached ? 0 : h.suspect), 0), turned: s.turned, cases: p.confirmed + s.turned + s.found, share: fresh ? s.measured : null };
 }
 
 /**

@@ -4,7 +4,7 @@ import { everyone } from '../../game/features/campaign/queries.ts';
 import { el, esc, percent } from '../dom.ts';
 import { recordScore } from '../records.ts';
 
-/** The briefing pinned over the first cases before the run, and the report when it ends. */
+/** The briefing pinned over the city before the run, and the report when it ends. */
 export class Overlays {
   private readonly sim: Sim;
   private ended = false;
@@ -15,11 +15,10 @@ export class Overlays {
   constructor(sim: Sim, title: string, dailyKey: string | undefined) {
     this.sim = sim;
     const w = sim.world;
-    const origin = w.infection.origin;
-    const where = w.city.districts[origin.district]?.name ?? 'the city';
+    const n = w.infection.reported.length;
     el('brief-pop').innerHTML = `<span class="kicker">${esc(title)} · An outbreak</span>
-      <p>People have fallen sick <b>${esc(w.places.describe(origin.x, origin.y))}</b>, in ${esc(where)}, with something nobody recognises. There will be others nobody knows about yet.</p>
-      <p>Look around first: the districts, the stations, the hospitals. Get a cure out before it takes ${percent(CAMPAIGN.loseShare)} of the city.</p>
+      <p><b>${n} households</b> across the city have called in sick with something nobody recognises. Only one of them has it, and there will be others nobody knows about yet.</p>
+      <p>Send scientists to take samples (the <b>?</b> over each home): the hospital tests them. Once a case is confirmed, send a team to take it into quarantine before it turns. Get a cure out before it takes ${percent(CAMPAIGN.loseShare)} of the city.</p>
       <p class="muted">Press <b>Begin</b> at the bottom when you are ready.</p>`;
     el('begin').addEventListener('click', () => this.begin());
     el('end').addEventListener('click', (e) => {
@@ -48,14 +47,13 @@ export class Overlays {
     this.onBegin();
   }
 
-  /** Screen position of a point on the ground, for pinning the briefing over the first cases. */
+  /** Screen position of a point on the ground, for pinning the briefing over the city. */
   anchor: (x: number, y: number) => { x: number; y: number } = (x, y) => ({ x, y });
 
   update(): void {
     const w = this.sim.world;
     if (w.status === 'briefing') {
-      const o = w.infection.origin;
-      const p = this.anchor(o.x, o.y);
+      const p = this.anchor(w.map.size / 2, w.map.size / 2);
       const pop = el('brief-pop');
       pop.style.left = `${p.x}px`;
       pop.style.top = `${p.y}px`;

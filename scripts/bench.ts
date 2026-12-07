@@ -16,6 +16,7 @@ import { scientists } from '../src/game/features/scientists/feature.ts';
 import { transport } from '../src/game/features/transport/feature.ts';
 import { testing } from '../src/game/features/testing/feature.ts';
 import { campaign } from '../src/game/features/campaign/feature.ts';
+import { wards } from '../src/game/features/wards/feature.ts';
 import { buildGrid } from '../src/map/grid.ts';
 import type { MapData } from '../src/map/types.ts';
 
@@ -31,7 +32,7 @@ const { values } = parseArgs({
   },
 });
 
-const FEATURES: Feature[] = [city, noise, zombies, virus, cure, infection, measures, squads, scientists, transport, testing, campaign];
+const FEATURES: Feature[] = [city, noise, zombies, virus, cure, infection, measures, squads, wards, scientists, transport, testing, campaign];
 const spent = new Map<string, number>();
 const worstBy = new Map<string, { ms: number; at: number }>();
 for (const f of FEATURES) {
