@@ -1,17 +1,16 @@
 import type { Feature } from '../../core/feature.ts';
 import type { World } from '../../core/world.ts';
-import { homesIn } from '../city/queries.ts';
-import type { District } from '../city/types.ts';
+import { headcount, homesIn } from '../city/queries.ts';
+import type { District, Home } from '../city/types.ts';
 import { cureMod, isCured } from '../cure/queries.ts';
 import { contactFactor, isCutOff } from '../measures/queries.ts';
 import { borderFactor } from '../testing/queries.ts';
 import { virusMod } from '../virus/queries.ts';
-import { spawnZombie } from '../zombies/api.ts';
+import { flee, spawnZombie } from '../zombies/api.ts';
 import { bite, fallSick, healthyOf, infect, isOpen, placesByDistrict, weightedPick, type Place } from './api.ts';
 import { INFECTION } from './config.ts';
 
 interface Count {
-  healthy: number;
   /** Carriers who mix with others: the hidden infected, and the sick counted heavier. */
   spreaders: number;
   hidden: number;
@@ -19,9 +18,9 @@ interface Count {
 }
 
 /**
- * The outbreak, in three stages: the infected carry it unseen and pass it to those they live
- * alongside (and, more weakly, to the districts next door); then they fall sick, which everyone
- * sees; then they turn, break out as zombies and bite whoever is with them.
+ * The outbreak, in three stages: the infected carry it unseen and pass it to those they live with
+ * and the streets around them, so it creeps outward from where it starts; then they fall sick,
+ * which everyone sees; then they turn, break out as zombies and bite whoever is with them.
  */
 export const infection: Feature = {
   name: 'infection',
@@ -45,12 +44,13 @@ export const infection: Feature = {
         continue;
       }
       const c = counts[d.id];
-      s.spreadCarry += pressure(w, d, counts, rate) * dt;
+      s.spreadCarry += rate * contactFactor(w, d) * c.spreaders * dt;
       while (s.spreadCarry >= 1) {
         s.spreadCarry -= 1;
-        const p = weightedPick(w, here, healthyOf);
-        if (!p) break;
-        infect(p, 1);
+        const from = weightedPick(w, here, spreadersOf);
+        if (!from) break;
+        const met = contact(w, from, here);
+        if (met && w.rng.next() * headcount(met) < healthyOf(met)) infect(met, 1);
       }
       s.sickCarry += (c.hidden * dt) / (INFECTION.incubationSeconds * virusMod(w, 'incubation'));
       while (s.sickCarry >= 1) {
@@ -69,31 +69,87 @@ export const infection: Feature = {
   },
 };
 
-/** New infections a second in a district: from its own carriers, and those next door unless a border holds. */
-function pressure(w: World, d: District, counts: Count[], rate: number): number {
-  const c = counts[d.id];
-  const people = c.healthy + c.spreaders;
-  let p = people > 0 ? (rate * contactFactor(w, d) * c.spreaders * c.healthy) / people : 0;
-  if (isCutOff(w, d)) return p;
-  for (const id of d.neighbours) {
-    const nb = w.city.districts[id];
-    if (isCutOff(w, nb) || isCured(w, nb)) continue;
-    const o = counts[id];
-    const theirs = o.healthy + o.spreaders;
-    if (theirs > 0) p += (INFECTION.crossShare * borderFactor(w, d, nb) * rate * contactFactor(w, nb) * o.spreaders * c.healthy) / theirs;
+/** How many a place's carriers count for in spreading it: the hidden, and the sick counted heavier. */
+function spreadersOf(p: Place): number {
+  if (!isOpen(p)) return 0;
+  let n = p.infected;
+  for (const i of p.ill) n += INFECTION.sickContagion * (i.confirmed ? INFECTION.isolatedContagion : 1);
+  return n;
+}
+
+/**
+ * Who a carrier from `from` meets: mostly the people they live with and those a street or two away,
+ * across a district border only if neither side is cut off; now and then anyone in their district.
+ */
+function contact(w: World, from: Place, district: Place[]): Place | undefined {
+  if (w.rng.next() < INFECTION.farContact) return weightedPick(w, district, (p) => (isOpen(p) ? headcount(p) : 0));
+  const near = nearby(w);
+  const d = w.city.districts[from.district];
+  const shut = isCutOff(w, d);
+  const range = INFECTION.contactRangeM;
+  const bx = Math.floor(from.x / near.size);
+  const by = Math.floor(from.y / near.size);
+  const reach = Math.ceil((range * INFECTION.contactReach) / near.size);
+  const found: Place[] = [];
+  const weights: number[] = [];
+  let total = 0;
+  for (let y = by - reach; y <= by + reach; y++) {
+    for (let x = bx - reach; x <= bx + reach; x++) {
+      for (const p of near.buckets.get(x * BUCKET_KEY + y) ?? []) {
+        if (!isOpen(p)) continue;
+        let k = headcount(p) * Math.exp(-Math.hypot(p.x - from.x, p.y - from.y) / range);
+        if (p === from) k *= INFECTION.householdContact;
+        if (p.district !== from.district) {
+          const other = w.city.districts[p.district];
+          if (shut || isCutOff(w, other) || isCured(w, other)) continue;
+          k *= borderFactor(w, other, d) * contactFactor(w, other);
+        }
+        if (k <= 0) continue;
+        found.push(p);
+        weights.push(k);
+        total += k;
+      }
+    }
   }
-  return p;
+  let r = w.rng.next() * total;
+  for (let i = 0; i < found.length; i++) {
+    r -= weights[i];
+    if (r < 0) return found[i];
+  }
+  return undefined;
+}
+
+const BUCKET_KEY = 1 << 16;
+
+interface Nearby {
+  size: number;
+  buckets: Map<number, Place[]>;
+}
+
+/** Every home and shelter by square of the map, for finding who lives near whom: built once a city. */
+const NEARBY = new WeakMap<object, Nearby>();
+function nearby(w: World): Nearby {
+  let n = NEARBY.get(w.city);
+  if (n) return n;
+  const size = INFECTION.contactRangeM;
+  const buckets = new Map<number, Place[]>();
+  for (const p of [...w.city.homes, ...w.city.shelters]) {
+    const key = Math.floor(p.x / size) * BUCKET_KEY + Math.floor(p.y / size);
+    const list = buckets.get(key);
+    if (list) list.push(p);
+    else buckets.set(key, [p]);
+  }
+  n = { size, buckets };
+  NEARBY.set(w.city, n);
+  return n;
 }
 
 function count(here: Place[]): Count {
-  const c: Count = { healthy: 0, spreaders: 0, hidden: 0, sick: 0 };
+  const c: Count = { spreaders: 0, hidden: 0, sick: 0 };
   for (const p of here) {
     c.hidden += p.infected;
     c.sick += p.ill.length;
-    if (!isOpen(p)) continue;
-    c.healthy += healthyOf(p);
-    for (const i of p.ill) c.spreaders += INFECTION.sickContagion * (i.confirmed ? INFECTION.isolatedContagion : 1);
-    c.spreaders += p.infected;
+    c.spreaders += spreadersOf(p);
   }
   return c;
 }
@@ -106,7 +162,22 @@ function turn(w: World, d: District, p: Place): void {
   w.infection.byDistrict[d.id].turned++;
   const door = p.doors[0];
   spawnZombie(w, w.grid.centreX(door), w.grid.centreY(door));
-  if (isOpen(p)) bite(w, p, Math.round(healthyOf(p) * INFECTION.housemateBite * cureMod(w, 'housemateBite')));
+  if (!isOpen(p)) return;
+  bite(w, p, Math.round(healthyOf(p) * INFECTION.housemateBite * cureMod(w, 'housemateBite')));
+  if ('residents' in p) wreck(w, p);
+}
+
+/**
+ * An outbreak at home leaves it in ruins: whoever was not bitten runs for a shelter, and anyone who
+ * cannot get to one is caught. Carriers nobody knew about are trapped in the rubble with the sick.
+ */
+function wreck(w: World, h: Home): void {
+  const fled = flee(w, h, h.residents, h.district);
+  h.residents -= fled;
+  bite(w, h, h.residents);
+  h.breached = true;
+  h.suspect = 0;
+  w.note('breach', `Someone turned at home ${w.places.describe(h.x, h.y)}: the house is wrecked`, h, h.district);
 }
 
 function recover(here: Place[], dt: number): void {

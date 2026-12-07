@@ -40,8 +40,8 @@ function material(kind: Kind): SpriteMaterial {
 }
 
 /**
- * A bubble over every home that wants something from you and has not had it: amber for the
- * unwell nobody has confirmed, green for known cases. It goes once a scientist or a squad is sent.
+ * A bubble over every home that wants something from you and has not had it: green for the
+ * unwell nobody has confirmed, red for known cases. It goes once a scientist or a squad is sent.
  * Clicking one opens that home.
  */
 export class Bubbles {

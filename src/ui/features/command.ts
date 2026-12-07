@@ -39,6 +39,8 @@ export class CommandPanel {
   private readonly title: string;
   private tab: Tab = 'cure';
   private collapsed = false;
+  /** Lists beside the menu folded down to their heading. */
+  private readonly folded = new Set<string>();
   private refreshedAt = 0;
   private mutationsSeen = 0;
   private mutatedAt = -Infinity;
@@ -83,6 +85,10 @@ export class CommandPanel {
     if (d.tab) this.tab = d.tab as Tab;
     if (d.open) this.open(d.open as Tab);
     if (d.fold !== undefined) this.collapsed = !this.collapsed;
+    if (d.foldList) {
+      if (this.folded.has(d.foldList)) this.folded.delete(d.foldList);
+      else this.folded.add(d.foldList);
+    }
     if (d.pick) this.sim.apply({ kind: 'breakthrough', id: d.pick as BreakthroughId });
     if (d.unlock) this.sim.apply({ kind: 'unlock', id: d.unlock as UnlockId });
     if (d.behaviour) this.sim.apply({ kind: 'behaviour', squad: Number(d.of), mode: d.behaviour as Behaviour });
@@ -91,6 +97,8 @@ export class CommandPanel {
       const [x, y] = d.fly.split(',').map(Number);
       this.onFly(x, y);
     }
+    // A scientist on their way: open the home they are going to, which shows the way they are taking.
+    if (d.home) this.selection.selectHome(Number(d.home));
     if (d.line) {
       const k = Number(d.line);
       this.selection.selectLine(k);
@@ -143,9 +151,9 @@ export class CommandPanel {
         <button class="close" data-fold aria-label="Fold away to the left">◂</button></header>
       <nav class="tabs big">${tabs}</nav>${body}`,
     );
-    const side = this.tab === 'army' && !this.collapsed && w.squads.list.some((s) => !s.dead);
-    this.side.hidden = !side;
-    if (side) render(this.side, this.flyout());
+    const out = this.flyout();
+    this.side.hidden = out === '';
+    if (out) render(this.side, out);
   }
 
   private cure(): string {
@@ -225,12 +233,51 @@ export class CommandPanel {
       <h3>Unlocks</h3><ol class="track">${tiers}</ol>`;
   }
 
-  /** Beside the Army tab: every squad in the field, what it is doing, and how it should behave. */
+  /** Beside the menu: everyone out in the city, squads and scientists, each list folding to its heading. */
   private flyout(): string {
+    const w = this.sim.world;
+    const squads = w.squads.list.some((s) => !s.dead) ? this.squadList() : '';
+    const scientists = w.scientists.list.some((s) => !s.dead) ? this.scientistList() : '';
+    return squads + scientists;
+  }
+
+  private heading(key: string, title: string): string {
+    const open = !this.folded.has(key);
+    return `<button class="list-head ${open ? 'open' : ''}" data-fold-list="${key}" aria-expanded="${open}"><span>${title}</span><b>${open ? '▾' : '▸'}</b></button>`;
+  }
+
+  /** Every scientist out: where they are going, how far through sampling, and what they bring back. */
+  private scientistList(): string {
+    const w = this.sim.world;
+    const out = w.scientists.list.filter((s) => !s.dead);
+    const head = this.heading('scientists', `Scientists out · ${out.length}`);
+    if (this.folded.has('scientists')) return head;
+    return `${head}${out
+      .map((s, k) => {
+        const base = s.lab >= 0 ? w.city.shelters[s.lab]?.name ?? 'hospital' : 'the command post';
+        const home = w.city.homes[s.stops[Math.min(s.stop, s.stops.length - 1)]];
+        const stops = s.stops.length > 1 ? ` · stop ${Math.min(s.stop + 1, s.stops.length)} of ${s.stops.length}` : '';
+        const doing =
+          s.phase === 'back'
+            ? `bringing samples from ${s.taken.length} ${s.taken.length === 1 ? 'home' : 'homes'} back to ${base} for testing`
+            : s.phase === 'sampling'
+              ? `taking samples ${w.places.describe(home.x, home.y)}: ${percent(Math.min(1, (w.t - s.from) / Math.max(0.01, s.until - s.from)))}`
+              : `driving to a home ${w.places.describe(home.x, home.y)}`;
+        return `<div class="card squad-card scientist-card ${this.selection.home === home.id ? 'picked' : ''}" data-fly="${s.x},${s.y}" data-home="${s.phase === 'back' ? '' : home.id}">
+          <div class="card-head"><b>Scientist ${k + 1}</b></div>
+          <div class="card-row"><span class="muted">${esc(doing)}${stops}</span></div></div>`;
+      })
+      .join('')}`;
+  }
+
+  /** Every squad in the field, what it is doing, and how it should behave. */
+  private squadList(): string {
     const w = this.sim.world;
     const squads = w.squads.list.filter((s) => !s.dead);
     const max = SQUADS.hp * (isUnlocked(w, 'armour') ? ARMY.armourHp : 1);
-    return `<h3>In the field · ${squads.length} of ${maxSquads(w)}</h3>${squads
+    const head = this.heading('squads', `In the field · ${squads.length} of ${maxSquads(w)}`);
+    if (this.folded.has('squads')) return head;
+    return `${head}${squads
       .map((s, k) => {
         const mode = s.returning ? 'return' : s.hunt !== null ? 'hunt' : 'hold';
         const b = (m: Behaviour, name: string, tip: string) => `<button class="mini ${mode === m ? 'active' : ''}" data-behaviour="${m}" data-of="${s.id}" data-tip="${tip}">${name}</button>`;
@@ -245,6 +292,11 @@ export class CommandPanel {
   private doing(s: Squad): string {
     const w = this.sim.world;
     if (s.clear !== null) return 'on the way to clear a home';
+    if (s.collect !== null) return 'on the way to take a household into quarantine';
+    if (s.ward !== null) {
+      const n = s.patients.length + s.carriers + s.household;
+      return `driving ${n} ${n === 1 ? 'person' : 'people'} to quarantine at ${w.city.shelters[s.ward]?.name ?? 'hospital'}`;
+    }
     if (s.returning) return 'standing down, heading back';
     if (s.hunt !== null) return `${s.transit ? 'heading to' : 'hunting in'} ${w.city.districts[s.hunt].name}`;
     return s.transit ? 'on the move' : `holding ${w.places.describe(s.post.x, s.post.y)}`;

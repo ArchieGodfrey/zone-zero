@@ -526,10 +526,10 @@ body:not(.playing) .district-labels {
 }
 
 .panel dd.unwell {
-  color: #ffb340;
+  color: #6cff5a;
 }
 .panel dd.confirmed {
-  color: #b8f03a;
+  color: #ff4a3a;
 }
 
 .auto-lift {
@@ -557,6 +557,50 @@ body:not(.playing) .district-labels {
 .chip.active {
   border-color: var(--accent);
   color: var(--text);
+}
+
+/* Folded away: a slim tab on the right edge, the district's name running down it. */
+.panel.minimised {
+  width: 44px;
+  padding: 0;
+  overflow: visible;
+}
+.panel .head-buttons {
+  display: flex;
+  gap: 6px;
+}
+.game-ui .rail-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+}
+.rail-tab span {
+  writing-mode: vertical-rl;
+  font: 700 15px var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.rail-tab b {
+  color: var(--accent);
+}
+.rail-tab .flag {
+  font-style: normal;
+  font: 700 12px var(--font);
+  min-width: 20px;
+  padding: 2px 4px;
+  border-radius: 10px;
+  color: #0e100f;
+}
+.rail-tab .flag.unwell {
+  background: #6cff5a;
+}
+.rail-tab .flag.confirmed {
+  background: #ff4a3a;
 }
 
 /* --- Command menu (left) --- */
@@ -794,6 +838,28 @@ body:not(.playing) .district-labels {
 .panel.command-side[hidden] {
   display: none;
 }
+.game-ui .list-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  margin: 4px 0 6px;
+  padding: 6px 8px;
+  font: 600 12px var(--font);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.game-ui .list-head + .list-head,
+.game-ui .card + .list-head {
+  margin-top: 12px;
+}
+.game-ui .list-head b {
+  color: var(--accent);
+}
+.scientist-card .card-head b {
+  color: #5fe0d0;
+}
 .behaviours {
   justify-content: flex-start;
 }
@@ -992,10 +1058,10 @@ body:not(.playing) .district-labels {
 }
 
 .map-card dd.unwell {
-  color: #ffb340;
+  color: #6cff5a;
 }
 .map-card dd.confirmed {
-  color: #b8f03a;
+  color: #ff4a3a;
 }
 .map-card dd.warn {
   color: var(--warn);

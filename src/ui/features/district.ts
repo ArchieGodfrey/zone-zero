@@ -29,6 +29,8 @@ export class DistrictPanel {
   private readonly sim: Sim;
   private readonly selection: Selection;
   private refreshedAt = 0;
+  /** Folded to a tab on the right edge: it stays folded as other districts are picked. */
+  private minimised = false;
 
   constructor(root: HTMLElement, sim: Sim, selection: Selection) {
     this.root = root;
@@ -48,6 +50,7 @@ export class DistrictPanel {
       if (d.autolift) sim.apply({ kind: 'auto-lift', district, measure: d.autolift as MeasureId, below: Number(d.below) });
       if (d.measure) sim.apply({ kind: 'measure', district, measure: d.measure as MeasureId, on: d.on === '1' });
       if (d.close !== undefined) selection.clear();
+      if (d.minimise !== undefined) this.minimised = !this.minimised;
       this.refreshedAt = 0;
     });
   }
@@ -59,7 +62,15 @@ export class DistrictPanel {
     const now = performance.now();
     if (now - this.refreshedAt < REFRESH_MS) return;
     this.refreshedAt = now;
-    render(this.root, this.html(this.sim.world.city.districts[id]));
+    const d = this.sim.world.city.districts[id];
+    this.root.classList.toggle('minimised', this.minimised);
+    if (this.minimised) {
+      const r = reported(this.sim.world, d);
+      const flag = r.sick ? `<i class="flag confirmed">${r.sick}</i>` : r.unwell ? `<i class="flag unwell">${r.unwell}</i>` : '';
+      render(this.root, `<button class="rail-tab" data-minimise aria-label="Open the district card" data-tip="Open the district card">${flag}<span>${esc(d.name)}</span><b>◂</b></button>`);
+      return;
+    }
+    render(this.root, this.html(d));
   }
 
   private html(d: District): string {
@@ -72,7 +83,7 @@ export class DistrictPanel {
       : r.share === null
         ? '<span class="muted">Untested: hidden cases unknown</span>'
         : `<b class="${r.share > CURE.controlBelow ? 'danger' : 'good'}">${percent(r.share)} infected</b> <span class="muted">(tested)</span>`;
-    return `<header><h2>${esc(d.name)}</h2><button class="close" data-close aria-label="Close">×</button></header>
+    return `<header><h2>${esc(d.name)}</h2><span class="head-buttons"><button class="close" data-minimise aria-label="Fold away to the right" data-tip="Fold away to the right">▸</button><button class="close" data-close aria-label="Close">×</button></span></header>
       <dl>
         <dt>Confirmed sick</dt><dd class="${r.sick ? 'confirmed' : ''}" data-tip="Known cases: testing isolates them when they come in">${r.sick}</dd>
         <dt>Unwell, untested</dt><dd class="${r.unwell ? 'unwell' : ''}" data-tip="Showing symptoms nobody has confirmed: testing will">${r.unwell}</dd>

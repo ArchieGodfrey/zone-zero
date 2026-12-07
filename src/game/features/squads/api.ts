@@ -26,6 +26,8 @@ export function createSquad(w: World, post: Point, hunt: number | null = null, t
     clear: null,
     collect: null,
     patients: [],
+    carriers: 0,
+    household: 0,
     collectedFrom: null,
     ward: null,
     returning: false,

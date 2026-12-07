@@ -89,8 +89,8 @@ export class HomePanel {
       : `<button class="measure wide harsh" data-terminate ${gone || auth < MEASURES.terminate.cost ? 'disabled' : ''}><b>Or terminate</b><span>A squad clears the house: everyone inside dies, sick or not.${trustCost(MEASURES.terminate.trust)}</span><em>${MEASURES.terminate.cost}</em></button>`;
     let actions: string;
     if (team) {
-      const n = team.patients.length;
-      const state = team.collect !== null ? 'On the way here' : `Driving ${n} ${n === 1 ? 'patient' : 'patients'} to ${esc(w.city.shelters[team.ward ?? 0]?.name ?? 'hospital')}`;
+      const n = team.patients.length + team.carriers + team.household;
+      const state = team.collect !== null ? 'On the way here' : `Driving ${n} ${n === 1 ? 'person' : 'people'} to ${esc(w.city.shelters[team.ward ?? 0]?.name ?? 'hospital')}`;
       actions = `<button class="measure wide pressed" disabled><b>Quarantine team sent</b><span>${state}</span><em>✓</em></button>`;
     } else if (confirmed && !clearing) {
       const hospital = nearestHospital(w, h);
@@ -111,7 +111,7 @@ export class HomePanel {
         <dt>Turns</dt><dd>${turns}</dd>
       </dl>
       <div class="measures one">
-        ${h.breached ? '<p class="danger"><b>Broken into.</b> Nobody is left here.</p>' : actions}
+        ${h.breached ? '<p class="danger"><b>Wrecked.</b> The dead got loose here: only the bitten are left in the ruins.</p>' : actions}
       </div>`;
   }
 

@@ -344,8 +344,8 @@ export class Renderer {
       const picked = selected !== null && (e.a === selected || e.b === selected);
       const aimed = aim !== null && (e.a === aim || e.b === aim);
       const colour = aimed ? COLOR.hq : red ? COLOR.quarantine : picked ? COLOR.accent : 0xffffff;
-      const width = aimed ? 6 * px : red ? 4 * px : picked ? 6 * px : Math.max(0.6, 1.2 * px);
-      s.segment(e.x0, e.y0, e.x1, e.y1, 0.27, width, colour, aimed || red || picked ? 0.9 : 0.4);
+      const width = aimed ? 6 * px : red ? 4 * px : picked ? 7 * px : Math.max(0.6, 1.2 * px);
+      s.segment(e.x0, e.y0, e.x1, e.y1, 0.27, width, colour, picked && !red && !aimed ? 1 : aimed || red ? 0.9 : 0.4);
     }
     s.end();
   }
@@ -388,11 +388,16 @@ export class Renderer {
       // Calls still to come before this one, as straight hops from door to door.
       const later = s.stops.slice(s.stop + 1, s.stops.indexOf(home) + 1).map((id) => [w.city.homes[id].x, w.city.homes[id].y] as Pt);
       const pts: Pt[] = [[s.x, s.y], ...leg, ...later];
-      if (pts.length > 1) overhead.line(pts, 0.4, Math.max(1.5, 3 * px), COLOR.scientist, 0.9, false, false);
+      if (pts.length > 1) overhead.line(pts, 0.45, Math.max(2, 4 * px), COLOR.scientist, 1, false, false);
       marks.ring(s.x, s.y, 5, 0.3, 2.5 * px, COLOR.scientist, 0.95, 20);
     }
     for (const q of w.squads.list) {
-      if (q.dead || q.clear !== home) continue;
+      if (q.dead || (q.clear !== home && q.collect !== home)) continue;
+      const pts: Pt[] = [[q.x, q.y]];
+      if (q.route) for (let k = q.at; k < q.route.length; k++) pts.push([q.route[k].x, q.route[k].y]);
+      else if (q.path) for (let k = q.pathAt; k < q.path.length; k++) pts.push([w.grid.centreX(q.path[k]), w.grid.centreY(q.path[k])]);
+      else pts.push([w.city.homes[home].x, w.city.homes[home].y]);
+      overhead.line(pts, 0.45, Math.max(2, 4 * px), COLOR.squad, 1, false, false);
       marks.ring(q.x, q.y, 6, 0.3, 2.5 * px, COLOR.squad, 0.95, 20);
     }
   }

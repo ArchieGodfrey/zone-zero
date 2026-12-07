@@ -285,7 +285,8 @@ function arrive(w: World): void {
   const line = open.includes(chosen) ? chosen : open.reduce((a, b) => (Math.hypot(b.stop.x - chosen.stop.x, b.stop.y - chosen.stop.y) < Math.hypot(a.stop.x - chosen.stop.x, a.stop.y - chosen.stop.y) ? b : a));
   const d = w.city.districts[line.district];
   if (line !== chosen) w.say('arrival', 'info', `${chosen.name} is under quarantine: the passengers came in at ${line.name} instead`, line.stop, d.id);
-  const share = Math.min(spec.maxShare, (spec.infectedShare + (spec.sharePerMinute * w.t) / 60) * virusMod(w, 'contact'));
+  const since = w.t - spec.cleanSeconds;
+  const share = since < 0 ? 0 : Math.min(spec.maxShare, (spec.infectedShare + (spec.sharePerMinute * since) / 60) * virusMod(w, 'contact'));
   const n = Math.round(w.rng.range(...spec.passengers));
   const load: Load = { healthy: 0, infected: 0, ill: [] };
   for (let k = 0; k < n; k++) {

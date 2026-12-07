@@ -24,7 +24,7 @@ const ROAD_ORDER: RoadKind[] = ['path', 'local', 'minor', 'major'];
 const OVERLAY_Z = 0.05;
 const SHADOW_OPACITY = 0.32;
 /** The UI's accent yellow, washed over the district that is picked, on top of its own wash. */
-const SELECT_FILL: Rgba = [(COLOR.accent >> 16) & 0xff, (COLOR.accent >> 8) & 0xff, COLOR.accent & 0xff, 80];
+const SELECT_FILL: Rgba = [(COLOR.accent >> 16) & 0xff, (COLOR.accent >> 8) & 0xff, COLOR.accent & 0xff, 110];
 const NIGHT_GROUND = new Color(0x6a78a0);
 const WHITE = new Color(0xffffff);
 

@@ -13,7 +13,9 @@ export const TRANSPORT = {
     firstAt: 75,
     everySeconds: [55, 85] as [number, number],
     passengers: [10, 20] as [number, number],
-    /** Share of passengers infected without knowing it: rising by the minute, and with the virus's spread. */
+    /** Nobody coming in carries it at first: it starts in the city, in one district. */
+    cleanSeconds: 480,
+    /** Share of passengers infected without knowing it after that: rising by the minute, and with the virus's spread. */
     infectedShare: 0.04,
     sharePerMinute: 0.008,
     maxShare: 0.3,

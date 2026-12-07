@@ -27,8 +27,11 @@ export interface Squad extends Body {
   clear: number | null;
   /** A home whose confirmed sick it was sent to take into quarantine, by id. */
   collect: number | null;
-  /** Confirmed sick it carries to a hospital, the home they came from, and the hospital (shelter id). */
+  /** The sick it carries to a hospital, the home they came from, and the hospital (shelter id). */
   patients: Illness[];
+  /** The rest of that household with them: those carrying it unseen, and the well. */
+  carriers: number;
+  household: number;
   collectedFrom: number | null;
   ward: number | null;
 }

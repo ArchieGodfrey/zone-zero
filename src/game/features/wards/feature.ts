@@ -38,15 +38,17 @@ export const wards: Feature = {
 };
 
 function turnInTheCar(w: World, s: Squad): void {
-  const n = s.patients.length + WARDS.crew;
+  const n = s.patients.length + s.carriers + s.household + WARDS.crew;
   for (let i = 0; i < n; i++) spawnZombie(w, s.x + w.rng.range(-1.5, 1.5), s.y + w.rng.range(-1.5, 1.5));
   const cell = w.grid.cellAt(s.x, s.y);
   const district = cell >= 0 ? w.city.districtOf[cell] : -1;
   if (district >= 0) w.infection.byDistrict[district].turned += n;
   s.dead = true;
   s.patients = [];
+  s.carriers = 0;
+  s.household = 0;
   w.wards.teamsLost++;
-  w.say('squad', 'danger', `A patient turned in the back of a quarantine car ${w.places.describe(s.x, s.y)}: the team turned with them`, s, district >= 0 ? district : undefined);
+  w.say('squad', 'danger', `A patient turned in the back of a quarantine car ${w.places.describe(s.x, s.y)}: everyone aboard turned with them`, s, district >= 0 ? district : undefined);
 }
 
 function breakOut(w: World, id: number): void {

@@ -40,6 +40,20 @@ describe('quarantine teams', () => {
     assert.equal(held, 2, 'held at a hospital');
   });
 
+  it('take the whole household, catching anyone carrying it unseen', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const home = confirmedHome(sim, 1);
+    home.infected = 2;
+    const well = home.residents;
+    assert.ok(well > 0);
+    sim.apply({ kind: 'quarantine-home', home: home.id });
+    for (let t = 0; t < 600 && w.wards.admitted === 0 && w.wards.teamsLost === 0; t++) run(sim, 1);
+    assert.equal(home.residents + home.infected + home.ill.length, 0, 'nobody left at home');
+    assert.equal(w.wards.admitted, 3, 'the sick and the carriers are held');
+    assert.ok(w.events.entries.some((e) => e.text.startsWith('Caught early')));
+  });
+
   it('cannot take the unwell nobody has confirmed', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
@@ -58,10 +72,11 @@ describe('quarantine teams', () => {
     for (let t = 0; t < 600 && team.patients.length === 0; t++) run(sim, 0.5);
     assert.equal(team.patients.length, 1, 'picked up');
     team.patients[0].turnsAt = w.t;
+    const aboard = 1 + team.carriers + team.household + WARDS.crew;
     const before = w.zombies.list.length;
     run(sim, 0.1);
     assert.ok(team.dead, 'the team is lost');
-    assert.equal(w.zombies.list.length - before, 1 + WARDS.crew, 'patient and crew turn');
+    assert.equal(w.zombies.list.length - before, aboard, 'everyone aboard turns');
     assert.equal(w.wards.teamsLost, 1);
   });
 

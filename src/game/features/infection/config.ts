@@ -1,10 +1,16 @@
 export const INFECTION = {
-  /** New infections a second, per infected person, among the healthy they live alongside (at full contact). */
+  /** People met a second by each carrier (at full contact); those who were healthy catch it. */
   contactRate: 0.005,
   /** The sick cough and wander: each counts as this many hidden carriers for spread. */
   sickContagion: 1.2,
-  /** Share of a district's contact that reaches each neighbouring district. */
-  crossShare: 0.12,
+  /** How far contact reaches: someone this far off is met a third as often as a next-door neighbour. */
+  contactRangeM: 60,
+  /** Nobody beyond this many ranges is met, except by the far contact below. */
+  contactReach: 3,
+  /** How much more often carriers meet the people they live with than a neighbour. */
+  householdContact: 3,
+  /** Share of contact with anyone at all in the district: shops, work, the bus. */
+  farContact: 0.04,
   /** Mean seconds from infection to falling sick, unseen. */
   incubationSeconds: 90,
   /** How contagious a known case is, keeping away from others at home, against one nobody has confirmed. */

@@ -3,10 +3,10 @@ import { clearLine, distance, moveToward, walkPath } from '../../core/movement.t
 import { findPath } from '../../core/pathfind.ts';
 import { SpatialHash } from '../../core/spatial.ts';
 import type { World } from '../../core/world.ts';
-import { hasRoom, headcount } from '../city/queries.ts';
+import { headcount } from '../city/queries.ts';
 import { fallSick } from '../infection/api.ts';
 import { virusMod } from '../virus/queries.ts';
-import { spawnZombie } from './api.ts';
+import { flee, spawnZombie } from './api.ts';
 import type { Building } from '../city/types.ts';
 import { isCutOff, perimeterOf } from '../measures/queries.ts';
 import { NOISE } from '../noise/config.ts';
@@ -275,24 +275,6 @@ function strike(w: World, b: Building): void {
     b.shelter.occupants = 0;
     w.say('breach', 'danger', `${b.shelter.name} has been overrun`, p, p.district);
   }
-}
-
-/**
- * Sends people fleeing a break-in to the nearest shelters with room that they can get to: inside a
- * cut-off district, only its own. Returns how many got there.
- */
-function flee(w: World, from: { x: number; y: number }, n: number, district: number): number {
-  let left = n;
-  const shut = isCutOff(w, w.city.districts[district]);
-  const reachable = (s: { district: number }) => (shut ? s.district === district : s.district === district || !isCutOff(w, w.city.districts[s.district]));
-  const open = w.city.shelters.filter((s) => hasRoom(s) && reachable(s)).sort((a, b) => distance(a, from) - distance(b, from));
-  for (const s of open) {
-    if (left <= 0) break;
-    const k = Math.min(left, s.capacity - headcount(s));
-    s.occupants += k;
-    left -= k;
-  }
-  return n - left;
 }
 
 function route(w: World, from: number, to: number): number[] {

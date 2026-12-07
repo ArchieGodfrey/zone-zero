@@ -10,17 +10,24 @@ Earlier designs (a district-by-district city builder, then tower defence) are in
 One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everything else is live.
 
 1. **The infection spreads in three stages.**
-   - **Hidden:** the infected carry it unseen and pass it to the people they live with, and more
-     weakly to the districts next door.
-   - **Sick:** after a while they fall sick. Their symptoms show: they are **unwell** (amber),
+   - **Hidden:** the infected carry it unseen and pass it on to the people they meet: three times
+     as often the people they live with, then their neighbours, fading with distance (a third as
+     often 60 m away, nobody beyond 180 m), across a district border only if neither side is cut
+     off. Now and then (4%) they meet anyone in their district. So it creeps outward from where it
+     starts, and a household quarantined early takes it all with them.
+   - **Sick:** after a while they fall sick. Their symptoms show: they are **unwell** (green),
      not yet confirmed, and more contagious. A test confirms them. People bitten in plain sight
-     are **known** (green) from the start, and the known keep away from others.
+     are **known** (red) from the start, and the known keep away from others.
      Each sick person has their own clock: when they fell sick, and when they will turn.
    - **Turned:** when their time comes they break out as zombies and bite whoever is with them.
+     At home, that wrecks the house: the rest run for a shelter (anyone who cannot reach one is
+     bitten), and it is left as rubble in its own footprint, stubs of wall and heaped masonry. A
+     home the dead break into is wrecked the same way.
 
    **The opening:** one household per district (up to eight) calls in sick with something nobody
-   recognises, all amber and alike. Only patient zero's has the virus (two sick, who hold on five
-   to six minutes, and three hidden); the rest are unwell with something else. Only a scientist's
+   recognises, all green and alike. Only patient zero's has the virus (two sick, who hold on five
+   to six minutes, and three hidden, the only carriers in the city at first: nobody coming in by
+   bus or train carries it for the first eight minutes); the rest are unwell with something else. Only a scientist's
    samples, tested at the hospital, tell them apart.
 
    The run opens with the clock stopped, the whole city in view: a briefing is pinned over the
@@ -43,25 +50,27 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    - **By bus and train, from outside:** every minute or so a train comes in along the real
      railway to a real station (out of a tunnel mouth where the track goes underground), or
      passengers come up out of an underground station. Cities with too few stations get buses in
-     along the main roads from the edge of the map. Some passengers carry the infection without
-     knowing, more as time goes on and as the virus spreads more easily. They go to the homes
+     along the main roads from the edge of the map. After the first eight minutes some passengers carry the infection
+     without knowing, more as time goes on and as the virus spreads more easily. They go to the homes
      near the stop. A quarantined stop sends them on to the nearest open one; with every stop
      quarantined, they are turned away.
    - Every vehicle routes on the real streets' centre lines, keeping to the left-hand lane.
    - Vehicles are small voxel models; zoomed out they become blocks (squares for cars, bars for
-     buses and trains). A vehicle with someone visibly sick aboard carries a green marker.
-   - Homes with sick people in them are painted amber (unwell) or green (known). No ordinary roof
-     or wall is green or olive, so a sick home always stands out. Homes that want something from
+     buses and trains). A vehicle with someone visibly sick aboard carries a green marker (red for a known case).
+   - Homes with sick people in them are painted green (unwell) or red (known). No ordinary roof
+     or wall is green, olive or bright red, so a sick home always stands out. Homes that want something from
      you carry a bubble over the roof that keeps its size on screen, so they stand out more the
-     further you zoom out: an amber `?` for the untested, until a scientist is sent; a green `!`
+     further you zoom out: a green `?` for the untested, until a scientist is sent; a red `!`
      for confirmed cases, until a quarantine team or a squad is sent.
      Clicking the bubble opens the home. When such homes are out of view, arrows at the edge of
      the view point towards them, one per direction with a count, and take you there.
-   - A vehicle's colour is the health of who is aboard and nothing else: white, amber for the
-     unwell, green for known cases.
+   - A vehicle's colour is the health of who is aboard and nothing else: white, green for the
+     unwell, red for known cases.
 3. **You respond, district by district.** Click a district's sign, any building in it, or anywhere
-   on its ground: the district takes a faint fill across the land, and clicking the sign or the
-   ground flies the camera in to centre it. Its card, on the right, shows
+   on its ground: its border turns the accent yellow and the district takes a faint yellow fill
+   across the land, and clicking the sign or the ground flies the camera in to centre it. Its
+   card, on the right, folds away to a tab on the right edge (the district's name, with its count
+   of sick) and back. The card shows
    the sick, the turned, the tested infection and trust, and its
    **standing measures**. They are free to start and cost authority while they run:
 
@@ -120,10 +129,13 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      trust it will take. Field experience buys
      **unlocks**, in three tiers where taking anything in one opens the next: body armour or
      another squad (three to start; can be taken again); rapid response or helicopters;
-     marksmen or air strikes. Beside the tab, a list of every squad in the field, what it is
+     marksmen or air strikes. Beside the menu, on any tab, a list of every squad in the field, what it is
      doing (clicking anywhere on one selects it and flies there), and its behaviour: **hunt** the dead across its district, **hold** where it stands,
-     or **stand down** back to the command post, freeing its place. Clicking one of the dead on
-     the map selects its district and opens this tab.
+     or **stand down** back to the command post, freeing its place. Under it, every scientist
+     out: where they are going, how far through sampling, and the samples they carry; clicking
+     one flies there and opens the home they are going to. Each list folds to its heading.
+     Opening a home shows the way any scientist or team coming to it is taking. Clicking one of
+     the dead on the map selects its district and opens this tab.
    - **Virus**: its mutations and what each does, progress to the next, and the ways in from
      outside: picking one draws its route and rings any bus or train on it, with the way it has
      left to go.
@@ -157,15 +169,16 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      is confirmed.
    - **Testing at the hospital:** each home's samples are tested there, one home at a time (10 s
      each), with a bar per home stacked over the hospital. Positive: the sick there are confirmed
-     and the home turns green; the samples go to the labs. Hidden carriers stay hidden until they
+     and the home turns red; the samples go to the labs. Hidden carriers stay hidden until they
      fall sick. Negative: it was something else, and the home is all clear. Until the result, the
      home shows **Samples taken** and cannot be sent another scientist.
    - **Add a stop (4):** offered instead when a scientist already out has calls in the same
      district: they call here too. More samples per trip, but back at the hospital later.
    - **Quarantine (20), once confirmed, and the right call:** a team drives there with blue lights
-     at ambulance speed, takes the confirmed sick, and drives them to the nearest hospital, where
-     they are held. Trust in the district −4%. If a patient's time runs out on the way, they turn in
-     the car and the team of three turns with them. Each patient admitted gives the labs samples.
+     at ambulance speed, takes the whole household (the sick, anyone carrying it unseen, and the
+     well), and drives them to the nearest hospital: the sick and the carriers are held there, the
+     well wait on its other wards. Carriers caught this way are reported (*Caught early*). Trust in the district −4%. If a patient's time runs out on the way, they turn in
+     the car and everyone aboard, the team of three included, turns with them. Each patient admitted gives the labs samples.
      The more a hospital holds, the likelier an outbreak there, with the square of the patients
      held (about 1% a minute for two, 6% for four, 30% for ten; the hospital card shows it). An
      outbreak turns them all at the door and bites some of those sheltering inside. Patients in a
@@ -185,7 +198,7 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    first.
 
 **How it looks.** The city fades into haze at the map's edge. Zoomed out, everyone is a counter
-on the map: white dots for people, larger pulsing amber dots for the unwell and green for known
+on the map: white dots for people, larger pulsing green dots for the unwell and red for known
 cases, red dots for the dead, blue darts for squads. A red haze
 spreads over the ground wherever the dead gather. Up close they become figures: the dead hunched
 and lurching, the sick slumped, squads in a wedge; teams sent by car or helicopter

@@ -39,7 +39,10 @@ export function quarantineHome(w: World, h: Home): boolean {
   return true;
 }
 
-/** At the door: the confirmed sick go in the car, and it drives for the nearest hospital. */
+/**
+ * At the door: the whole household goes in the car, the sick and everyone living with them, and it
+ * drives for the nearest hospital. Anyone carrying it unseen is caught with them.
+ */
 export function collect(w: World, s: Squad): void {
   const h = w.city.homes[s.collect as number];
   s.collect = null;
@@ -49,13 +52,19 @@ export function collect(w: World, s: Squad): void {
     standDown(w, s);
     return;
   }
-  s.patients = h.ill.filter((i) => i.confirmed);
-  h.ill = h.ill.filter((i) => !i.confirmed);
+  s.patients = h.ill;
+  s.carriers = h.infected;
+  s.household = h.residents;
+  h.ill = [];
+  h.infected = 0;
+  h.residents = 0;
+  h.suspect = 0;
   s.collectedFrom = h.id;
   const m = w.measures.byDistrict[h.district];
   m.trust = Math.max(0, m.trust - WARDS.trust);
   const n = s.patients.length;
-  w.note('measure', `A team has taken ${n} ${n === 1 ? 'patient' : 'patients'} into quarantine, driving for ${hospital.name}`, h, h.district);
+  const rest = s.carriers + s.household;
+  w.note('measure', `A team has taken ${n} sick${rest ? ` and ${rest} of their household` : ''} into quarantine, driving for ${hospital.name}`, h, h.district);
   sendTo(s, hospital.id, doorOf(w, hospital));
 }
 
@@ -68,16 +77,25 @@ export function admit(w: World, s: Squad): void {
   }
   s.ward = null;
   s.collectedFrom = null;
-  const n = s.patients.length;
+  const sick = s.patients.length;
+  const carriers = s.carriers;
+  const well = s.household;
   s.patients = [];
+  s.carriers = 0;
+  s.household = 0;
   if (!hospital) {
     standDown(w, s);
     return;
   }
+  const n = sick + carriers;
   w.wards.held[hospital.id] = (w.wards.held[hospital.id] ?? 0) + n;
   w.wards.admitted += n;
-  w.cure.samples += n * SCIENTISTS.perSick;
-  w.note('measure', `${n} ${n === 1 ? 'patient is' : 'patients are'} in quarantine at ${hospital.name}`, hospital, hospital.district);
+  // The well wait out their quarantine on the hospital's other wards.
+  hospital.occupants += well;
+  w.cure.samples += sick * SCIENTISTS.perSick + (carriers > 0 ? SCIENTISTS.fromHidden : 0);
+  const caught = carriers > 0 ? `: tests found ${carriers} of their household carrying it too, caught before it showed` : '';
+  w.note('measure', `${n} ${n === 1 ? 'patient is' : 'patients are'} in quarantine at ${hospital.name}${caught}`, hospital, hospital.district);
+  if (carriers > 0) w.say('ward', 'good', `Caught early: ${carriers} of the household taken in at ${hospital.name} ${carriers === 1 ? 'was' : 'were'} carrying it without showing it`, hospital, hospital.district);
   standDown(w, s);
 }
 

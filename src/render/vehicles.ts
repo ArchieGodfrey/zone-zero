@@ -11,7 +11,7 @@ import { COLOR } from './palette.ts';
 const SCALE = 1.4;
 const CARRIAGES = 3;
 const CARRIAGE_M = 19;
-/** Vehicles are white unless someone aboard is unwell (amber) or a known case (green): colour means health, nothing else. */
+/** Vehicles are white unless someone aboard is unwell (green) or a known case (red): colour means health, nothing else. */
 const HEALTHY = new Color(0xe9ecef);
 const SICK = new Color(COLOR.sick);
 const UNWELL = new Color(COLOR.unwell);
@@ -270,7 +270,7 @@ export class Vehicles {
   }
 }
 
-/** The health of who is aboard: known cases green, the unwell amber, everyone else white. */
+/** The health of who is aboard: known cases red, the unwell green, everyone else white. */
 function colourOf(v: Vehicle): Color {
   if (v.confirmed) return SICK;
   if (v.sickAboard || (v.load && v.load.ill.length > 0)) return UNWELL;

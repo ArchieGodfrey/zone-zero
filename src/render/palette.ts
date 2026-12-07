@@ -8,7 +8,7 @@ export const POI_COLOR: Record<PoiKind, number> = {
   pharmacy: 0x5a9fd6,
   supermarket: 0x9b6bff,
   hardware: 0xb08a5a,
-  fuel: 0xe0604a,
+  fuel: 0xe6a23c,
   community: 0x5fc4d8,
 };
 
@@ -31,7 +31,7 @@ export const WORLD = {
 
 /**
  * Roof and wall materials; each building picks one of each from its index, so streets look varied.
- * Nothing green or olive: green is how a confirmed sick home reads, so it must stand alone.
+ * Nothing green or olive and no bright red: those are how sick homes read, so they must stand alone.
  */
 export const MATERIALS = {
   roofs: [0x8e4f3d, 0x6b7079, 0x9a8273, 0x7d5a47, 0x6e6266, 0xa59a94, 0x84483a, 0x737a82],
@@ -42,9 +42,8 @@ export const MATERIALS = {
 export const HOME_TINT = {
   occupied: 0xffffff,
   empty: 0xa2a6ae,
-  breached: 0xb0483a,
-  sick: 0x3dff4a,
-  unwell: 0xffa424,
+  sick: 0xff2a22,
+  unwell: 0x3dff4a,
   testCentre: 0x5fc8ff,
   /** A hospital that could take a lab, picked out once its marker has shrunk. */
   hospital: 0xff5c86,
@@ -69,9 +68,9 @@ export const COLOR = {
   cured: 0x7bd88f,
   healthy: 0xf4f8ff,
   /** Confirmed sick: tested, isolated at home. */
-  sick: 0x6cff5a,
+  sick: 0xff4a3a,
   /** Showing symptoms nobody has confirmed. */
-  unwell: 0xffb340,
+  unwell: 0x6cff5a,
   scientist: 0x5fe0d0,
   /** Barricade planks across a fortified district's perimeter: pale wood against the dark streets. */
   barricade: 0xd9cba8,
