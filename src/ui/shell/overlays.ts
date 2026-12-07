@@ -20,7 +20,7 @@ export class Overlays {
     el('brief-pop').innerHTML = `<span class="kicker">${esc(title)} · An outbreak</span>
       <p>People have fallen sick <b>${esc(w.places.describe(origin.x, origin.y))}</b>, in ${esc(where)}, with something nobody recognises. There will be others nobody knows about yet.</p>
       <p>Look around first: the districts, the stations, the hospitals. Get a cure out before it takes ${percent(CAMPAIGN.loseShare)} of the city.</p>
-      <p class="muted">Press <b>Begin</b> at the top when you are ready.</p>`;
+      <p class="muted">Press <b>Begin</b> at the bottom when you are ready.</p>`;
     el('begin').addEventListener('click', () => this.begin());
     el('end').addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('button');

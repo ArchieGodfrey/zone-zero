@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { fallSick } from '../../src/game/features/infection/api.ts';
 import { spawnZombie } from '../../src/game/features/zombies/api.ts';
+import { SCIENTISTS } from '../../src/game/features/scientists/config.ts';
+import { TRANSPORT } from '../../src/game/features/transport/config.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
 
 describe('scientists', () => {
-  it('walk to a sick home, take samples and bring them back for the labs', () => {
+  it('drive to a sick home, take samples and bring them back for the labs', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     const home = occupiedHome(w);
@@ -20,11 +22,28 @@ describe('scientists', () => {
     assert.ok(w.cure.samples > before, 'the labs have more samples');
   });
 
-  it('are safe in the van, and can be caught on foot at the door', () => {
+  it('always drive, twice as fast as other cars, even next door', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    assert.equal(SCIENTISTS.driveSpeed, 2 * TRANSPORT.drive.speed);
+    const home = occupiedHome(w);
+    fallSick(w, home, 1);
+    const hospital = w.city.shelters.find((s) => s.kind === 'hospital')!;
+    const door = { x: w.grid.centreX(hospital.doors[0]), y: w.grid.centreY(hospital.doors[0]) };
+    const next = w.city.homes.find((h) => h.residents > 0 && Math.hypot(h.x - door.x, h.y - door.y) < 60);
+    for (const h of next ? [home, next] : [home]) {
+      fallSick(w, h, 1);
+      sim.apply({ kind: 'scientist', home: h.id });
+    }
+    for (const s of w.scientists.list) assert.ok(s.route && s.route.length > 1, 'in the ambulance');
+  });
+
+  it('are safe in the ambulance and inside, but lost if the dead break in while they are there', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     const home = occupiedHome(w);
     fallSick(w, home, 1);
+    home.ill.forEach((i) => (i.turnsAt = Infinity));
     sim.apply({ kind: 'scientist', home: home.id });
     const s = w.scientists.list[0];
     const z = spawnZombie(w, s.x, s.y);
@@ -32,10 +51,10 @@ describe('scientists', () => {
     run(sim, 1);
     assert.equal(w.scientists.list.length, 1, 'driving: the dead cannot get at them');
     for (let t = 0; t < 600 && s.phase !== 'sampling'; t++) run(sim, 0.1);
-    const at = spawnZombie(w, s.x, s.y);
-    at.hp = Infinity;
+    assert.equal(s.phase, 'sampling');
+    home.breached = true;
     run(sim, 0.1);
-    assert.equal(w.scientists.lost, 1, 'at the door they were caught');
+    assert.equal(w.scientists.lost, 1, 'caught in the break-in');
   });
 
   it('can call at more homes on one trip: more samples, back later', () => {

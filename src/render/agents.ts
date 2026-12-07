@@ -193,7 +193,7 @@ export class Agents {
     this.counters.begin(0, 0);
     this.counters.end();
     this.vehicles.sync(w, null, zoom);
-    this.people.begin(w.squads.list.length * 4 + w.transport.walkers.length + w.testing.visitors.length + w.scientists.list.length);
+    this.people.begin(w.squads.list.length * 4 + w.transport.walkers.length + w.testing.visitors.length);
     this.zombies.begin(w.zombies.list.length + this.corpses.size);
     const base = Math.min(MAX_SCALE, Math.max(BASE_SCALE, MIN_FIGURE_PX / (FIGURE_HEIGHT_M * zoom)));
     this.syncZombies(w, base * ZOMBIE_SCALE, animS);
@@ -224,10 +224,6 @@ export class Agents {
       if (v.dead || v.driving) continue;
       const ill = v.carries === 'unwell' || v.carries === 'confirmed';
       this.figure(this.people, v.id, v.x, v.y, v.heading, ill ? SLUMP : 0, base, animS, v.carries === 'confirmed' ? KNOWN_COLOR : ill ? UNWELL_COLOR : HEALTHY_COLOR);
-    }
-    for (const s of w.scientists.list) {
-      // In the ambulance they are drawn as the ambulance; a figure only on foot.
-      if (!s.dead && (s.phase === 'sampling' || !s.route)) this.figure(this.people, s.id, s.x, s.y, s.heading, 0, base * 1.05, animS, SCIENTIST_COLOR);
     }
     this.people.end(true);
     this.zombies.end(true);

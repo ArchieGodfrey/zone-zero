@@ -15,8 +15,30 @@ export const districtNear = (w: World, x: number, y: number): District | undefin
   return cell >= 0 && w.city.districtOf[cell] >= 0 ? w.city.districts[w.city.districtOf[cell]] : undefined;
 };
 
-export const homesIn = (w: World, d: District): Home[] => w.city.homes.filter((h) => h.district === d.id);
-export const sheltersIn = (w: World, d: District): Shelter[] => w.city.shelters.filter((s) => s.district === d.id);
+interface ByDistrict {
+  homes: Home[][];
+  shelters: Shelter[][];
+  homeCount: number;
+  shelterCount: number;
+}
+
+const index = new WeakMap<World['city'], ByDistrict>();
+
+/** Homes and shelters grouped by district, built once: buildings never move between districts. */
+function byDistrict(w: World): ByDistrict {
+  const c = w.city;
+  let b = index.get(c);
+  if (!b || b.homeCount !== c.homes.length || b.shelterCount !== c.shelters.length) {
+    b = { homes: c.districts.map(() => []), shelters: c.districts.map(() => []), homeCount: c.homes.length, shelterCount: c.shelters.length };
+    for (const h of c.homes) b.homes[h.district]?.push(h);
+    for (const s of c.shelters) b.shelters[s.district]?.push(s);
+    index.set(c, b);
+  }
+  return b;
+}
+
+export const homesIn = (w: World, d: District): Home[] => byDistrict(w).homes[d.id] ?? [];
+export const sheltersIn = (w: World, d: District): Shelter[] => byDistrict(w).shelters[d.id] ?? [];
 
 export interface People {
   healthy: number;
@@ -31,15 +53,15 @@ export interface People {
 /** The people in a district's standing homes and shelters, by how they are. */
 export function peopleIn(w: World, d: District): People {
   const out: People = { healthy: 0, infected: 0, sick: 0, confirmed: 0 };
-  for (const h of w.city.homes) {
-    if (h.district !== d.id || h.breached) continue;
+  for (const h of homesIn(w, d)) {
+    if (h.breached) continue;
     out.healthy += h.residents;
     out.infected += h.infected;
     out.sick += h.ill.length;
     out.confirmed += confirmedIn(h);
   }
-  for (const s of w.city.shelters) {
-    if (s.district !== d.id || s.overrun) continue;
+  for (const s of sheltersIn(w, d)) {
+    if (s.overrun) continue;
     out.healthy += s.occupants;
     out.infected += s.infected;
     out.sick += s.ill.length;

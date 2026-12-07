@@ -247,7 +247,8 @@ export class Vehicles {
     this.vanLights.begin(w.scientists.list.length);
     const siren = sirenColour(performance.now());
     for (const s of w.scientists.list) {
-      if (s.dead || !s.route || s.phase === 'sampling' || counters) continue;
+      // Parked at the door while they are inside taking samples.
+      if (s.dead || !s.route || counters) continue;
       this.place(s.x, s.y, s.heading);
       this.vans.push(this.m, HEALTHY);
       this.vanLights.push(this.m, siren);

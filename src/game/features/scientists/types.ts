@@ -2,21 +2,21 @@ import type { Body, Point } from '../../core/types.ts';
 
 /**
  * A scientist sent from a hospital to take samples from sick households and bring them back. They
- * drive, and are on foot only at each door; more stops mean more samples, back later.
+ * always drive, by ambulance, and go inside each home to take samples while it waits at the door;
+ * more stops mean more samples, back later.
  */
 export interface Scientist extends Body {
   /** Homes to call at, in order; `stop` is the one they are on. */
   stops: number[];
   stop: number;
   base: Point;
-  /** The road route they are driving, or, where the roads do not reach, cells to walk. */
+  /** The way they are driving: by road, or across open ground where the roads do not reach. */
   route: Point[] | null;
   at: number;
-  path: number[] | null;
-  pathAt: number;
   heading: number;
   phase: 'out' | 'sampling' | 'back';
-  /** When sampling at this stop is done. */
+  /** When sampling at this stop began, and when it is done. */
+  from: number;
   until: number;
   samples: number;
 }

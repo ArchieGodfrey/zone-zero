@@ -1,6 +1,6 @@
 import type { Feature } from '../../core/feature.ts';
 import { followRoute, walkPath } from '../../core/movement.ts';
-import { findPath } from '../../core/pathfind.ts';
+import { SHORT_TRIP, findPath } from '../../core/pathfind.ts';
 import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
 import { confirmedIn, headcount, peopleIn } from '../city/queries.ts';
@@ -31,6 +31,8 @@ export const transport: Feature = {
       walkCarry: w.city.districts.map(() => 0),
       driveCarry: new Map(),
       roads: new Map(),
+      deadEnds: new Set(),
+      reached: new Set(),
       nextArrivalAt: TRANSPORT.arrivals.firstAt,
       arrivals: 0,
       arrived: 0,
@@ -38,6 +40,9 @@ export const transport: Feature = {
       breakoutCarry: w.city.districts.map(() => 0),
       breakouts: 0,
     };
+    // Every drive between neighbours is worked out now, while the city loads, not mid-game.
+    for (const d of w.city.districts) for (const to of d.neighbours) roadBetween(w, d.id, to);
+    fillStreets(w);
   },
   tick(w, dt) {
     moveWalkers(w, dt);
@@ -63,6 +68,32 @@ function moveWalkers(w: World, dt: number): void {
   st.walkers = st.walkers.filter((c) => !c.dead);
 }
 
+/** The morning already under way: trips set off as if the city had been moving for a while, each caught partway. */
+function fillStreets(w: World): void {
+  const st = w.transport;
+  const walkersBefore = st.walkers.length;
+  const carsBefore = st.vehicles.length;
+  for (const d of w.city.districts) {
+    setOutOnFoot(w, d, TRANSPORT.warmSeconds);
+    drive(w, d, TRANSPORT.warmSeconds);
+  }
+  for (const c of st.walkers.slice(walkersBefore)) {
+    if (!c.path || c.path.length < 2) continue;
+    c.pathAt = Math.floor(w.rng.next() * (c.path.length - 1));
+    const at = c.path[c.pathAt];
+    c.x = w.grid.centreX(at);
+    c.y = w.grid.centreY(at);
+    c.pathAt++;
+  }
+  for (const v of st.vehicles.slice(carsBefore)) {
+    if (v.route.length < 3) continue;
+    v.at = 1 + Math.floor(w.rng.next() * (v.route.length - 2));
+    v.x = v.route[v.at - 1].x;
+    v.y = v.route[v.at - 1].y;
+    v.heading = Math.atan2(v.route[v.at].y - v.y, v.route[v.at].x - v.x);
+  }
+}
+
 function setOutOnFoot(w: World, d: District, dt: number): void {
   const st = w.transport;
   if (w.measures.byDistrict[d.id].quarantine) return;
@@ -82,8 +113,17 @@ function setOutOnFoot(w: World, d: District, dt: number): void {
 
 function walk(w: World, district: number, from: Point & { doors: number[]; id?: number }, to: { doors: number[] }, sick: boolean, home = -1): void {
   const a = from.doors[0];
-  const path = findPath(w.grid, a, to.doors[0], false);
-  if (!path || path.length === 0) return;
+  const b = to.doors[0];
+  const { deadEnds: dead, reached } = w.transport;
+  if (dead.has(a) || dead.has(b)) return;
+  const path = findPath(w.grid, a, b, false, undefined, undefined, SHORT_TRIP);
+  if (!path) {
+    // One of the two doors is shut in; from a doorway that has reached somewhere before, it is the other.
+    dead.add(reached.has(a) ? b : a);
+    return;
+  }
+  reached.add(a);
+  if (path.length === 0) return;
   w.transport.walkers.push({ id: w.newId(), x: w.grid.centreX(a), y: w.grid.centreY(a), dead: false, district, home, path, pathAt: 0, heading: 0, sick });
 }
 

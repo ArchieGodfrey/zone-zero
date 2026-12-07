@@ -19,11 +19,12 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    - **Turned:** when their time comes they break out as zombies and bite whoever is with them.
 
    The run opens with the clock stopped: a briefing is pinned over the first reported cases, and
-   the map can be explored freely until **Begin**, in the middle of the top bar, starts it (the
-   speed controls then take its place). After that, a short grace period before anyone can turn
-   gives time to set up.
-   - **The street first:** the dead chase anyone out on foot within 25 m (walkers, people
-     walking to be tested, scientists) before any door. Someone caught either turns where they
+   the map can be explored freely until **Begin**, at the bottom in the middle, starts it (the
+   speed controls then take its place). It is 8am and the city is already up: people are out
+   walking and driving from the first moment, caught partway through their trips. After that, a
+   short grace period before anyone can turn gives time to set up.
+   - **The street first:** the dead chase anyone out on foot within 25 m (walkers and people
+     walking to be tested) before any door. Someone caught either turns where they
      fall or gets home bitten and sick.
    - **Hordes:** otherwise the dead go for the nearest occupied buildings and follow one another, so hordes
      form. A break-in bites most of the people inside, some of whom turn on the spot.
@@ -137,12 +138,14 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    stay open beside it. Clicking a home with sick people in it (or its bubble) opens it; a
    healthy home selects its district and flies there. It shows how many are sick and for how long, and once the
    labs have studied enough samples, how long until the first of them turns. Two actions:
-   - While a home is open, anyone on the way to it shows their route: a scientist's walk, a
+   - While a home is open, anyone on the way to it shows their route: a scientist's ambulance, a
      squad's drive. An action already taken shows as a button held down.
    - **Send a scientist (10):** drives from the nearest hospital (or the command post) in an
-     ambulance — white with a red stripe, a roof cross and a light bar, and the fastest vehicle on
-     the roads — takes samples at the door and drives them back for the labs. Safe in the
-     ambulance; on foot at the door, the dead can catch them.
+     ambulance — white with a red stripe, a roof cross and a light bar, driving twice as fast as
+     other cars — always, even next door, and across open ground where no road reaches. They go
+     inside to take samples while the ambulance waits at the door, with a bar over the house
+     filling as they work, then drive the samples back for the labs. Safe in the ambulance and
+     indoors, unless the dead break into the home while they are there.
    - **Add a stop (4):** offered instead when a scientist already out has calls in the same
      district: they call here too. More samples per trip, but back at the hospital later.
    - **Terminate (30):** a squad drives there and clears the house. Everyone inside dies, sick or
@@ -203,6 +206,7 @@ src/
 test/
   features/*.test.ts       one test file per feature, plus the core
 scripts/simulate.ts        a headless run for balancing
+scripts/bench.ts           `npm run bench`: sim cost per game second, worst tick, time by feature
 ```
 
 Rules that keep it iterable:

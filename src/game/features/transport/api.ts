@@ -1,4 +1,7 @@
 import { findPath } from '../../core/pathfind.ts';
+
+/** Cells a search between neighbouring districts' middles may look at before it gives up. */
+const NEIGHBOUR_TRIP = 150_000;
 import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
 import { keepLeft } from '../../core/roadgraph.ts';
@@ -44,6 +47,6 @@ function gridRoute(w: World, a: number, b: number): Point[] | null {
   };
   const from = hub(a);
   const to = hub(b);
-  const cells = from >= 0 && to >= 0 ? findPath(w.grid, from, to, false) : null;
+  const cells = from >= 0 && to >= 0 ? findPath(w.grid, from, to, false, undefined, undefined, NEIGHBOUR_TRIP) : null;
   return cells && cells.length > 0 ? [from, ...cells].map((c) => ({ x: w.grid.centreX(c), y: w.grid.centreY(c) })) : null;
 }

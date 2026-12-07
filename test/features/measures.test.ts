@@ -129,6 +129,7 @@ describe('acting now', () => {
       s.infected = 0;
       s.ill = [];
     }
+    w.transport.walkers = w.transport.walkers.filter((c) => c.district !== empty.id);
     const plain = w.measures.byDistrict[empty.id].trust;
     assert.ok(sim.apply({ kind: 'fortify', district: empty.id }));
     assert.equal(w.measures.byDistrict[empty.id].trust, plain, 'nobody inside: no trust lost');

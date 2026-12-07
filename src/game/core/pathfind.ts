@@ -2,10 +2,13 @@ import { MAX_CELLS, ROAD, type Grid } from '../../map/grid.ts';
 import { DX, DY, MinHeap, TERRAIN_COST } from './flowfield.ts';
 
 const MAX_EXPANDED = 400_000;
+/** Enough for any walk of a few hundred metres: the longest seen takes about 16,000. */
+export const SHORT_TRIP = 30_000;
 
 /**
  * A* over walkable cells; returns the cells after `from` up to `to`, or null. People on foot climb
- * barricades; vehicles (`climb` false) have to go round them.
+ * barricades; vehicles (`climb` false) have to go round them. A short trip passes a small `limit`:
+ * a door that cannot be reached otherwise costs a search of everything that can.
  */
 export function findPath(
   grid: Grid,
@@ -14,6 +17,7 @@ export function findPath(
   climb = true,
   costs: readonly number[] = TERRAIN_COST,
   prefer?: Uint8Array,
+  limit = MAX_EXPANDED,
 ): number[] | null {
   const passable = (i: number) => (climb ? !grid.solid(i) : grid.open(i));
   if (from < 0 || to < 0 || grid.solid(to)) return null;
@@ -40,7 +44,7 @@ export function findPath(
     if (u === to) return reconstruct(came, from, to);
     const gu = g.get(u) ?? Infinity;
     if ((key - u) / MAX_CELLS > gu + heuristic(u)) continue;
-    if (++expanded > MAX_EXPANDED) return null;
+    if (++expanded > limit) return null;
 
     const ux = u % w;
     const uy = (u - ux) / w;

@@ -25,6 +25,7 @@ import { Selection } from './ui/shell/selection.ts';
 import { Placement } from './ui/shell/placement.ts';
 import { Toasts } from './ui/shell/toasts.ts';
 import { Pointers } from './ui/shell/pointers.ts';
+import { SamplingBars } from './ui/shell/sampling.ts';
 import { TopBar } from './ui/shell/topbar.ts';
 import { installTooltips } from './ui/tooltip.ts';
 import './style.css';
@@ -80,6 +81,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const squads = new SquadsPanel(el('squads-panel'), sim, selection);
   const toasts = new Toasts(el('toasts'));
   const pointers = new Pointers(el('pointers'));
+  const sampling = new SamplingBars(el('sampling'));
   pointers.onGo = (x, y) => renderer.flyTo(x, y);
   topBar.onCure = () => command.open('cure');
   command.onFly = (x, y) => renderer.flyTo(x, y);
@@ -169,6 +171,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     squads.update();
     toasts.update(w);
     pointers.update(w, (x, y) => renderer.groundToScreen(x, y));
+    sampling.update(w, (x, y, z) => renderer.groundToScreen(x, y, z));
     overlays.update();
   };
   requestAnimationFrame(tick);

@@ -1,8 +1,13 @@
 export const TRANSPORT = {
   /** People out on foot: trips a second per thousand people in a district, how far they go, and at most how many at once. */
-  walk: { perThousand: 0.5, speed: 1.6, rangeM: 150, max: 300 },
+  walk: { perThousand: 1, speed: 1.6, rangeM: 150, max: 600 },
   /** Cars between neighbouring districts: trips a second per thousand people, to each neighbour. */
-  drive: { perThousand: 0.05, speed: 11, max: 80 },
+  drive: { perThousand: 0.1, speed: 11, max: 160 },
+  /**
+   * The run opens at 8am with the city already up and about: this many seconds of trips are set
+   * going when it loads, each partway along, so the streets are not empty while they build up.
+   */
+  warmSeconds: 50,
   arrivals: {
     /** The first bus or train, then one every so often. */
     firstAt: 75,

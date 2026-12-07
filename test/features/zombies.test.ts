@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { spawnZombie } from '../../src/game/features/zombies/api.ts';
+import { MEASURES } from '../../src/game/features/measures/config.ts';
 import { makeNoise } from '../../src/game/features/noise/api.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
 
@@ -27,6 +28,7 @@ describe('zombies', () => {
     const d = w.city.districts[0];
     w.measures.authority = 1e6;
     sim.apply({ kind: 'measure', district: d.id, measure: 'quarantine', on: true });
+    run(sim, MEASURES.sealWithinSeconds + 1);
     const inside = w.city.homes.filter((h) => h.district === d.id);
     for (const h of inside) h.residents = 0;
     const cell = w.grid.cellAt(inside[0].x, inside[0].y);
@@ -91,7 +93,7 @@ describe('hordes', () => {
     }
     assert.ok(Math.max(...counts.values()) >= 6, 'most went for the same building');
     const before = w.zombies.list.filter((z) => !z.dead).length;
-    run(sim, 60);
+    run(sim, 120);
     assert.ok(w.zombies.list.filter((z) => !z.dead).length > before, 'break-ins added to the horde');
   });
 });

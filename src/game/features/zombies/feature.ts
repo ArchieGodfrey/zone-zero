@@ -72,14 +72,11 @@ interface Prey {
   caught: () => void;
 }
 
-/** Everyone out on foot: people walking about, walking to be tested, and scientists. */
+/** Everyone out on foot: people walking about and walking to be tested. Scientists are always in the ambulance or indoors. */
 function streetPeople(w: World): SpatialHash<Prey> {
   const hash = new SpatialHash<Prey>(ZOMBIES.chaseM);
   for (const c of w.transport.walkers) if (!c.dead) hash.insert({ x: c.x, y: c.y, home: c.home, caught: () => (c.dead = true) });
   for (const v of w.testing.visitors) if (!v.dead && !v.route) hash.insert({ x: v.x, y: v.y, home: v.home, caught: () => (v.dead = true) });
-  // A scientist caught is lost by the scientists' own rules; here they are only chased.
-  // Only at a door are they out of the car and on foot.
-  for (const s of w.scientists.list) if (!s.dead && s.phase === 'sampling') hash.insert({ x: s.x, y: s.y, home: -1, caught: () => {} });
   return hash;
 }
 

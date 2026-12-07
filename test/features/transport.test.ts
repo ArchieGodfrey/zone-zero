@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { fallSick } from '../../src/game/features/infection/api.ts';
+import { MEASURES } from '../../src/game/features/measures/config.ts';
 import { TRANSPORT } from '../../src/game/features/transport/config.ts';
 import { newSim, run } from '../helpers.ts';
 
@@ -22,6 +23,14 @@ describe('transport', () => {
     assert.ok(w.transport.walkers.some((c) => c.sick), 'the sick go about too');
   });
 
+  it('opens at 8am with people already out walking and driving, partway along', () => {
+    const w = newSim({ quiet: true }).world;
+    const walkers = w.transport.walkers.filter((c) => !c.dead);
+    const cars = w.transport.vehicles.filter((v) => v.kind === 'car');
+    assert.ok(walkers.length > 0 && cars.length > 0, 'the streets are not empty');
+    assert.ok(cars.some((v) => v.at > 1), 'caught mid-drive, not all at the kerb');
+  });
+
   it('drives cars between neighbouring districts, and a quarantine stops them', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
@@ -35,7 +44,7 @@ describe('transport', () => {
     const d = w.city.districts[0];
     w.measures.authority = 1e6;
     sim.apply({ kind: 'measure', district: d.id, measure: 'quarantine', on: true });
-    run(sim, 20);
+    run(sim, MEASURES.sealWithinSeconds + 1);
     assert.ok(w.transport.vehicles.every((v) => v.kind !== 'car' || (v.from !== d.id && v.to !== d.id)), 'nobody drives across it');
   });
 
@@ -73,6 +82,7 @@ describe('transport', () => {
     const d = w.city.districts[0];
     w.measures.authority = 1e6;
     sim.apply({ kind: 'measure', district: d.id, measure: 'quarantine', on: true });
+    run(sim, MEASURES.sealWithinSeconds + 1);
     w.measures.byDistrict[d.id].trust = 0.1;
     run(sim, TRANSPORT.breakout.everySeconds + 1);
     assert.ok(w.transport.breakouts >= 1);

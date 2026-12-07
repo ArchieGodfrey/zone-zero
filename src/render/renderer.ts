@@ -167,6 +167,9 @@ export class Renderer {
     this.resize();
     window.addEventListener('resize', () => this.resize());
     this.fit();
+    // Every material's shaders built now, while the city loads: otherwise the first zombie,
+    // vehicle or marker to appear stalls that frame for a fifth of a second.
+    this.gl.compile(this.scene, this.rig.camera);
   }
 
   frame(w: World, view: View, dtMs: number): void {
@@ -377,11 +380,11 @@ export class Renderer {
     }
   }
 
-  /** Whoever is on their way to the selected home: a scientist's walk, a squad's drive. */
+  /** Whoever is on their way to the selected home: a scientist's ambulance, a squad's drive. */
   private drawComing(w: World, home: number, overhead: Sketch, marks: Sketch, px: number): void {
     for (const s of w.scientists.list) {
       if (s.dead || s.phase === 'back' || s.stops.indexOf(home) < s.stop) continue;
-      const leg = s.route ? s.route.slice(s.at).map((p) => [p.x, p.y] as Pt) : (s.path ?? []).slice(s.pathAt).map((c) => [w.grid.centreX(c), w.grid.centreY(c)] as Pt);
+      const leg = (s.route ?? []).slice(s.at).map((p) => [p.x, p.y] as Pt);
       // Calls still to come before this one, as straight hops from door to door.
       const later = s.stops.slice(s.stop + 1, s.stops.indexOf(home) + 1).map((id) => [w.city.homes[id].x, w.city.homes[id].y] as Pt);
       const pts: Pt[] = [[s.x, s.y], ...leg, ...later];

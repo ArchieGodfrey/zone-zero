@@ -1003,3 +1003,33 @@ body:not(.playing) .district-labels {
 .squad-card:hover {
   border-color: var(--accent);
 }
+
+/* Over a home a scientist is inside: how far through taking samples they are. */
+.sampling {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 11;
+}
+.sample-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 38px;
+  height: 7px;
+  padding: 1px;
+  background: rgba(10, 14, 18, 0.85);
+  border: 1px solid #5fe0d0;
+  border-radius: 4px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.sample-bar[hidden] {
+  display: none;
+}
+.sample-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #5fe0d0;
+  border-radius: 2px;
+}

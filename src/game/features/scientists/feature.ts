@@ -1,5 +1,5 @@
 import type { Feature } from '../../core/feature.ts';
-import { distance, followRoute, walkPath } from '../../core/movement.ts';
+import { distance, followRoute } from '../../core/movement.ts';
 import { findPath } from '../../core/pathfind.ts';
 import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
@@ -11,9 +11,9 @@ import { scientistFor } from './queries.ts';
 import type { Scientist } from './types.ts';
 
 /**
- * Fieldwork: scientists drive from the nearest hospital to sick households, take samples at each
- * door, and drive them back for the labs. Safe in the car; on foot at the door, the dead can catch
- * them.
+ * Fieldwork: scientists drive from the nearest hospital to sick households, go in to take samples,
+ * and drive them back for the labs. Safe in the ambulance, and inside unless the dead break in while
+ * they are there.
  */
 export const scientists: Feature = {
   name: 'scientists',
@@ -24,19 +24,17 @@ export const scientists: Feature = {
     const st = w.scientists;
     for (const s of st.list) {
       if (s.phase === 'sampling') {
-        if (w.zombies.hash.nearest(s.x, s.y, SCIENTISTS.caughtM, (z) => !z.dead)) {
+        // Inside, they are safe from the street, but not from a break-in.
+        if (w.city.homes[s.stops[s.stop]].breached) {
           s.dead = true;
           st.lost++;
-          w.say('scientist', 'danger', `A scientist was caught by the dead ${w.places.describe(s.x, s.y)}`, s);
+          w.say('scientist', 'danger', `A scientist was caught by the dead taking samples ${w.places.describe(s.x, s.y)}`, s);
           continue;
         }
         if (w.t >= s.until) next(w, s);
         continue;
       }
-      const before = { x: s.x, y: s.y };
-      const there = s.route ? followRoute(s, SCIENTISTS.driveSpeed * dt) : walkPath(w.grid, s, SCIENTISTS.walkSpeed * dt);
-      if (!s.route && (s.x !== before.x || s.y !== before.y)) s.heading = Math.atan2(s.y - before.y, s.x - before.x);
-      if (!there) continue;
+      if (!followRoute(s, SCIENTISTS.driveSpeed * dt)) continue;
       if (s.phase === 'out') sample(w, s);
       else deliver(w, s);
     }
@@ -49,6 +47,7 @@ function sample(w: World, s: Scientist): void {
   const here = h.breached ? 0 : h.ill.length * SCIENTISTS.perSick + (h.infected > 0 ? SCIENTISTS.fromHidden : 0);
   s.samples += Math.min(SCIENTISTS.maxSamples, here);
   s.phase = 'sampling';
+  s.from = w.t;
   s.until = w.t + SCIENTISTS.sampleSeconds;
 }
 
@@ -68,17 +67,20 @@ function deliver(w: World, s: Scientist): void {
 
 const doorOf = (w: World, h: Home): Point => ({ x: w.grid.centreX(h.doors[0]), y: w.grid.centreY(h.doors[0]) });
 
-/** Drives there by road; walks where the roads do not reach. */
+/** Drives there by road; where the roads do not reach, across open ground, but always in the ambulance. */
 function setOff(w: World, s: Scientist, to: Point, phase: Scientist['phase']): boolean {
   s.phase = phase;
-  s.route = driveTo(w, s, to);
   s.at = 1;
-  s.path = null;
-  s.pathAt = 0;
-  if (s.route) return true;
+  s.route = driveTo(w, s, to) ?? offRoad(w, s, to);
+  return s.route !== null;
+}
+
+function offRoad(w: World, from: Point, to: Point): Point[] | null {
+  const start = w.grid.cellAt(from.x, from.y);
   const goal = w.grid.nearestOpen(w.grid.cellAt(to.x, to.y), 10);
-  s.path = goal >= 0 ? findPath(w.grid, w.grid.cellAt(s.x, s.y), goal) : null;
-  return s.path !== null;
+  const cells = start >= 0 && goal >= 0 ? findPath(w.grid, start, goal, false) : null;
+  if (!cells) return null;
+  return [{ x: from.x, y: from.y }, ...cells.map((c) => ({ x: w.grid.centreX(c), y: w.grid.centreY(c) })), { x: to.x, y: to.y }];
 }
 
 /** The nearest hospital still standing, or failing that the command post. */
@@ -106,7 +108,7 @@ export function sendScientist(w: World, h: Home): boolean {
     return false;
   }
   const base = baseFor(w, h);
-  const s: Scientist = { id: w.newId(), x: base.x, y: base.y, dead: false, stops: [h.id], stop: 0, base, route: null, at: 1, path: null, pathAt: 0, heading: 0, phase: 'out', until: 0, samples: 0 };
+  const s: Scientist = { id: w.newId(), x: base.x, y: base.y, dead: false, stops: [h.id], stop: 0, base, route: null, at: 1, heading: 0, phase: 'out', from: 0, until: 0, samples: 0 };
   if (!setOff(w, s, doorOf(w, h), 'out')) {
     w.note('scientist', 'No way through the streets to that home');
     return false;

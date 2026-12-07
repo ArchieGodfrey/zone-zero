@@ -69,6 +69,10 @@ export interface TransportState {
   driveCarry: Map<string, number>;
   /** The street route between each pair of neighbouring districts, found once. */
   roads: Map<string, Point[] | null>;
+  /** Doors a walk could not reach, or set out from: not tried again. */
+  deadEnds: Set<number>;
+  /** Doors walks have set out from and got somewhere: proof each is not shut in. */
+  reached: Set<number>;
   nextArrivalAt: number;
   arrivals: number;
   /** People who have come in from outside, and the hidden infected among them. */

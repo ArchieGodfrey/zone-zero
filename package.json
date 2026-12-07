@@ -10,6 +10,7 @@
     "typecheck": "tsc",
     "fetch-map": "node scripts/fetch-osm.ts",
     "simulate": "node scripts/simulate.ts",
+    "bench": "node scripts/bench.ts",
     "test": "node --test 'test/**/*.test.ts'",
     "check": "tsc && node --test 'test/**/*.test.ts'",
     "fetch-dailies": "node scripts/fetch-dailies.ts"

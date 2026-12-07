@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { MEASURES } from '../../src/game/features/measures/config.ts';
 import { describe, it } from 'node:test';
 import { peopleIn } from '../../src/game/features/city/queries.ts';
 import { reported, trueInfection } from '../../src/game/features/infection/queries.ts';
@@ -74,6 +75,13 @@ describe('infection', () => {
     for (const h of w.city.homes) if (h.district === d.id) h.infected = h.residents;
     w.measures.authority = 1e6;
     for (const n of d.neighbours) sim.apply({ kind: 'measure', district: n, measure: 'quarantine', on: true });
+    // The streets are busy from the start: wait for the quarantines to take hold.
+    for (const n of d.neighbours) for (const h of w.city.homes) if (h.district === n) h.infected = 0;
+    run(sim, MEASURES.sealWithinSeconds + 1);
+    for (const n of d.neighbours) for (const h of w.city.homes) if (h.district === n) {
+      h.infected = 0;
+      h.ill = [];
+    }
     for (const h of w.city.homes) if (h.district === d.id) h.infected = h.residents;
     w.zombies.list = [];
     // No zombies, no turning yet: only contact could carry it.
