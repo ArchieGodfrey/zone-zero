@@ -28,6 +28,8 @@ export class TopBar {
   onVirus: () => void = () => {};
   private mutationsSeen = 0;
   private samplesSeen = false;
+  private lostSeen = false;
+  private readonly lost: Callout;
   private readonly mutation: Callout;
   private readonly samples: Callout;
 
@@ -43,6 +45,7 @@ export class TopBar {
     });
     this.mutation = new Callout('virus', () => this.onVirus());
     this.samples = new Callout('cure', () => this.onCure(), 'good');
+    this.lost = new Callout('lost', () => {});
     // A run picked up after the first samples has nothing to call out.
     this.samplesSeen = virusIdentified(sim.world);
     this.mutationsSeen = sim.world.virus.traits.length;
@@ -55,6 +58,13 @@ export class TopBar {
     this.mutationsSeen = traits.length;
     const spec = VIRUS.traits[traits[traits.length - 1]];
     this.mutation.show(`<span class="kicker">The virus has mutated</span><b>${esc(spec.name)}</b><span>${esc(spec.effect)}</span>`);
+  }
+
+  /** The first of the city lost for good, called out under the lost readout as it first appears. */
+  private showFirstLost(lost: number): void {
+    if (this.lostSeen || lost < 0.005) return;
+    this.lostSeen = true;
+    this.lost.show(`<span class="kicker">The first have turned</span><b>${percent(lost)} of the city lost</b><span>Everyone who turns or dies counts. At ${percent(CAMPAIGN.loseShare)}, the city falls.</span>`);
   }
 
   /** The first samples, called out under the cure readout as it first appears. */
@@ -74,7 +84,7 @@ export class TopBar {
     wallet.funds = w.measures.funds;
     const stats = [
       lost >= 0.005
-        ? `<div class="stat ${lost > CAMPAIGN.loseShare * 0.7 ? 'danger' : ''}" data-tip="People infected, turned or dead. At ${percent(CAMPAIGN.loseShare)} the city falls."><b>${percent(lost)}</b><span>lost</span></div>`
+        ? `<div class="stat lost ${lost > CAMPAIGN.loseShare * 0.7 ? 'danger' : ''}" data-tip="People turned or dead. At ${percent(CAMPAIGN.loseShare)} the city falls."><b>${percent(lost)}</b><span>lost</span></div>`
         : '',
       `<div class="stat" data-tip="Spent on measures, units and unlocks. Every district earns by its people times your authority there; measures and closed stations cut what it earns. Departures bring in a little too."><b class="funds">$${Math.floor(w.measures.funds)}</b><span>funds · +$${Math.round(cityIncome(w) * 60)}/min</span></div>`,
       `<div class="stat virus ${w.virus.traits.length ? 'danger' : ''}" data-tip="${virusTip(w)}"><b>${w.virus.traits.length}</b><span>mutations</span><span class="bar"><i style="width:${percent(mutationProgress(w))}"></i></span></div>`,
@@ -83,6 +93,7 @@ export class TopBar {
     render(el('stats'), stats.join(''));
     this.showMutation();
     this.showFirstSamples();
+    this.showFirstLost(lost);
   }
 }
 

@@ -1,7 +1,8 @@
 import { BoxGeometry, BufferAttribute, type BufferGeometry, Mesh, MeshLambertMaterial, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { World } from '../game/core/world.ts';
-import { BUILDING, CELL } from '../map/grid.ts';
+import { BUILDING, CELL, ROAD_WIDTH } from '../map/grid.ts';
+import type { Pt } from '../map/types.ts';
 
 type Part = [size: [number, number, number], at: [number, number, number], rgb: [number, number, number]];
 
@@ -66,28 +67,59 @@ function buildingNear(w: World, x: number, y: number, radiusM: number): boolean 
   return false;
 }
 
+/** The nearest stretch of road or track to a point: its heading, the point on it, and which side the point is on. */
+function nearestStretch(lines: { pts: Pt[]; width: number }[], x: number, y: number): { heading: number; fx: number; fy: number; side: number; width: number } | null {
+  let best: { heading: number; fx: number; fy: number; side: number; width: number } | null = null;
+  let bestD = Infinity;
+  for (const l of lines)
+    for (let k = 1; k < l.pts.length; k++) {
+      const [ax, ay] = l.pts[k - 1];
+      const [bx, by] = l.pts[k];
+      const dx = bx - ax;
+      const dy = by - ay;
+      const len2 = dx * dx + dy * dy;
+      if (len2 === 0) continue;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
+      const fx = ax + dx * t;
+      const fy = ay + dy * t;
+      const d = Math.hypot(x - fx, y - fy);
+      if (d >= bestD) continue;
+      bestD = d;
+      // Left of the stretch (as it heads along) is +1.
+      const cross = dx * (y - ay) - dy * (x - ax);
+      best = { heading: Math.atan2(dy, dx), fx, fy, side: cross >= 0 ? 1 : -1, width: l.width };
+    }
+  return best;
+}
+
 /**
  * A voxel model at every way into the city: a shelter at each bus stop, and a small station where
- * a railway or underground stop has no building of its own on the map. Turned to face along the
- * last stretch of its route.
+ * a railway or underground stop has no building of its own on the map. Each stands beside the
+ * nearest road (or track), lined up with it.
  */
 export function addStops(parent: Object3D, w: World): void {
   const material = new MeshLambertMaterial({ vertexColors: true });
   const shelter = model(SHELTER);
   const station = model(STATION);
+  const roads = w.map.roads.filter((r) => r.kind !== 'path').map((r) => ({ pts: r.pts, width: ROAD_WIDTH[r.kind] }));
+  const rails = (w.map.rails ?? []).map((pts) => ({ pts, width: 4 }));
   for (const l of w.transport.lines) {
     const bus = l.kind === 'bus';
     if (!bus && buildingNear(w, l.stop.x, l.stop.y, 10)) continue;
     const mesh = new Mesh(bus ? shelter : station, material);
-    const r = l.route;
-    const from = r.length > 1 ? r[r.length - 2] : null;
-    // Lined up with the road or track coming in, set back beside it.
-    const heading = from ? Math.atan2(l.stop.y - from.y, l.stop.x - from.x) : 0;
-    const side = bus ? 7 : 0;
-    mesh.position.set(l.stop.x - Math.sin(heading) * side, 0, l.stop.y + Math.cos(heading) * side);
-    mesh.rotation.y = -heading;
+    // Lined up with the road (or, for a railway, the track) it stands beside, set back off it,
+    // its open side facing it.
+    const along = nearestStretch(l.kind === 'train' && rails.length ? rails : roads, l.stop.x, l.stop.y);
+    const scale = bus ? 2.2 : 1.6;
+    if (along) {
+      const n = { x: -Math.sin(along.heading) * along.side, y: Math.cos(along.heading) * along.side };
+      const back = along.width / 2 + (bus ? 1 : 2.5) * scale;
+      mesh.position.set(along.fx + n.x * back, 0, along.fy + n.y * back);
+      // The model's open side is its local +z, which a turn of -heading points to the left of the stretch.
+      mesh.rotation.y = -(along.side > 0 ? along.heading + Math.PI : along.heading);
+    } else mesh.position.set(l.stop.x, 0, l.stop.y);
     // A little larger than life, like the vehicles, so it reads from above.
-    mesh.scale.setScalar(bus ? 2.2 : 1.6);
+    mesh.scale.setScalar(scale);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     parent.add(mesh);

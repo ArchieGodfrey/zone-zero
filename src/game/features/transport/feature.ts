@@ -464,18 +464,17 @@ export function screenDeparture(w: World, id: number): boolean {
     return false;
   }
   s.screened = true;
-  const chance = Math.min(1, spec.screenHidden * cureMod(w, 'screening'));
   const kept: Passenger[] = [];
   let found = 0;
   for (const p of s.boarding) {
-    if (p.ill !== null || (p.hidden && w.rng.next() < chance)) {
+    if (p.ill !== null || p.hidden) {
       isolate(w, p);
       found++;
     } else kept.push(p);
   }
   s.boarding = kept;
   s.caught += found;
-  s.departsAt = Math.max(s.departsAt, w.t) + spec.screenSeconds;
+  s.departsAt = Math.max(s.departsAt, w.t) + spec.screenSeconds / cureMod(w, 'screening');
   const v = vehicleAt(w, id);
   if (v) v.sickAboard = false;
   w.note('station', `A test team is screening the departure at ${line.name}: ${found ? `${found} found carrying it and isolated` : 'nobody found so far'}`, line.stop, line.district);

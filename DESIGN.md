@@ -65,9 +65,9 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
        (reported, turned or found by testing), an alert names the station, how many are boarding
        and where from, with **Screen it** (and **Hold the sick** when someone is visibly sick).
        Departures from districts with nothing known leave quietly.
-       - **Screen it:** a test team checks everyone aboard: all the visibly sick and about 60% of
-         hidden carriers (90% with Rapid tests) are isolated and found. It holds the departure
-         15 s, and the team is busy until it leaves.
+       - **Screen it:** a test team checks everyone aboard and finds everyone carrying it, seen or
+         not: no luck involved, so the challenge is never letting a risky departure go unscreened.
+         It holds the departure 15 s (5 s with Rapid tests), and the team is busy until it leaves.
        - **Hold the sick:** the visibly sick are taken off and home, confirmed, for 2% of the
          district's authority; hidden carriers stay aboard.
      - Every station has a pin on the map: its name, the countdown to its next departure, *decide*
@@ -316,7 +316,12 @@ a siren where they stand so the dead come to their guns; it replaces the old sir
 clear of the rooftops, its rotor turning and a searchlight below it.
 
 **Bus stops** stand as voxel shelters with their sign, and a railway or underground stop with
-no building of its own on the map gets a small voxel station; the rings are gone.
+no building of its own on the map gets a small voxel station; the rings are gone. Each stands
+beside the nearest road (or track), lined up with it, open side facing it.
+
+**Health:** a unit that has taken damage shows a small bar under it on the map (green, amber
+under 60%, red under 30%); at full health there is none. The squad selection row carries only
+the four orders.
 
 **The home card** closes once something is ordered for the home. Clicking any home with
 something to act on (sick, unwell or traced) opens its card, as its bubble does.
@@ -383,7 +388,8 @@ holds them; the panic passes once authority is back above 10%.
 
 **At the start** the left menu is folded away, so the city is in view.
 
-**The top bar** shows *lost* once anyone is, funds and income, mutations, and the cure once the
+**The top bar** shows *lost* (the turned and dead, which never comes back down) once anyone is,
+with a note under it the first time, as for the first samples and mutations; funds and income, mutations, and the cure once the
 virus is identified; squads and test teams are on the Army tab and the measure buttons.
 
 **The district card** (right) has only a fold button (−); clicking the district again, or
@@ -417,8 +423,8 @@ district in the middle of the view.
 reached some districts, the virus comes back in a new strain through the stations, so testing at
 the edges stays worth paying for. Not built yet.
 
-**Win:** the cure finishes rolling out. **Lose:** infected, turned and dead pass 60% of the
-city, or anyone carrying the virus leaves it. **Score:** people saved.
+**Win:** the cure finishes rolling out. **Lose:** the turned and dead pass 35% of the city
+(the infected still count as living: they can be saved), or anyone carrying the virus leaves it. **Score:** people saved.
 
 ## Architecture
 

@@ -11,7 +11,7 @@ export const CURE = {
   breakthroughs: {
     moreScientists: { name: 'More scientists', effect: 'Twice as many scientists, shared between the hospitals', mods: { scientists: 2 } },
     fastDiagnosis: { name: 'Rapid diagnosis', effect: 'Hospitals test each home’s samples in half the time', mods: { diagnosis: 0.5 } },
-    rapidTests: { name: 'Rapid tests', effect: 'Half as many people again come to every test centre, and station screening finds half as many carriers again', mods: { visits: 1.5, screening: 1.5 } },
+    rapidTests: { name: 'Rapid tests', effect: 'Half as many people again come to every test centre, and screening a departure holds it a third as long', mods: { visits: 1.5, screening: 3 } },
     contactTracing: { name: 'Contact tracing', effect: 'Hidden cases living with a known one are twice as likely to come in', mods: { traced: 2 } },
     antivirals: { name: 'Antivirals', effect: 'The newly sick take half as long again to turn', mods: { turnDelay: 1.5 } },
     sedation: { name: 'Sedation', effect: 'Someone turning at home bites far fewer of the people they live with', mods: { housemateBite: 0.35 } },

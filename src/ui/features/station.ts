@@ -72,13 +72,12 @@ export class StationCard {
           : `in ${clock(next.seconds)}`;
     const aboard = s.boarding ? `<dt>Aboard</dt><dd class="${sick ? 'danger' : ''}">${s.boarding.length}${sick ? ` · ${sick} visibly sick` : ''}</dd>` : '';
     const free = testTeamsFree(w);
-    const hidden = Math.round(Math.min(1, spec.screenHidden * cureMod(w, 'screening')) * 100);
     const screen = s.boarding
       ? !virusIdentified(w)
         ? `<button class="measure wide covered" disabled><b>Screen this departure 🔒</b><span>Nothing to test for yet: the first samples back from a sick home identify the virus.</span><em>Locked</em></button>`
         : s.screened
         ? `<button class="measure wide pressed" disabled><b>Being screened</b><span>A test team is checking everyone aboard; it is busy until the ${vehicle(line.kind)} leaves.</span><em>✓</em></button>`
-        : `<button class="measure wide ${s.risky ? 'primary-measure' : ''}" data-screen ${free === 0 ? 'disabled' : ''}><b>Screen this departure</b><span>Stops everyone visibly sick and about ${hidden}% of hidden carriers; holds it ${spec.screenSeconds}s.</span>${costs({ team: 1, short: free === 0, note: `${free} of ${testTeams(w)} free` })}</button>`
+        : `<button class="measure wide ${s.risky ? 'primary-measure' : ''}" data-screen ${free === 0 ? 'disabled' : ''}><b>Screen this departure</b><span>Finds everyone carrying it, seen or not; holds it ${Math.round(spec.screenSeconds / cureMod(w, 'screening'))}s.</span>${costs({ team: 1, short: free === 0, note: `${free} of ${testTeams(w)} free` })}</button>`
       : '';
     const hold = sick && !s.screened
       ? `<button class="measure wide danger-measure" data-hold><b>Hold the sick</b><span>Take the ${sick === 1 ? 'sick passenger' : `${sick} sick`} off and home, confirmed.</span>${costs({ authority: spec.holdTrust, where: d.name })}</button>`

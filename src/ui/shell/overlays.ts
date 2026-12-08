@@ -25,7 +25,7 @@ export class Overlays {
         <li>Quarantine confirmed cases before they turn.</li>
         <li><b>No carrier may leave</b> by ${stations === 1 ? 'the station' : `the ${stations} stations`}.</li>
       </ul>
-      <p class="muted">Cure it before it takes ${percent(CAMPAIGN.loseShare)} of the city.</p>`;
+      <p class="muted">Cure it before ${percent(CAMPAIGN.loseShare)} of the city has turned or died.</p>`;
     el('begin').addEventListener('click', () => this.begin());
     el('end').addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('button');

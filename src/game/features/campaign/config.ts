@@ -1,4 +1,4 @@
 export const CAMPAIGN = {
-  /** The city falls when this share of its people are infected, turned or dead. */
-  loseShare: 0.6,
+  /** The city falls when this share of its people have turned or died. */
+  loseShare: 0.35,
 } as const;

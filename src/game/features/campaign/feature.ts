@@ -19,7 +19,7 @@ export const campaign: Feature = {
       const via = line.kind === 'bus' ? 'a bus' : 'a train';
       return end(w, 'lost', `The virus has left the city: ${out.carriers === 1 ? 'someone' : `${out.carriers} people`} carrying it left on ${via} from ${line.name}.`);
     }
-    if (lostShare(w) > CAMPAIGN.loseShare) return end(w, 'lost', 'The infection has taken the city.');
+    if (lostShare(w) > CAMPAIGN.loseShare) return end(w, 'lost', 'The dead have taken the city.');
   },
 };
 

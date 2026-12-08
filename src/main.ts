@@ -28,6 +28,7 @@ import { Placement } from './ui/shell/placement.ts';
 import { Toasts } from './ui/shell/toasts.ts';
 import { Pointers } from './ui/shell/pointers.ts';
 import { SamplingBars } from './ui/shell/sampling.ts';
+import { HealthBars } from './ui/shell/health.ts';
 import { centreCard } from './ui/shell/cardfocus.ts';
 import { TopBar } from './ui/shell/topbar.ts';
 import { installTooltips } from './ui/tooltip.ts';
@@ -102,6 +103,10 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const toasts = new Toasts(el('toasts'));
   const pointers = new Pointers(el('pointers'));
   const sampling = new SamplingBars(el('sampling'));
+  const healthRoot = document.createElement('div');
+  healthRoot.className = 'game-ui health-bars';
+  el('sampling').after(healthRoot);
+  const health = new HealthBars(healthRoot);
   pointers.onGo = (x, y, id) => {
     renderer.flyTo(x, y);
     selection.selectHome(id);
@@ -254,6 +259,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     centreNewCard();
     pointers.update(w, (x, y) => renderer.groundToScreen(x, y));
     sampling.update(w, (x, y, z) => renderer.groundToScreen(x, y, z));
+    health.update(w, (x, y, z) => renderer.groundToScreen(x, y, z));
     overlays.update();
     recentre.hidden = !renderer.turned;
   };

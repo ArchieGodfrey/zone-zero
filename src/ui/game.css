@@ -1975,3 +1975,43 @@ body:not(.playing) .district-labels {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* Room inside a card's scrolling area for a focused button's outline (2 px out, 2 px thick), so
+   pressing the last button neither clips it nor tips the card into scrolling. */
+.map-card .card-scroll {
+  margin: -5px;
+  padding: 5px;
+}
+
+/* Under each unit that has taken damage: how much it has left. */
+.health-bars {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 11;
+}
+.health-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 30px;
+  height: 6px;
+  padding: 1px;
+  background: rgba(10, 14, 18, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 3px;
+}
+.health-bar[hidden] {
+  display: none;
+}
+.health-bar i {
+  display: block;
+  height: 100%;
+  background: var(--good);
+  border-radius: 2px;
+}
+.health-bar.mid i {
+  background: var(--warn);
+}
+.health-bar.low i {
+  background: var(--danger);
+}

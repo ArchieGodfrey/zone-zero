@@ -36,8 +36,7 @@ export const TRANSPORT = {
     unwellTravel: 0.3,
     /** Authority each departure brings in: the city working. */
     departureFunds: 4,
-    /** Screening a departure finds everyone visibly sick, and this share of those carrying it unseen; it holds the departure this long. */
-    screenHidden: 0.6,
+    /** Screening a departure finds everyone carrying it, seen or unseen: it holds the departure this long. */
     screenSeconds: 15,
     /** Closing costs this much trust at once; while closed, the district earns less. */
     closeTrustAtOnce: 0.05,

@@ -1,5 +1,4 @@
 import type { Sim } from '../../game/sim.ts';
-import { SQUADS } from '../../game/features/squads/config.ts';
 import { render } from '../dom.ts';
 import type { Placement } from '../shell/placement.ts';
 import type { Selection } from '../shell/selection.ts';
@@ -7,7 +6,7 @@ import { onSquadOrder, squadButtons } from './orders.ts';
 
 const REFRESH_MS = 200;
 
-/** The squads panel: who is selected and how they are, and the four orders they can be given. */
+/** The squads panel: the four orders the selected squads can be given. Their health shows under each on the map. */
 export class SquadsPanel {
   private readonly root: HTMLElement;
   private readonly sim: Sim;
@@ -32,11 +31,9 @@ export class SquadsPanel {
     const now = performance.now();
     if (now - this.refreshedAt < REFRESH_MS) return;
     this.refreshedAt = now;
-    const hp = squads.reduce((n, s) => n + s.hp, 0) / (squads.length * SQUADS.hp);
     render(
       this.root,
-      `<b>${squads.length} squad${squads.length === 1 ? '' : 's'}</b> · health ${Math.round(hp * 100)}%
-      <span class="behaviours">${squadButtons(squads, this.placement)}</span>`,
+      `<span class="behaviours">${squadButtons(squads, this.placement)}</span>`,
     );
   }
 }
