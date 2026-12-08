@@ -39,7 +39,8 @@ export class CommandPanel {
   private readonly selection: Selection;
   private readonly title: string;
   private tab: Tab = 'cure';
-  private collapsed = false;
+  /** Folded away at the start, so the city is in view; any tab opens it. */
+  private collapsed = true;
   /** Lists beside the menu folded down to their heading. */
   private readonly folded = new Set<string>();
   private refreshedAt = 0;

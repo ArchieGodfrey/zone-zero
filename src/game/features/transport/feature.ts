@@ -9,10 +9,9 @@ import { contactFactor, isCutOff, trustOf } from '../measures/queries.ts';
 import { TRANSPORT } from './config.ts';
 import { findLines } from './lines.ts';
 import { roadBetween } from './api.ts';
-import { isStationShut } from './queries.ts';
+import { isStationShut, nextDeparture } from './queries.ts';
 import type { Line, Load, Passenger, Station, StationMode, Vehicle, VehicleKind } from './types.ts';
 import type { Illness } from '../city/types.ts';
-import { useKit } from '../testing/api.ts';
 import { cureMod } from '../cure/queries.ts';
 
 /**
@@ -37,13 +36,15 @@ export const transport: Feature = {
       deadEnds: new Set(),
       reached: new Set(),
       stations: [],
-      warned: false,
+      warned: new Set(),
       decided: new Set(),
       arrivals: 0,
       arrived: 0,
       departed: 0,
       escaped: null,
       breakoutCarry: w.city.districts.map(() => 0),
+      panicCarry: w.city.districts.map(() => 0),
+      fled: 0,
       breakouts: 0,
     };
     w.transport.stations = w.transport.lines.map(
@@ -60,8 +61,8 @@ export const transport: Feature = {
       setOutOnFoot(w, d, dt);
       drive(w, d, dt);
       breakOut(w, d, dt);
+      flee(w, d, dt);
     }
-    warn(w);
     for (let id = 0; id < w.transport.stations.length; id++) runStation(w, id, dt);
   },
 };
@@ -180,6 +181,27 @@ function drive(w: World, d: District, dt: number): void {
   }
 }
 
+/** With no trust left, people panic and flee by the carload into the districts around, past any border but barricades. */
+function flee(w: World, d: District, dt: number): void {
+  const st = w.transport;
+  const m = w.measures.byDistrict[d.id];
+  const away = d.neighbours.filter((n) => w.measures.byDistrict[n].fortifiedAt === null);
+  if (!m.panicking || m.fortifiedAt !== null || away.length === 0) {
+    st.panicCarry[d.id] = 0;
+    return;
+  }
+  st.panicCarry[d.id] += dt / TRANSPORT.panic.everySeconds;
+  if (st.panicCarry[d.id] < 1) return;
+  st.panicCarry[d.id] -= 1;
+  const from = homeToLeave(w, d);
+  const to = w.rng.pick(away);
+  const route = roadBetween(w, d.id, to);
+  if (!from || !route) return;
+  const load = takeAboard(w, from, Math.round(w.rng.range(...TRANSPORT.panic.people)));
+  addVehicle(w, 'car', route, d.id, to, load, load.ill.length > 0, true);
+  st.fled += load.healthy + load.infected + load.ill.length;
+}
+
 /** While a quarantine has lost the people's trust, a carload gets out now and then, taking whatever it carries with it. */
 function breakOut(w: World, d: District, dt: number): void {
   const st = w.transport;
@@ -290,15 +312,19 @@ const travelSeconds = (line: Line) => {
   return line.kind === 'tube' ? 0 : m / SPEED[line.kind];
 };
 
-/** As the run begins: where people leave the city from, and that nobody carrying it must. */
-function warn(w: World): void {
+/**
+ * Half a minute before a station's first departure, if nobody has decided how to run it and it is
+ * not screening: anyone carrying the virus aboard would lose the city.
+ */
+function warnUnscreened(w: World, id: number, shut: boolean): void {
   const st = w.transport;
-  if (st.warned || st.lines.length === 0 || w.status !== 'running') return;
-  st.warned = true;
-  const names = st.lines.map((l) => l.name);
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
-  const first = st.lines[0];
-  w.say('station', 'danger', `People leave the city from ${list}. If anyone carrying the virus gets out, it is lost: screen passengers at each station before its first departure.`, first.stop, first.district);
+  const s = st.stations[id];
+  if (shut || s.mode !== 'open' || st.decided.has(id) || st.warned.has(id) || w.status !== 'running') return;
+  const next = nextDeparture(w, id, shut);
+  if (next.seconds > TRANSPORT.stations.warnSeconds) return;
+  st.warned.add(id);
+  const line = st.lines[id];
+  w.say('station', 'danger', `The first ${line.kind === 'bus' ? 'bus' : 'train'} leaves ${line.name} in ${Math.ceil(next.seconds)}s, unscreened. If anyone aboard carries the virus, the city is lost: screen its passengers.`, line.stop, line.district);
 }
 
 /** Each station on its own timetable: a service comes in, people get off and on, and it leaves. */
@@ -316,6 +342,7 @@ function runStation(w: World, id: number, dt: number): void {
     s.ignored = ignored;
   } else s.ignored = false;
   const shut = isStationShut(w, id);
+  warnUnscreened(w, id, shut);
   if (s.boarding) {
     if (shut) {
       for (const p of s.boarding) goHome(w, p);
@@ -382,7 +409,6 @@ function board(w: World, id: number): void {
     else w.note('station', `Not enough authority to screen at ${line.name}: this departure boards unscreened`, line.stop, d.id);
     for (let k = aboard.length - 1; paid && k >= 0; k--) {
       const p = aboard[k];
-      if (!useKit(w)) break;
       const found = p.ill !== null || (p.hidden && w.rng.next() < Math.min(1, spec.screenHidden * cureMod(w, 'screening')));
       if (!found) continue;
       aboard.splice(k, 1);

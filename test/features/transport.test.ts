@@ -77,7 +77,6 @@ describe('transport', () => {
       w.measures.authority = 1e6;
       if (screen) {
         assert.ok(sim.apply({ kind: 'station', line: id, mode: 'screen' }));
-        w.testing.kits = 1e6;
       }
       for (let t = 0; t < 900 && w.transport.stations[id].departures < 5 && w.status === 'running'; t++) run(sim, 1);
       if (!screen) {
@@ -85,6 +84,17 @@ describe('transport', () => {
         assert.ok(w.campaign.outcome?.includes(w.transport.lines[id].name), w.campaign.outcome ?? '');
       } else assert.ok(w.transport.stations[id].caught > 0, 'screening found some');
     }
+  });
+
+  it('warns half a minute before a station nobody has screened first sends a train out', () => {
+    const sim = newSim({ quiet: true, railway: true });
+    const w = sim.world;
+    const id = w.transport.lines.findIndex((l) => l.kind === 'train');
+    w.transport.stations[id].nextAt = 100;
+    run(sim, 100 + TRANSPORT.stations.dwellSeconds - TRANSPORT.stations.warnSeconds - 5);
+    assert.ok(!w.events.entries.some((e) => e.kind === 'station' && e.severity === 'danger'), 'not yet');
+    run(sim, 10);
+    assert.ok(w.events.entries.some((e) => e.kind === 'station' && e.text.includes('unscreened')));
   });
 
   it('holds a departure to take the visibly sick off', () => {

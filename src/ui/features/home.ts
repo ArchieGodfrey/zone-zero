@@ -133,9 +133,9 @@ export class HomePanel {
       return `<button class="measure wide pressed" disabled><b>Samples taken</b><span>${state}</span><em>✓</em></button>`;
     }
     const nearby = scientistNearby(w, h);
-    const send = `<button class="measure wide ${nearby ? '' : 'primary-measure'}" data-scientist ${gone || ready === 0 ? 'disabled' : ''}><b>${nearby ? 'Send another scientist' : 'Send a scientist'}</b><span>Drives from the nearest hospital with one free, takes samples inside and brings them back to be tested: only a test says whether it is the virus. They are out until then.<small class="trust-cost">${ready ? `${ready} of ${scientistsLeft(w)} scientists free` : 'Every scientist is out: wait for one to come back'}</small></span><em>${ready ? '1 scientist' : 'None free'}</em></button>`;
+    const send = `<button class="measure wide ${nearby ? '' : 'primary-measure'}" data-scientist ${gone || ready === 0 ? 'disabled' : ''}><b>${nearby ? 'Send another scientist' : 'Send a scientist'}</b><span>Samples it for the hospital to test.<small class="trust-cost">${ready ? `${ready} of ${scientistsLeft(w)} free` : 'All out: wait for one back'}</small></span><em>${ready ? '1 scientist' : 'None free'}</em></button>`;
     const stop = nearby
-      ? `<button class="measure wide primary-measure" data-stop="${nearby.id}" ${gone ? 'disabled' : ''}><b>Add a stop</b><span>The scientist already out in ${esc(d.name)} calls here too (${nearby.stops.length - nearby.stop} ${nearby.stops.length - nearby.stop === 1 ? 'call' : 'calls'} left): more samples, but back at the hospital later.</span><em>Free</em></button>`
+      ? `<button class="measure wide primary-measure" data-stop="${nearby.id}" ${gone ? 'disabled' : ''}><b>Add a stop</b><span>The scientist out in ${esc(d.name)} calls here too, back later.</span><em>Free</em></button>`
       : '';
     return stop + send;
   }

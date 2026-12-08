@@ -52,9 +52,4 @@ export interface TestingState {
   positivesAt: Positive[];
   tested: number;
   positives: number;
-  /** Test kits in hand: test centres, booths and station screening all draw on them. */
-  kits: number;
-  /** Tests that could not be done for want of a kit, since the last warning. */
-  shortBy: number;
-  warnedAt: number;
 }

@@ -3,20 +3,21 @@ import { CanvasTexture, LinearFilter, Sprite, SpriteMaterial, type Object3D, typ
 import type { World } from '../game/core/world.ts';
 
 const CANVAS_W = 512;
-const CANVAS_H = 196;
+const CANVAS_H = 204;
 /** A district's sign is this wide on the ground, in metres, scaled to the district within bounds. */
 const WIDTH_M = [70, 170] as const;
 const LIFT_M = 6;
 /** Signs stay anchored in the world but keep to this many pixels wide on screen, so they neither swamp a close view nor vanish far out. */
-const SCREEN_PX = [140, 300] as const;
+const SCREEN_PX = [170, 300] as const;
 
 export interface NameSign {
   name: string;
   detail: string;
   tone: 'quiet' | 'cases' | 'sealed' | 'cured';
   selected: boolean;
-  /** Trust in the district, 0 to 1, shown as a bar along the foot of the sign. */
+  /** Trust in the district, 0 to 1, shown as a bar along the foot of the sign, and what is written on it. */
   trust: number;
+  trustText: string;
 }
 
 /** Trust at or above `steady` reads as fine, below `low` as danger. */
@@ -69,7 +70,7 @@ export class DistrictNames {
 
   sync(signs: NameSign[]): void {
     signs.forEach((s, k) => {
-      const key = `${s.name}|${s.detail}|${s.tone}|${s.selected}|${Math.round(s.trust * 50)}`;
+      const key = `${s.name}|${s.detail}|${s.tone}|${s.selected}|${Math.round(s.trust * 50)}|${s.trustText}`;
       if (key === this.keys[k]) return;
       this.keys[k] = key;
       draw(this.canvases[k], s);
@@ -104,18 +105,29 @@ function draw(canvas: HTMLCanvasElement, s: NameSign): void {
   g.textBaseline = 'middle';
   g.fillStyle = '#ecebe1';
   g.font = '700 52px "Barlow Condensed", sans-serif';
-  g.fillText(s.name.toUpperCase(), CANVAS_W / 2, 58, CANVAS_W - 24);
+  g.fillText(s.name.toUpperCase(), CANVAS_W / 2, 52, CANVAS_W - 24);
   g.fillStyle = TONE[s.tone];
   g.font = '500 34px Barlow, sans-serif';
-  g.fillText(s.detail, CANVAS_W / 2, 112, CANVAS_W - 24);
-  const barX = x0 + 20;
-  const barW = w - 40;
-  g.fillStyle = 'rgba(220,228,205,0.16)';
+  g.fillText(s.detail, CANVAS_W / 2, 100, CANVAS_W - 24);
+  // Trust as a bar with its level, and how fast the measures here wear it down, written across it.
+  const barX = x0 + 18;
+  const barW = w - 36;
+  const barY = 128;
+  const barH = 46;
+  g.fillStyle = 'rgba(220,228,205,0.14)';
   g.beginPath();
-  g.roundRect(barX, 146, barW, 14, 7);
+  g.roundRect(barX, barY, barW, barH, 8);
   g.fill();
   g.fillStyle = s.trust >= TRUST.steady ? TRUST.good : s.trust >= TRUST.low ? TRUST.warn : TRUST.danger;
+  g.globalAlpha = 0.75;
   g.beginPath();
-  g.roundRect(barX, 146, Math.max(14, barW * Math.max(0, Math.min(1, s.trust))), 14, 7);
+  g.roundRect(barX, barY, Math.max(16, barW * Math.max(0, Math.min(1, s.trust))), barH, 8);
   g.fill();
+  g.globalAlpha = 1;
+  g.font = '700 36px Barlow, sans-serif';
+  g.lineWidth = 6;
+  g.strokeStyle = 'rgba(14,16,15,0.85)';
+  g.strokeText(s.trustText, CANVAS_W / 2, barY + barH / 2 + 1, barW - 12);
+  g.fillStyle = '#ffffff';
+  g.fillText(s.trustText, CANVAS_W / 2, barY + barH / 2 + 1, barW - 12);
 }

@@ -14,10 +14,16 @@ export const MEASURES = {
   /** Below this trust, people slip across even a quarantined border. */
   unrestBelow: 0.3,
   standing: {
-    testing: { name: 'Testing', start: 0, perSecond: 0.3, trust: 0.0015, blurb: 'Opens a test centre people visit, and booths on the roads out: confirms the sick and finds hidden cases' },
-    curfew: { name: 'Curfew', start: 0, perSecond: 0.2, trust: 0.006, blurb: 'Halves contact inside the district, and fewer board its trains: but shut in, households pass it among themselves more' },
-    quarantine: { name: 'Quarantine', start: 0, perSecond: 0.4, trust: 0.004, blurb: 'Sends everyone home, then seals its borders: no spread, no people and no dead get across' },
-  } satisfies Record<MeasureId, { name: string; start: number; perSecond: number; trust: number; blurb: string }>,
+    /** Starting one costs `start`, and up to `distrust` more the less people trust you there. */
+    testing: { name: 'Testing', start: 0, distrust: 30, perSecond: 0.3, trust: 0.0015, blurb: 'Opens a test centre people visit, and booths on the roads out: confirms the sick and finds hidden cases' },
+    curfew: { name: 'Curfew', start: 0, distrust: 50, perSecond: 0.2, trust: 0.006, blurb: 'Halves contact inside the district, and fewer board its trains: but shut in, households pass it among themselves more' },
+    quarantine: { name: 'Quarantine', start: 0, distrust: 70, perSecond: 0.4, trust: 0.004, blurb: 'Sends everyone home, then seals its borders: no spread, no people and no dead get across' },
+  } satisfies Record<MeasureId, { name: string; start: number; distrust: number; perSecond: number; trust: number; blurb: string }>,
+  /**
+   * With trust nearly gone, a warning; at none, panic: people flee the district, and only
+   * barricades hold them. It passes once trust is back above `endAbove`.
+   */
+  panic: { warnAt: 0.05, rearmAbove: 0.15, at: 0.001, endAbove: 0.1 },
   /** Trust levels a standing measure can be set to lift itself at. */
   autoLiftAt: [0.5, 0.25, 0.1, 0],
   /** A quarantine holds once everyone out is home, or after this long whoever is still out. */

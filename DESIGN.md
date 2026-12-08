@@ -57,15 +57,15 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      less than most. The service waits 12 s at the platform and leaves. **If anyone carrying the
      virus leaves, hidden or sick, the city is lost.**
      - Services run from the start; each station's first departure comes 90–150 s in. The briefing
-       and an alert as the run begins (clicking it opens the first station) say where people
-       leave from and to screen each station before its first departure. Until you choose how a
-       station is run, its pin pulses amber and reads *not screened*.
+       says where people leave from; until you choose how a station is run its pin pulses amber
+       and reads *not screened*, and 30 s before its first unscreened departure an alert warns
+       (clicking it opens the station).
      - Every station has a pin on the map: its name, the countdown to its next departure, and how
        it is run. It flashes red while someone visibly sick is aboard. Picking it (or the station in
        the Virus tab) opens its card: the next departure, who is aboard, the districts its
        travellers come from with what is known there, and how to run it:
        - **Open:** nobody is checked, and every departure earns 4 authority.
-       - **Screen passengers:** 3 authority a departure and a test kit a passenger. It stops
+       - **Screen passengers:** 3 authority a departure. It stops
          everyone visibly sick and about 60% of hidden carriers (90% with Rapid tests), who are
          isolated and found.
        - **Close:** no services. Trust in the district falls and does not recover while it is
@@ -93,7 +93,7 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    card, on the right, folds away to a tab on the right edge (the district's name, with its count
    of sick) and back. The card shows
    the sick, the turned, the tested infection and trust, and its
-   **standing measures**. They are free to start and cost authority while they run:
+   **standing measures**. They cost more to start the less people trust you there, and authority while they run:
 
      | Measure    | Effect                                              | Trust                |
      |------------|-----------------------------------------------------|----------------------|
@@ -108,10 +108,6 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
        known case come most. Whoever tests positive is isolated, found (samples for the labs),
        and a green ring marks their home; results come in grouped alerts. Booths check passing
        cars and halve the spread over that border.
-     - **Test kits** are shared: every test at a centre, every car a booth checks and every
-       passenger screened uses one. There are 80 at the start, up to 120, and 0.8 more a second,
-       about enough to test one district flat out. Run short and tests go undone (with a warning),
-       so testing everywhere at once is not an option.
      - **Curfew** halves contact and thins who boards the trains, but shut in, households pass it
        among themselves 2.5 times as much: good against an outbreak scattered across homes, poor
        against one in a few households.
@@ -245,7 +241,17 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
 **Cards on the map** (home, hospital, station) open with the view moved so the card and the place it points at sit in the middle of the open map, between the side panels, the top bar and the speed controls. They sit over the speed controls, stay below the top bar, and on a small screen their contents scroll, by touch too.
 
 **District signs** show the district's name, what is known there, and its trust as a bar along
-the foot: green from 50%, amber from 30%, red below. The picked district's sign is outlined in
+the foot (green from 50%, amber from 30%, red below) with *Trust N%* written across it, and how
+fast the measures in place (and a closed station) are wearing it down an in-game hour. There is
+no citywide trust figure: trust is district by district.
+
+**Trust running out.** Starting a standing measure costs more the less people trust you there:
+testing up to 30 authority, a curfew 50, a quarantine 70, scaled by the distrust. At 5% trust an
+alert warns; at none, people **panic**: carloads flee into the districts around every 2.5 s,
+carrying whatever they have, past any border but barricades. Only **fortifying** the district
+holds them; the panic passes once trust is back above 10%.
+
+**At the start** the left menu is folded away, so the city is in view. The picked district's sign is outlined in
 the accent yellow.
 
 **The map.** Every map has at least one hospital (where none is mapped, the largest public
@@ -269,7 +275,7 @@ reached some districts, the virus comes back in a new strain through the station
 the edges stays worth paying for. Not built yet.
 
 **Win:** the cure finishes rolling out. **Lose:** infected, turned and dead pass 60% of the
-city, or average trust falls below 10% and order collapses. **Score:** people saved.
+city, or anyone carrying the virus leaves it. **Score:** people saved.
 
 ## Architecture
 

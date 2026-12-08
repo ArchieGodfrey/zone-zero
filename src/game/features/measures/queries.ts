@@ -1,3 +1,4 @@
+import { TRANSPORT } from '../transport/config.ts';
 import type { World } from '../../core/world.ts';
 import { peopleIn } from '../city/queries.ts';
 import type { District } from '../city/types.ts';
@@ -108,5 +109,14 @@ const STANDING: MeasureId[] = ['testing', 'curfew', 'quarantine'];
 /** Trust a district loses each second to its standing measures, as they are or with `flip` switched the other way. */
 export function trustDrain(w: World, d: District, flip?: MeasureId): number {
   const m = w.measures.byDistrict[d.id];
-  return STANDING.reduce((n, id) => n + ((id === flip ? !m[id] : m[id]) ? MEASURES.standing[id].trust : 0), 0);
+  const standing = STANDING.reduce((n, id) => n + ((id === flip ? !m[id] : m[id]) ? MEASURES.standing[id].trust : 0), 0);
+  // A closed station wears trust down too, while it is heeded.
+  const closed = w.transport?.lines.some((l, i) => l.district === d.id && w.transport.stations[i]?.mode === 'closed') && !isCutOff(w, d);
+  return standing + (closed ? TRANSPORT.stations.closeTrust : 0);
+}
+
+/** What starting a standing measure costs in a district: more the less people trust you there. */
+export function startCost(w: World, d: District, id: MeasureId): number {
+  const spec = MEASURES.standing[id];
+  return Math.round(spec.start + spec.distrust * (1 - w.measures.byDistrict[d.id].trust));
 }

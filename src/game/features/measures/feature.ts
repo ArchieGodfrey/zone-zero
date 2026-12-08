@@ -7,6 +7,7 @@ import { outAndAbout } from '../transport/queries.ts';
 import { trueInfection } from '../infection/queries.ts';
 import { createSquad, damageSquad } from '../squads/api.ts';
 import { isUnlocked, squadToSend } from '../squads/queries.ts';
+import { startCost } from './queries.ts';
 import { damageZombie } from '../zombies/api.ts';
 import { spendAuthority } from './api.ts';
 import { MEASURES } from './config.ts';
@@ -26,7 +27,7 @@ export const measures: Feature = {
   init(w) {
     w.measures = {
       authority: MEASURES.startAuthority,
-      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, evacuatingAt: null, fortifiedAt: null, liftBelow: { testing: null, curfew: null, quarantine: null } })),
+      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, evacuatingAt: null, fortifiedAt: null, liftBelow: { testing: null, curfew: null, quarantine: null }, lowWarned: false, panicking: false })),
       strikes: [],
       struck: 0,
       barricades: 0,
@@ -60,6 +61,7 @@ export const measures: Feature = {
       const stationShut = w.transport.lines.some((l, i) => l.district === d.id && w.transport.stations[i]?.mode === 'closed');
       if (!m.curfew && !m.quarantine && m.fortifiedAt === null && !stationShut) m.trust += (MEASURES.restingTrust - m.trust) * MEASURES.trustRecovery * dt;
       m.trust = Math.max(0, Math.min(1, m.trust));
+      watchTrust(w, d);
       if (m.testing) measure(w, d);
       if (m.quarantine && m.sealedAt === null) seal(w, d);
       if (m.evacuatingAt !== null) evacuateStep(w, d, dt);
@@ -97,7 +99,7 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): b
   const m = w.measures.byDistrict[d.id];
   if (m[id] === on) return false;
   const spec = MEASURES.standing[id];
-  if (on && !spendAuthority(w, spec.start, spec.name)) return false;
+  if (on && !spendAuthority(w, startCost(w, d, id), spec.name)) return false;
   m[id] = on;
   if (id === 'quarantine') {
     m.sealedAt = null;
@@ -105,6 +107,27 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): b
   }
   w.note('measure', id === 'quarantine' && on ? `Quarantine ordered in ${d.name}: everyone is heading home` : `${spec.name} ${on ? 'ordered' : 'lifted'} in ${d.name}`, d, d.id);
   return true;
+}
+
+/**
+ * Trust nearly gone is a warning; gone is panic: people flee the district, carrying whatever they
+ * have, and only barricades hold them. Panic ends once some trust comes back.
+ */
+function watchTrust(w: World, d: District): void {
+  const m = w.measures.byDistrict[d.id];
+  const p = MEASURES.panic;
+  if (m.trust > p.rearmAbove) m.lowWarned = false;
+  if (!m.lowWarned && m.trust <= p.warnAt && m.fortifiedAt === null) {
+    m.lowWarned = true;
+    w.say('measure', 'danger', `Trust in ${d.name} is almost gone (${Math.round(m.trust * 100)}%). If it runs out, people will panic and flee into the districts around it, carrying whatever they have: only fortifying ${d.name} will hold them.`, d, d.id);
+  }
+  if (!m.panicking && m.trust <= p.at && m.fortifiedAt === null) {
+    m.panicking = true;
+    w.say('breakout', 'danger', `Panic in ${d.name}: trust is gone and people are fleeing into the districts around it. Fortify it to hold them, or win back some trust.`, d, d.id);
+  } else if (m.panicking && (m.trust >= p.endAbove || m.fortifiedAt !== null)) {
+    m.panicking = false;
+    w.note('measure', `The panic in ${d.name} has passed`, d, d.id);
+  }
 }
 
 /**

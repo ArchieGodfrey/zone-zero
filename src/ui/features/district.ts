@@ -8,7 +8,7 @@ import { outAndAbout } from '../../game/features/transport/queries.ts';
 import { clockIn, MINUTES_PER_SECOND } from '../../game/core/clock.ts';
 import { TRANSPORT } from '../../game/features/transport/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
-import { evacueesLeft, measuresOf, trustDrain } from '../../game/features/measures/queries.ts';
+import { evacueesLeft, measuresOf, startCost, trustDrain } from '../../game/features/measures/queries.ts';
 import type { MeasureId } from '../../game/features/measures/types.ts';
 import { esc, percent, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
@@ -107,16 +107,17 @@ export class DistrictPanel {
       const drain = trustDrain(w, d, on ? undefined : id);
       const until = drain > 0 ? ` · ${on ? 'trust' : 'with it on, trust'} runs out around ${clockIn(w, m.trust / drain)}` : '';
       const cost = `<small class="trust-cost">Costs ${rate(spec.trust)} trust${until}</small>`;
-      const status = on ? (id === 'quarantine' && m.sealedAt === null ? `Quarantining… ${outAndAbout(w, d)} still out` : `On · ${spec.perSecond}/s`) : 'Off';
+      const start = startCost(w, d, id);
+      const status = on ? (id === 'quarantine' && m.sealedAt === null ? `Quarantining… ${outAndAbout(w, d)} still out` : `On · ${spec.perSecond}/s`) : `Off · ${start} to start`;
       const auto = MEASURES.autoLiftAt
         .map((v) => `<button class="chip ${m.liftBelow[id] === v ? 'active' : ''}" data-autolift="${id}" data-below="${v}">${percent(v)}</button>`)
         .join('');
-      return `<button class="measure wide ${on ? 'on' : ''}" data-measure="${id}" data-on="${on ? 0 : 1}" ${!on && w.measures.authority < spec.start ? 'disabled' : ''}>
+      return `<button class="measure wide ${on ? 'on' : ''}" data-measure="${id}" data-on="${on ? 0 : 1}" ${!on && w.measures.authority < start ? 'disabled' : ''}>
         <b>${spec.name}</b><span>${esc(spec.blurb)}${cost}</span><em>${status}</em></button>
         <div class="auto-lift ${m.liftBelow[id] === null ? '' : 'set'}" data-autolift-row="${id}" data-tip="Click a level to lift it automatically; click the rest of the row to stop"><span>Lift when trust falls to</span>${auto}</div>`;
     }).join('');
     return `${this.advice(d)}<div class="measures one">${buttons}</div>
-      <p class="hint">These run until lifted, costing authority as they go. Curfews and quarantines wear trust down; measures work only as well as people trust you.</p>`;
+      <p class="hint">These run until lifted, costing authority as they go; the less people trust you here, the more each costs to start. Curfews and quarantines wear trust down, and if it runs out people panic and flee.</p>`;
   }
 
   /** How fast trust is falling here, and how long until it is gone (or the quarantine leaks). */
@@ -134,6 +135,8 @@ export class DistrictPanel {
     const w = this.sim.world;
     const m = measuresOf(w, d);
     const out: string[] = [];
+    if (m.panicking) out.push(`<p class="advice danger"><b>Panic.</b> Trust is gone: people are fleeing into the districts around, carrying whatever they have. Fortify ${esc(d.name)} to hold them, or lift measures to win some trust back.</p>`);
+    else if (m.lowWarned && m.fortifiedAt === null) out.push(`<p class="advice danger"><b>Trust almost gone.</b> At none, people panic and flee; only fortifying holds them.</p>`);
     if (m.evacuatingAt !== null) out.push(`<p class="advice"><b>Evacuating…</b> ${evacueesLeft(w, d).toLocaleString()} people are still to go to shelters elsewhere.</p>`);
     if (!m.quarantine) return out.join('');
     if (m.sealedAt === null) out.push('<p class="advice"><b>Quarantining…</b> Everyone is heading home; the border closes once they are in.</p>');

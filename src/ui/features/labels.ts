@@ -3,7 +3,10 @@ import type { NameSign } from '../../render/names.ts';
 import type { Sim } from '../../game/sim.ts';
 import { isCured } from '../../game/features/cure/queries.ts';
 import { reported } from '../../game/features/infection/queries.ts';
-import { isQuarantining, isSealed } from '../../game/features/measures/queries.ts';
+import { isQuarantining, isSealed, trustDrain } from '../../game/features/measures/queries.ts';
+import { MINUTES_PER_SECOND } from '../../game/core/clock.ts';
+import type { District } from '../../game/features/city/types.ts';
+import type { World } from '../../game/core/world.ts';
 import { linesInto } from '../../game/features/transport/queries.ts';
 import { percent } from '../dom.ts';
 
@@ -28,13 +31,23 @@ export class DistrictLabels {
     renderer.syncNames(
       w.city.districts.map((d): NameSign => {
         const r = reported(w, d);
+        const m = w.measures.byDistrict[d.id];
         const quarantining = isQuarantining(w, d);
         const tone = isCured(w, d) ? 'cured' : isSealed(w, d) || quarantining ? 'sealed' : r.cases > 0 ? 'cases' : 'quiet';
         const parts = [r.sick ? `${r.sick} sick` : '', r.unwell ? `${r.unwell} unwell` : '', r.turned ? `${r.turned} turned` : '', r.share !== null ? `${percent(r.share)} tested` : ''].filter(Boolean);
         const station = linesInto(w, d).some((l) => l.kind !== 'bus') ? 'Station · ' : '';
         const detail = station + (tone === 'cured' ? 'Cured' : parts.length ? parts.join(' · ') : 'No reports');
-        return { name: d.name, detail: quarantining ? `Quarantining… · ${detail}` : tone === 'sealed' ? `Quarantined · ${detail}` : detail, tone, selected: selected === d.id, trust: w.measures.byDistrict[d.id].trust };
+        return { name: d.name, detail: quarantining ? `Quarantining… · ${detail}` : tone === 'sealed' ? `Quarantined · ${detail}` : detail, tone, selected: selected === d.id, trust: m.trust, trustText: trustText(w, d) };
       }),
     );
   }
+}
+
+/** Trust, and how fast the measures in place wear it down an in-game hour. */
+function trustText(w: World, d: District): string {
+  const m = w.measures.byDistrict[d.id];
+  const drain = trustDrain(w, d);
+  const level = `Trust ${percent(m.trust)}`;
+  if (m.panicking) return `${level} · panic`;
+  return drain > 0 ? `${level} · −${Math.round((drain * 100 * 60) / MINUTES_PER_SECOND)}%/h` : level;
 }

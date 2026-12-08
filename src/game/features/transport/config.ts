@@ -21,6 +21,8 @@ export const TRANSPORT = {
    * again. Nobody coming in carries it; anyone leaving with it loses the city.
    */
   stations: {
+    /** A station nobody has decided on warns this long before its first departure. */
+    warnSeconds: 30,
     /** Each station's first departure comes this long into the run: time to set screening going. */
     firstAt: [90, 150] as [number, number],
     everySeconds: [70, 100] as [number, number],
@@ -34,7 +36,7 @@ export const TRANSPORT = {
     unwellTravel: 0.3,
     /** Authority each departure brings in: the city working. */
     departureAuthority: 4,
-    /** Screening costs this much authority a departure, and a test kit for everyone boarding. */
+    /** Screening costs this much authority a departure. */
     screenCost: 3,
     /** Screening finds everyone visibly sick, and this share of those carrying it unseen. */
     screenHidden: 0.6,
@@ -45,6 +47,8 @@ export const TRANSPORT = {
     holdTrust: 0.02,
     holdSeconds: 6,
   },
+  /** People panicking with no trust left flee by the carload this often, whatever border stands, unless it is barricaded. */
+  panic: { everySeconds: 2.5, people: [3, 6] as [number, number] },
   /** A quarantine that has lost the people's trust leaks: a carload gets out every so often. */
   breakout: { trustBelow: 0.4, everySeconds: 20, people: [2, 4] as [number, number] },
 } as const;

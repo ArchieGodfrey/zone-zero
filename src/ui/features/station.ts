@@ -88,7 +88,7 @@ export class StationCard {
       `<button class="measure wide ${s.mode === k ? 'pressed' : ''}" data-mode="${k}"><b>${name}</b><span>${blurb}</span><em>${cost}</em></button>`;
     const modes =
       mode('open', 'Open', `Nobody is checked. +${spec.departureAuthority} authority a departure.`, s.mode === 'open' ? 'On' : '') +
-      mode('screen', 'Screen passengers', `Stops everyone visibly sick and about ${hidden}% of hidden carriers.<small class="trust-cost">${spec.screenCost} authority a departure, a test kit a passenger (${Math.floor(w.testing.kits)} kits)</small>`, s.mode === 'screen' ? 'On' : '') +
+      mode('screen', 'Screen passengers', `Stops everyone visibly sick and about ${hidden}% of hidden carriers.`, s.mode === 'screen' ? 'On' : `${spec.screenCost} a departure`) +
       mode('closed', 'Close', `No services. Trust here falls ${drain}% an hour; below ${percent(spec.ignoreBelow)}, people ignore it.<small class="trust-cost">Trust now ${percent(m.trust)}${s.mode === 'closed' ? ignoredAt : ''}</small>`, s.mode === 'closed' ? 'On' : '');
     const warning = s.ignored
       ? `<p class="danger"><b>The closure is being ignored.</b> Trust in ${esc(d.name)} is too low: services run unscreened. Screen instead, or win trust back.</p>`

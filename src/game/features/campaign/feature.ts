@@ -1,11 +1,10 @@
 import type { Feature } from '../../core/feature.ts';
 import type { World } from '../../core/world.ts';
 import { cityPeople } from '../city/queries.ts';
-import { averageTrust } from '../measures/queries.ts';
 import { CAMPAIGN } from './config.ts';
 import { lostShare } from './queries.ts';
 
-/** How a run starts and ends: won when the cure reaches every district, lost to the infection or to collapse. */
+/** How a run starts and ends: won when the cure reaches every district, lost to the infection, or to the virus leaving the city. */
 export const campaign: Feature = {
   name: 'campaign',
   init(w) {
@@ -21,7 +20,6 @@ export const campaign: Feature = {
       return end(w, 'lost', `The virus has left the city: ${out.carriers === 1 ? 'someone' : `${out.carriers} people`} carrying it left on ${via} from ${line.name}.`);
     }
     if (lostShare(w) > CAMPAIGN.loseShare) return end(w, 'lost', 'The infection has taken the city.');
-    if (averageTrust(w) < CAMPAIGN.collapseTrust) return end(w, 'lost', 'Nobody follows your orders any more. Order has collapsed.');
   },
 };
 

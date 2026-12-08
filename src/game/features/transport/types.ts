@@ -108,8 +108,8 @@ export interface TransportState {
   /** Doors walks have set out from and got somewhere: proof each is not shut in. */
   reached: Set<number>;
   stations: Station[];
-  /** Whether the player has been told what leaving the city means. */
-  warned: boolean;
+  /** Stations whose first unscreened departure the player has been warned of. */
+  warned: Set<number>;
   /** Stations the player has chosen how to run: until then an open one asks to be screened. */
   decided: Set<number>;
   arrivals: number;
@@ -118,5 +118,8 @@ export interface TransportState {
   departed: number;
   escaped: Escape | null;
   breakoutCarry: number[];
+  panicCarry: number[];
+  /** People who have fled districts in panic. */
+  fled: number;
   breakouts: number;
 }

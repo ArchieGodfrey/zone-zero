@@ -2,10 +2,8 @@ import type { Sim } from '../../game/sim.ts';
 import { lostShare } from '../../game/features/campaign/queries.ts';
 import { CAMPAIGN } from '../../game/features/campaign/config.ts';
 import { workingLabs } from '../../game/features/cure/queries.ts';
-import { averageTrust } from '../../game/features/measures/queries.ts';
 import { VIRUS } from '../../game/features/virus/config.ts';
 import { mutationProgress } from '../../game/features/virus/queries.ts';
-import { TESTING } from '../../game/features/testing/config.ts';
 import { el, percent, render } from '../dom.ts';
 
 const REFRESH_MS = 250;
@@ -42,15 +40,11 @@ export class TopBar {
     const w = this.sim.world;
     for (const b of document.querySelectorAll<HTMLElement>('[data-speed]')) b.classList.toggle('active', Number(b.dataset.speed) === this.speed);
     const lost = lostShare(w);
-    const trust = averageTrust(w);
     render(
       el('stats'),
       `<div class="stat ${lost > CAMPAIGN.loseShare * 0.7 ? 'danger' : ''}" data-tip="People infected, turned or dead. At ${percent(CAMPAIGN.loseShare)} the city falls.">
         <b>${percent(lost)}</b><span>lost</span></div>
-      <div class="stat ${trust < 0.3 ? 'danger' : ''}" data-tip="Average trust across the districts. Measures work only as well as people trust you; below ${percent(CAMPAIGN.collapseTrust)}, order collapses.">
-        <b>${percent(trust)}</b><span>trust</span></div>
       <div class="stat" data-tip="Spent on measures and research; earned faster when people trust you, and by every train and bus that runs."><b>${Math.floor(w.measures.authority)}</b><span>authority</span></div>
-      <div class="stat ${w.testing.kits < 5 ? 'danger' : ''}" data-tip="Test kits, shared by test centres, the booths on the roads and screening at stations. More come in all the time, up to ${TESTING.kits.max}."><b>${Math.floor(w.testing.kits)}</b><span>test kits</span></div>
       <div class="stat virus ${w.virus.traits.length ? 'danger' : ''}" data-tip="${virusTip(w)}">
         <b>${w.virus.traits.length}</b><span>mutations</span><span class="bar"><i style="width:${percent(mutationProgress(w))}"></i></span></div>
       <div class="stat cure" data-tip="${cureTip(w)}">

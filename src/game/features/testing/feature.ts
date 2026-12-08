@@ -10,7 +10,6 @@ import { contactFactor } from '../measures/queries.ts';
 import { cureMod } from '../cure/queries.ts';
 import { driveTo, roadBetween } from '../transport/api.ts';
 import type { Vehicle } from '../transport/types.ts';
-import { useKit } from './api.ts';
 import { TESTING } from './config.ts';
 import type { Booth, Carries, Centre, DistrictTesting } from './types.ts';
 
@@ -30,19 +29,10 @@ export const testing: Feature = {
       positivesAt: [],
       tested: 0,
       positives: 0,
-      kits: TESTING.kits.start,
-      shortBy: 0,
-      warnedAt: -Infinity,
     };
   },
   tick(w, dt) {
     const st = w.testing;
-    st.kits = Math.min(TESTING.kits.max, st.kits + TESTING.kits.perSecond * dt);
-    if (st.shortBy > 0 && w.t - st.warnedAt > TESTING.kitWarnSeconds) {
-      w.say('test', 'warn', `Out of test kits: ${st.shortBy} ${st.shortBy === 1 ? 'test' : 'tests'} could not be done. Test in fewer places, or wait for more kits`);
-      st.shortBy = 0;
-      st.warnedAt = w.t;
-    }
     st.positivesAt = st.positivesAt.filter((p) => w.t - p.t < TESTING.markSeconds);
     for (const d of w.city.districts) {
       const t = st.byDistrict[d.id];
@@ -155,7 +145,6 @@ function pickWeighted<T>(w: World, items: T[], weight: (x: T) => number): T | un
 
 /** A test: a positive is isolated, out of the home and out of the spread, and found; the map marks where they lived. */
 function test(w: World, district: number, home: Home, carries: Carries): void {
-  if (!useKit(w)) return;
   const t = w.testing.byDistrict[district];
   w.testing.tested++;
   let positive = false;
@@ -193,7 +182,6 @@ function checkAtBooth(w: World, car: Vehicle): void {
     const booth = w.testing.byDistrict[id].booths.find((b) => distance(b, car) <= TESTING.boothCatchM);
     if (!booth) continue;
     car.checked = true;
-    if (!useKit(w)) return;
     const t = w.testing.byDistrict[id];
     if (car.sickAboard && !car.confirmed) {
       car.confirmed = true;

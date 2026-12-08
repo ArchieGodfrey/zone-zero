@@ -31,6 +31,9 @@ export interface DistrictMeasures {
   fortifiedAt: number | null;
   /** Each standing measure lifts itself once trust falls below its level, if one is set. */
   liftBelow: Record<MeasureId, number | null>;
+  /** Warned that trust here is nearly gone, and whether people are panicking and fleeing. */
+  lowWarned: boolean;
+  panicking: boolean;
 }
 
 export interface Strike extends Point {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { startCost } from '../../src/game/features/measures/queries.ts';
 import { peopleIn } from '../../src/game/features/city/queries.ts';
 import { MEASURES } from '../../src/game/features/measures/config.ts';
 import { barricadeCells, contactFactor, fortifyTrust, isCutOff, isQuarantining, isSealed } from '../../src/game/features/measures/queries.ts';
@@ -26,12 +27,37 @@ describe('standing measures', () => {
     const w = sim.world;
     const d = w.city.districts[0];
     const before = w.measures.authority;
+    const cost = startCost(w, d, 'curfew');
+    w.measures.byDistrict[d.id].trust = 0.2;
+    assert.ok(startCost(w, d, 'curfew') > cost, 'dearer where trust is low');
+    w.measures.byDistrict[d.id].trust = 0.7;
     assert.ok(sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true }));
-    assert.equal(w.measures.authority, before - MEASURES.standing.curfew.start, 'free to start');
+    assert.equal(w.measures.authority, before - cost, 'paid to start');
     const trust = w.measures.byDistrict[d.id].trust;
     run(sim, 20);
     assert.ok(w.measures.byDistrict[d.id].trust < trust, 'trust fell');
     assert.ok(contactFactor(w, d) < 1);
+  });
+
+  it('warn when trust is nearly gone, then panic: people flee unless the district is fortified', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const d = w.city.districts[0];
+    const m = w.measures.byDistrict[d.id];
+    w.measures.authority = 1e6;
+    sim.apply({ kind: 'measure', district: d.id, measure: 'quarantine', on: true });
+    m.trust = 0.04;
+    run(sim, 0.1);
+    assert.ok(w.events.entries.some((e) => e.text.startsWith(`Trust in ${d.name} is almost gone`)));
+    const people = () => peopleIn(w, d).healthy + peopleIn(w, d).infected + peopleIn(w, d).sick;
+    const before = people();
+    m.trust = 0;
+    for (let t = 0; t < 30; t++) {
+      m.trust = 0;
+      run(sim, 1);
+    }
+    assert.ok(m.panicking, 'panic');
+    assert.ok(w.transport.fled > 0 && people() < before, 'people fled, past the quarantine');
   });
 
   it('lapse when authority runs out', () => {
