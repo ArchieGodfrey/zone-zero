@@ -105,7 +105,12 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   overlays.onRetry = () => (location.search === scenario() ? location.reload() : (location.search = scenario()));
   overlays.onMenu = () => (location.search = '');
   overlays.anchor = (x, y) => renderer.groundToScreen(x, y);
-  toasts.onFocus = (x, y) => renderer.flyTo(x, y);
+  toasts.onFocus = (x, y) => {
+    renderer.flyTo(x, y);
+    // An alert about a station opens its card.
+    const line = w.transport.lines.findIndex((l) => l.stop.x === x && l.stop.y === y);
+    if (line >= 0) selection.selectLine(line);
+  };
   toasts.onOpen = (kind) => {
     if (kind === 'cure') command.open('cure');
     else if (kind === 'hospitals') renderer.overview();

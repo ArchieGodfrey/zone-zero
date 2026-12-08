@@ -3,7 +3,7 @@ import { CanvasTexture, LinearFilter, Sprite, SpriteMaterial, type Object3D, typ
 import type { World } from '../game/core/world.ts';
 
 const CANVAS_W = 512;
-const CANVAS_H = 160;
+const CANVAS_H = 196;
 /** A district's sign is this wide on the ground, in metres, scaled to the district within bounds. */
 const WIDTH_M = [70, 170] as const;
 const LIFT_M = 6;
@@ -15,7 +15,12 @@ export interface NameSign {
   detail: string;
   tone: 'quiet' | 'cases' | 'sealed' | 'cured';
   selected: boolean;
+  /** Trust in the district, 0 to 1, shown as a bar along the foot of the sign. */
+  trust: number;
 }
+
+/** Trust at or above `steady` reads as fine, below `low` as danger. */
+const TRUST = { steady: 0.5, low: 0.3, good: '#7fd39a', warn: '#f0a04b', danger: '#ff4b55' };
 
 const TONE: Record<NameSign['tone'], string> = { quiet: '#a9ab9c', cases: '#f0a04b', sealed: '#ff4b55', cured: '#7fd39a' };
 
@@ -64,7 +69,7 @@ export class DistrictNames {
 
   sync(signs: NameSign[]): void {
     signs.forEach((s, k) => {
-      const key = `${s.name}|${s.detail}|${s.tone}|${s.selected}`;
+      const key = `${s.name}|${s.detail}|${s.tone}|${s.selected}|${Math.round(s.trust * 50)}`;
       if (key === this.keys[k]) return;
       this.keys[k] = key;
       draw(this.canvases[k], s);
@@ -89,7 +94,7 @@ function draw(canvas: HTMLCanvasElement, s: NameSign): void {
   const w = Math.min(CANVAS_W - 8, Math.max(nameW, detailW) + 40);
   const x0 = (CANVAS_W - w) / 2;
   g.fillStyle = s.selected ? 'rgba(14,16,15,0.92)' : 'rgba(14,16,15,0.7)';
-  g.strokeStyle = s.selected ? '#ecebe1' : s.tone === 'sealed' ? TONE.sealed : 'rgba(220,228,205,0.3)';
+  g.strokeStyle = s.selected ? '#e8de34' : s.tone === 'sealed' ? TONE.sealed : 'rgba(220,228,205,0.3)';
   g.lineWidth = s.selected ? 4 : 2;
   g.beginPath();
   g.roundRect(x0, 10, w, CANVAS_H - 20, 10);
@@ -103,4 +108,14 @@ function draw(canvas: HTMLCanvasElement, s: NameSign): void {
   g.fillStyle = TONE[s.tone];
   g.font = '500 34px Barlow, sans-serif';
   g.fillText(s.detail, CANVAS_W / 2, 112, CANVAS_W - 24);
+  const barX = x0 + 20;
+  const barW = w - 40;
+  g.fillStyle = 'rgba(220,228,205,0.16)';
+  g.beginPath();
+  g.roundRect(barX, 146, barW, 14, 7);
+  g.fill();
+  g.fillStyle = s.trust >= TRUST.steady ? TRUST.good : s.trust >= TRUST.low ? TRUST.warn : TRUST.danger;
+  g.beginPath();
+  g.roundRect(barX, 146, Math.max(14, barW * Math.max(0, Math.min(1, s.trust))), 14, 7);
+  g.fill();
 }

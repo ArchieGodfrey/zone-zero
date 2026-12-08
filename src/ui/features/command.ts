@@ -317,7 +317,7 @@ export class CommandPanel {
         return `<li data-line="${k}" class="link ${this.selection.line === k ? 'picked' : ''}"><b>${esc(l.name)}</b><span>${l.kind === 'train' ? 'Trains' : l.kind === 'tube' ? 'Underground' : 'Buses'} in ${esc(w.city.districts[l.district].name)} · ${how} · ${s.departures} departures</span></li>`;
       })
       .join('');
-    const resumed = t.resumeAt === null ? 'Suspended while the illness is investigated.' : t.resumeAt > w.t ? 'Running again in a moment.' : `${t.arrived.toLocaleString()} people in and ${t.departed.toLocaleString()} out so far.`;
+    const resumed = `${t.arrived.toLocaleString()} people in and ${t.departed.toLocaleString()} out so far.`;
     return `<h3>Mutations · ${w.virus.traits.length}</h3>
       <div class="cure-bar"><span class="bar danger"><i style="width:${percent(mutationProgress(w))}"></i></span><span class="muted">next</span></div>
       <ul class="traits">${traits}</ul>

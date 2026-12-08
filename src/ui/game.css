@@ -1262,3 +1262,23 @@ body:not(.playing) .district-labels {
 .station-card .measures .measure span {
   font-size: 11px;
 }
+
+/* A station nobody has decided how to run yet: it asks to be screened. */
+.station-pin.ask {
+  border-color: var(--warn);
+  animation: station-ask 1.4s ease-in-out infinite alternate;
+}
+.station-pin.ask i {
+  background: var(--warn);
+}
+.station-pin.ask b {
+  color: var(--warn);
+}
+@keyframes station-ask {
+  from {
+    box-shadow: 0 0 0 0 rgba(240, 160, 75, 0.6);
+  }
+  to {
+    box-shadow: 0 0 0 6px rgba(240, 160, 75, 0);
+  }
+}

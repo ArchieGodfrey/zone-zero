@@ -107,7 +107,7 @@ describe('transport', () => {
     const m = w.measures.byDistrict[w.transport.lines[id].district];
     assert.ok(sim.apply({ kind: 'station', line: id, mode: 'closed' }));
     const trust = m.trust;
-    run(sim, TRANSPORT.stations.firstAt[1] + 60);
+    run(sim, TRANSPORT.stations.everySeconds[1] + 10);
     assert.equal(w.transport.stations[id].departures, 0, 'nothing ran');
     assert.ok(m.trust < trust, 'people resent it');
     m.trust = TRANSPORT.stations.ignoreBelow - 0.05;

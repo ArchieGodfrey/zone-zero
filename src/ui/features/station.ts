@@ -66,9 +66,7 @@ export class StationCard {
     const when =
       next.state === 'boarding'
         ? `<b class="${sick ? 'danger' : 'warn'}">Boarding: leaves in ${Math.ceil(next.seconds)}s</b>`
-        : next.state === 'suspended'
-          ? '<span class="muted">Suspended while the illness is investigated</span>'
-          : next.state === 'shut'
+        : next.state === 'shut'
           ? `<span class="muted">No services${s.mode === 'closed' ? ': closed' : ': quarantined'}</span>`
           : `in ${clock(next.seconds)}`;
     const aboard = s.boarding ? `<dt>Aboard</dt><dd class="${sick ? 'danger' : ''}">${s.boarding.length}${sick ? ` · ${sick} visibly sick` : ''}</dd>` : '';
@@ -135,11 +133,13 @@ export class StationPins {
       const shut = isStationShut(w, id);
       const next = nextDeparture(w, id, shut);
       const sick = s.boarding?.some((p) => p.ill !== null) ?? false;
-      const status = next.state === 'suspended' ? 'suspended' : next.state === 'boarding' ? `leaves ${Math.ceil(next.seconds)}s` : next.state === 'shut' ? (s.mode === 'closed' ? 'closed' : 'quarantined') : clock(next.seconds);
+      const status = next.state === 'boarding' ? `leaves ${Math.ceil(next.seconds)}s` : next.state === 'shut' ? (s.mode === 'closed' ? 'closed' : 'quarantined') : clock(next.seconds);
       const icon = line.kind === 'bus' ? 'BUS' : line.kind === 'tube' ? 'U' : 'RAIL';
-      const html = `<i>${icon}</i><span>${esc(line.name)}</span><b>${status}${s.mode === 'screen' && !shut ? ' · screening' : s.ignored ? ' · closure ignored' : ''}</b>`;
+      const ask = !w.transport.decided.has(id) && s.mode === 'open';
+      const how = ask ? ' · not screened' : s.mode === 'screen' && !shut ? ' · screening' : s.ignored ? ' · closure ignored' : '';
+      const html = `<i>${icon}</i><span>${esc(line.name)}</span><b>${status}${how}</b>`;
       if (pin.innerHTML !== html) pin.innerHTML = html;
-      pin.className = `station-pin ${s.mode} ${shut ? 'shut' : ''} ${sick ? 'alarm' : ''} ${s.ignored ? 'ignored' : ''} ${picked === id ? 'picked' : ''}`;
+      pin.className = `station-pin ${s.mode} ${ask ? 'ask' : ''} ${shut ? 'shut' : ''} ${sick ? 'alarm' : ''} ${s.ignored ? 'ignored' : ''} ${picked === id ? 'picked' : ''}`;
       const p = toScreen(line.stop.x, line.stop.y);
       const off = p.x < -50 || p.y < -50 || p.x > window.innerWidth + 50 || p.y > window.innerHeight + 50;
       pin.hidden = off;

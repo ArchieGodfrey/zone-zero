@@ -15,11 +15,7 @@ export function newSim({ seed = 1, quiet = false, outskirts = false, railway = f
       h.suspect = 0;
     }
     // No services unless a test is about them: someone sick catching a train would end the run.
-    if (!railway) sim.world.transport.resumeAt = Infinity;
-    else {
-      sim.world.transport.resumeAt = 0;
-      for (const s of sim.world.transport.stations) s.nextAt = 0;
-    }
+    for (const s of sim.world.transport.stations) s.nextAt = railway ? 0 : Infinity;
   }
   return sim;
 }

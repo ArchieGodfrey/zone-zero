@@ -37,7 +37,8 @@ export const transport: Feature = {
       deadEnds: new Set(),
       reached: new Set(),
       stations: [],
-      resumeAt: null,
+      warned: false,
+      decided: new Set(),
       arrivals: 0,
       arrived: 0,
       departed: 0,
@@ -46,7 +47,7 @@ export const transport: Feature = {
       breakouts: 0,
     };
     w.transport.stations = w.transport.lines.map(
-      (): Station => ({ mode: 'open', nextAt: Infinity, inbound: false, boarding: null, departsAt: 0, ignored: false, departures: 0, caught: 0 }),
+      (): Station => ({ mode: 'open', nextAt: w.rng.range(...TRANSPORT.stations.firstAt), inbound: false, boarding: null, departsAt: 0, ignored: false, departures: 0, caught: 0 }),
     );
     // Every drive between neighbours is worked out now, while the city loads, not mid-game.
     for (const d of w.city.districts) for (const to of d.neighbours) roadBetween(w, d.id, to);
@@ -60,7 +61,7 @@ export const transport: Feature = {
       drive(w, d, dt);
       breakOut(w, d, dt);
     }
-    resume(w);
+    warn(w);
     for (let id = 0; id < w.transport.stations.length; id++) runStation(w, id, dt);
   },
 };
@@ -289,17 +290,15 @@ const travelSeconds = (line: Line) => {
   return line.kind === 'tube' ? 0 : m / SPEED[line.kind];
 };
 
-/** Services resume once the virus is confirmed (or the morning wears on), with warning. */
-function resume(w: World): void {
-  const spec = TRANSPORT.stations;
+/** As the run begins: where people leave the city from, and that nobody carrying it must. */
+function warn(w: World): void {
   const st = w.transport;
-  if (st.resumeAt !== null || st.lines.length === 0 || w.status !== 'running') return;
-  if (!w.cure.announced && w.t < spec.resumeBy - spec.resumeAfter) return;
-  st.resumeAt = w.t + spec.resumeAfter;
-  for (const s of st.stations) s.nextAt = st.resumeAt + w.rng.range(...spec.firstAt);
+  if (st.warned || st.lines.length === 0 || w.status !== 'running') return;
+  st.warned = true;
   const names = st.lines.map((l) => l.name);
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
-  w.say('station', 'danger', `Trains and buses run again in two minutes, at ${list}. If anyone carrying the virus leaves the city, it is lost: screen or close the stations near cases.`);
+  const first = st.lines[0];
+  w.say('station', 'danger', `People leave the city from ${list}. If anyone carrying the virus gets out, it is lost: screen passengers at each station before its first departure.`, first.stop, first.district);
 }
 
 /** Each station on its own timetable: a service comes in, people get off and on, and it leaves. */
@@ -449,7 +448,9 @@ function isolate(w: World, p: Passenger): void {
 export function setStationMode(w: World, id: number, mode: StationMode): boolean {
   const s = w.transport.stations[id];
   const line = w.transport.lines[id];
-  if (!s || s.mode === mode) return false;
+  if (!s) return false;
+  w.transport.decided.add(id);
+  if (s.mode === mode) return false;
   s.mode = mode;
   if (mode !== 'closed') s.ignored = false;
   const what = mode === 'open' ? 'is open as normal' : mode === 'screen' ? 'is screening everyone who boards' : 'is closed';

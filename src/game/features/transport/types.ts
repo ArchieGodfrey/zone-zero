@@ -108,8 +108,10 @@ export interface TransportState {
   /** Doors walks have set out from and got somewhere: proof each is not shut in. */
   reached: Set<number>;
   stations: Station[];
-  /** When services resume after the morning's suspension; null until it is set. */
-  resumeAt: number | null;
+  /** Whether the player has been told what leaving the city means. */
+  warned: boolean;
+  /** Stations the player has chosen how to run: until then an open one asks to be screened. */
+  decided: Set<number>;
   arrivals: number;
   /** People who have come in from outside, and those who have left. */
   arrived: number;

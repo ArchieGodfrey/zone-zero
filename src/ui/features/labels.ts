@@ -33,7 +33,7 @@ export class DistrictLabels {
         const parts = [r.sick ? `${r.sick} sick` : '', r.unwell ? `${r.unwell} unwell` : '', r.turned ? `${r.turned} turned` : '', r.share !== null ? `${percent(r.share)} tested` : ''].filter(Boolean);
         const station = linesInto(w, d).some((l) => l.kind !== 'bus') ? 'Station · ' : '';
         const detail = station + (tone === 'cured' ? 'Cured' : parts.length ? parts.join(' · ') : 'No reports');
-        return { name: d.name, detail: quarantining ? `Quarantining… · ${detail}` : tone === 'sealed' ? `Quarantined · ${detail}` : detail, tone, selected: selected === d.id };
+        return { name: d.name, detail: quarantining ? `Quarantining… · ${detail}` : tone === 'sealed' ? `Quarantined · ${detail}` : detail, tone, selected: selected === d.id, trust: w.measures.byDistrict[d.id].trust };
       }),
     );
   }

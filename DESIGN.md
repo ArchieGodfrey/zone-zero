@@ -56,9 +56,10 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      confirmed are isolated and households that called in sick stay home; the visibly sick travel
      less than most. The service waits 12 s at the platform and leaves. **If anyone carrying the
      virus leaves, hidden or sick, the city is lost.**
-     - Services are suspended at first while the illness is investigated. They resume two minutes
-       after the hospital confirms the virus (at minute eight at the latest), with an alert naming
-       every station.
+     - Services run from the start; each station's first departure comes 90–150 s in. The briefing
+       and an alert as the run begins (clicking it opens the first station) say where people
+       leave from and to screen each station before its first departure. Until you choose how a
+       station is run, its pin pulses amber and reads *not screened*.
      - Every station has a pin on the map: its name, the countdown to its next departure, and how
        it is run. It flashes red while someone visibly sick is aboard. Picking it (or the station in
        the Virus tab) opens its card: the next departure, who is aboard, the districts its
@@ -240,6 +241,10 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    your squads put down. A lab stops while its district is out of control. Studying enough samples
    also tells you when the sick will turn. At 100% the cure rolls out to the worst-hit districts
    first.
+
+**District signs** show the district's name, what is known there, and its trust as a bar along
+the foot: green from 50%, amber from 30%, red below. The picked district's sign is outlined in
+the accent yellow.
 
 **The map.** Every map has at least one hospital (where none is mapped, the largest public
 building that is not a police station becomes a field hospital) and at least one station: real

@@ -18,9 +18,8 @@ export const catchment = (w: World, id: number): District[] => {
 };
 
 /** What the station is doing next: a service boarding and when it leaves, one on its way, or nothing while shut. */
-export function nextDeparture(w: World, id: number, shut: boolean): { state: 'boarding' | 'due' | 'shut' | 'suspended'; seconds: number } {
+export function nextDeparture(w: World, id: number, shut: boolean): { state: 'boarding' | 'due' | 'shut'; seconds: number } {
   const s = w.transport.stations[id];
-  if (w.transport.resumeAt === null) return { state: 'suspended', seconds: 0 };
   if (s.boarding) return { state: 'boarding', seconds: Math.max(0, s.departsAt - w.t) };
   if (shut) return { state: 'shut', seconds: 0 };
   return { state: 'due', seconds: Math.max(0, s.nextAt - w.t) + TRANSPORT.stations.dwellSeconds };

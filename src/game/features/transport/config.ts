@@ -21,14 +21,8 @@ export const TRANSPORT = {
    * again. Nobody coming in carries it; anyone leaving with it loses the city.
    */
   stations: {
-    /**
-     * Services are suspended while the illness is investigated. They resume this long after the
-     * hospital confirms the virus, or at the latest at `resumeBy`, each station's first service
-     * within `firstAt` of that.
-     */
-    resumeAfter: 120,
-    resumeBy: 480,
-    firstAt: [0, 40] as [number, number],
+    /** Each station's first departure comes this long into the run: time to set screening going. */
+    firstAt: [90, 150] as [number, number],
     everySeconds: [70, 100] as [number, number],
     /** People off, and people on, each service. A curfew thins those boarding. */
     passengers: [6, 12] as [number, number],

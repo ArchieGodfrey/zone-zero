@@ -45,7 +45,7 @@ describe('infection', () => {
     home.infected = 10;
     const d = w.city.districts[home.district];
     const before = peopleIn(w, d).healthy;
-    run(sim, 30);
+    run(sim, 90);
     assert.ok(peopleIn(w, d).healthy < before, 'healthy people were infected');
   });
 

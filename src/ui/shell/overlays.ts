@@ -17,9 +17,11 @@ export class Overlays {
     this.sim = sim;
     const w = sim.world;
     const n = w.infection.reported.length;
+    const stations = w.transport.lines.length;
     el('brief-pop').innerHTML = `<span class="kicker">${esc(title)} · An outbreak</span>
       <p><b>${n} households</b> across the city have called in sick with something nobody recognises. Only one of them has it, and there will be others nobody knows about yet.</p>
       <p>Send scientists to take samples (the <b>?</b> over each home): the hospital tests them. You have only ${scientistsLeft(this.sim.world)}, each out until they are back, so plan their rounds. Once a case is confirmed, send a team to take it into quarantine before it turns. Get a cure out before it takes ${percent(CAMPAIGN.loseShare)} of the city.</p>
+      <p>People leave the city by ${stations === 1 ? 'one station' : `${stations} stations`}, flashing on the map. <b>If anyone carrying the virus gets out, the city is lost:</b> click each and screen its passengers before the first departure.</p>
       <p class="muted">Press <b>Begin</b> at the bottom when you are ready.</p>`;
     el('begin').addEventListener('click', () => this.begin());
     el('end').addEventListener('click', (e) => {
