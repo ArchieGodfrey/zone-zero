@@ -33,7 +33,7 @@ export const TRANSPORT = {
     /** The visibly sick travel this much less than anyone else. */
     unwellTravel: 0.3,
     /** Authority each departure brings in: the city working. */
-    departureAuthority: 4,
+    departureFunds: 4,
     /** Screening a departure finds everyone visibly sick, and this share of those carrying it unseen; it holds the departure this long. */
     screenHidden: 0.6,
     screenSeconds: 15,

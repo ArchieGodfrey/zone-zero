@@ -1,3 +1,4 @@
+import { squadsReady } from '../../game/features/squads/queries.ts';
 import type { Point } from '../../game/core/types.ts';
 import type { World } from '../../game/core/world.ts';
 import type { Action } from '../../game/sim.ts';
@@ -97,11 +98,12 @@ export class Placement {
             ? 'evacuate it'
             : 'barricade its whole edge';
     if (!w || !d) return `Click a district to ${esc(what)}`;
+    if (o.kind === 'team' && squadsReady(w) === 0) return `Every squad is out: click to queue a squad for <b>${esc(d.name)}</b>, sent when one is free`;
     if (o.kind !== 'fortify') return `Click to ${esc(what)}: <b>${esc(d.name)}</b>`;
     const { cells, cost } = barricadeCost(w, d);
     if (cells === 0 || isCutOff(w, d)) return `<b>${esc(d.name)}</b> is already barricaded`;
     const t = fortifyTrust(w, d);
-    const trapped = t.trapped > 0 ? ` · <b class="warn">${t.trapped.toLocaleString()} trapped inside</b> · trust −${percent(t.here)} here, −${percent(t.elsewhere)} everywhere else` : ' · nobody inside';
+    const trapped = t.trapped > 0 ? ` · <b class="warn">${t.trapped.toLocaleString()} trapped inside</b> · authority −${percent(t.here)} here, −${percent(t.elsewhere)} everywhere else` : ' · nobody inside';
     return `Fortify <b>${esc(d.name)}</b> for ${cost}${trapped}`;
   }
 }

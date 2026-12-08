@@ -7,7 +7,7 @@ import { damageZombie } from '../zombies/api.ts';
 import { makeNoise } from '../noise/api.ts';
 import type { Zombie } from '../zombies/types.ts';
 import { MEASURES } from '../measures/config.ts';
-import { clearHome, spendAuthority } from '../measures/api.ts';
+import { clearHome, spendFunds } from '../measures/api.ts';
 import { driveTo } from '../transport/api.ts';
 import { admit, collect } from '../wards/api.ts';
 import { WARDS } from '../wards/config.ts';
@@ -138,11 +138,11 @@ function go(w: World, s: Squad, to: Point, hunting: boolean): void {
   s.plannedAt = w.t;
 }
 
-/** Buys an unlock with authority. */
+/** Buys an unlock with funds. */
 export function unlock(w: World, id: UnlockId): boolean {
   const cost = unlockCost(w, id);
   if (cost === null || !tierOpen(w, tierOf(id))) return false;
-  if (!spendAuthority(w, cost, ARMY.unlocks[id].name)) return false;
+  if (!spendFunds(w, cost, ARMY.unlocks[id].name)) return false;
   w.squads.unlocked.push(id);
   w.note('squad', `${ARMY.unlocks[id].name}: ${ARMY.unlocks[id].effect.toLowerCase()}`);
   return true;

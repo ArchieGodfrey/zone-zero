@@ -102,7 +102,7 @@ describe('automation', () => {
   it('testing traces a positive case’s household: a known case waiting for a team', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     const h = occupiedHome(w);
     h.infected = 20;
     sim.apply({ kind: 'measure', district: h.district, measure: 'testing', on: true });
@@ -115,7 +115,7 @@ describe('automation', () => {
   it('standing orders send a team to known households without being asked', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     const h = occupiedHome(w);
     h.traced = true;
     run(sim, 2);
@@ -140,7 +140,7 @@ describe('automation', () => {
   it('zoning orders a measure in every district with known cases at once', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     const homes = w.city.districts.slice(0, 2).map((d) => occupiedHome(w, d.id));
     for (const h of homes) fallSick(w, h, 1);
     assert.equal(sim.apply({ kind: 'measure-all', measure: 'testing', on: true }), false, 'locked at first');

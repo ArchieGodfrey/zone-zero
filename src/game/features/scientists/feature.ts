@@ -207,7 +207,11 @@ export function baseFor(w: World, to: Point, staffed = false): { at: Point; lab:
   return best;
 }
 
-export function sendScientist(w: World, h: Home): boolean {
+/**
+ * Sends a scientist from the nearest hospital with one free; or, given one already out, re-routes
+ * them there next, the calls they had left dropped (to be queued again).
+ */
+export function sendScientist(w: World, h: Home, using?: Scientist): boolean {
   if (h.breached) {
     w.note('scientist', 'That home has been broken into: nobody is left to sample');
     return false;
@@ -224,12 +228,22 @@ export function sendScientist(w: World, h: Home): boolean {
     w.note('scientist', 'Already confirmed there: send a team to take them into quarantine');
     return false;
   }
+  if (using) {
+    // Calls already made stay on the list; the one in hand, if sampling, is finished first.
+    const done = using.stop + (using.phase === 'sampling' ? 1 : 0);
+    using.stops = [...using.stops.slice(0, done), h.id];
+    using.stop = done;
+    using.sentAt = w.t;
+    if (!setOff(w, using, doorOf(w, h), 'out')) return false;
+    w.note('scientist', `A scientist has been re-routed ${w.places.describe(h.x, h.y)}`, h, h.district);
+    return true;
+  }
   if (scientistsReady(w) === 0) {
     w.note('scientist', 'Every scientist is out: wait for one to come back');
     return false;
   }
   const { at: base, lab } = baseFor(w, h, true);
-  const s: Scientist = { id: w.newId(), x: base.x, y: base.y, dead: false, stops: [h.id], stop: 0, base, route: null, at: 1, heading: 0, phase: 'out', from: 0, until: 0, samples: 0, lab, taken: [], escortCooldown: 0 };
+  const s: Scientist = { id: w.newId(), x: base.x, y: base.y, dead: false, stops: [h.id], stop: 0, base, route: null, at: 1, heading: 0, phase: 'out', from: 0, until: 0, samples: 0, lab, taken: [], escortCooldown: 0, sentAt: w.t };
   if (!setOff(w, s, doorOf(w, h), 'out')) {
     w.note('scientist', 'No way through the streets to that home');
     return false;

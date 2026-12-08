@@ -1,3 +1,4 @@
+import { squadsReady } from '../../game/features/squads/queries.ts';
 import type { Renderer } from '../../render/renderer.ts';
 import type { Sim } from '../../game/sim.ts';
 import type { Selection } from './selection.ts';
@@ -88,6 +89,10 @@ export class Controls {
       this.placement.aimAt(this.sim.world, districtNear(this.sim.world, g.x, g.y)?.id ?? null, g);
     }
     const d = this.drag;
+    if (!d && e.pointerType === 'mouse') {
+      const g = this.renderer.screenToGround(e.clientX, e.clientY);
+      this.renderer.hovered = districtNear(this.sim.world, g.x, g.y)?.id ?? null;
+    }
     if (!d) return;
     if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > DRAG_PX) d.moved = true;
     if (!d.moved) return;
@@ -123,7 +128,9 @@ export class Controls {
         this.placement.aimAt(this.sim.world, districtNear(this.sim.world, g.x, g.y)?.id ?? null, g);
       }
       const action = d.button === 0 ? this.placement.action() : null;
-      if (action) this.sim.apply(action);
+      // Every squad out: a team order waits its turn in the queue.
+      if (action?.kind === 'team' && squadsReady(this.sim.world) === 0) this.sim.apply({ kind: 'queue', job: { kind: 'team', district: action.district, team: action.team } });
+      else if (action) this.sim.apply(action);
       this.placement.cancel();
       return;
     }

@@ -19,7 +19,7 @@ describe('standing measures', () => {
     run(sim, 0.1);
     const d = w.city.districts[0];
     const m = w.measures.byDistrict[d.id];
-    const before = w.measures.authority;
+    const before = w.measures.funds;
     const cost = startCost(w, d, 'curfew');
     m.trust = 0.2;
     assert.ok(startCost(w, d, 'curfew') > cost, 'dearer where trust is low');
@@ -27,7 +27,7 @@ describe('standing measures', () => {
     const earning = districtIncome(w, d);
     assert.ok(earning > 0);
     assert.ok(sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true }));
-    assert.equal(w.measures.authority, before - cost, 'paid to start');
+    assert.equal(w.measures.funds, before - cost, 'paid to start');
     assert.ok(Math.abs(m.trust - (0.7 - MEASURES.standing.curfew.trust)) < 1e-9, 'trust paid once');
     assert.ok(districtIncome(w, d) < earning * 0.6, 'earns about half');
     const trust = m.trust;
@@ -41,7 +41,7 @@ describe('standing measures', () => {
   it('a curfew takes squads to patrol, lifted when they are called away', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     const d = w.city.districts[0];
     const ready = squadsReady(w);
     const need = squadsFor(w, d);
@@ -61,7 +61,7 @@ describe('standing measures', () => {
   it('a quarantine closes the station, and earns the district almost nothing', () => {
     const sim = newSim({ quiet: true, railway: true });
     const w = sim.world;
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     run(sim, 0.1);
     const id = 0;
     const d = w.city.districts[w.transport.lines[id].district];
@@ -75,7 +75,7 @@ describe('standing measures', () => {
   it('bring up incidents to answer, settled by default if nobody does', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     const d = w.city.districts[0];
     const m = w.measures.byDistrict[d.id];
     sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true });
@@ -98,11 +98,11 @@ describe('standing measures', () => {
     const w = sim.world;
     const d = w.city.districts[0];
     const m = w.measures.byDistrict[d.id];
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     sim.apply({ kind: 'measure', district: d.id, measure: 'quarantine', on: true });
     m.trust = 0.04;
     run(sim, 0.1);
-    assert.ok(w.events.entries.some((e) => e.text.startsWith(`Trust in ${d.name} is almost gone`)));
+    assert.ok(w.events.entries.some((e) => e.text.startsWith(`Authority in ${d.name} is almost gone`)));
     const people = () => peopleIn(w, d).healthy + peopleIn(w, d).infected + peopleIn(w, d).sick;
     const before = people();
     m.trust = 0;
@@ -117,7 +117,7 @@ describe('standing measures', () => {
   it('test only as many districts as there are test teams', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     const teams = testTeams(w);
     const ds = w.city.districts;
     for (let k = 0; k < teams; k++) assert.ok(sim.apply({ kind: 'measure', district: ds[k].id, measure: 'testing', on: true }));
@@ -130,7 +130,7 @@ describe('standing measures', () => {
   it('a quarantine slips once trust is gone', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     const d = w.city.districts[0];
     sim.apply({ kind: 'measure', district: d.id, measure: 'quarantine', on: true });
     run(sim, MEASURES.sealWithinSeconds + 1);
@@ -168,7 +168,7 @@ describe('standing measures', () => {
   it('a quarantine takes over testing and curfew: it tests door to door and cuts contact, and they cannot be ordered alongside it', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     const home = occupiedHome(w);
     home.infected = 20;
     const d = w.city.districts[home.district];
@@ -216,7 +216,7 @@ describe('acting now', () => {
   it('barricades the district’s open perimeter, and trust falls while people are inside', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1000;
+    w.measures.funds = 1000;
     const d = w.city.districts[0];
     const cells = barricadeCells(w, d);
     assert.ok(cells.length > 0, 'the district has an open perimeter');
@@ -253,7 +253,7 @@ describe('acting now', () => {
     assert.ok(full.trapped > fewer.trapped);
     assert.ok(full.here > fewer.here, 'more trapped, more trust lost');
     assert.ok(full.here <= MEASURES.fortifyTrust.max);
-    w.measures.authority = 1000;
+    w.measures.funds = 1000;
     const other = w.city.districts[1];
     const before = w.measures.byDistrict[other.id].trust;
     sim.apply({ kind: 'fortify', district: d.id });
@@ -268,7 +268,7 @@ describe('acting now', () => {
     const door = home.doors[0];
     const z = spawnZombie(w, w.grid.centreX(door), w.grid.centreY(door));
     const at = { x: home.x + 60, y: home.y };
-    w.measures.authority = 1000;
+    w.measures.funds = 1000;
     assert.ok(sim.apply({ kind: 'siren', at }));
     const n = w.noise.list[0];
     assert.ok(n && n.kind === 'siren');
@@ -282,7 +282,7 @@ describe('acting now', () => {
   it('strikes the biggest horde in a district after a warning, killing everything in the blast', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1000;
+    w.measures.funds = 1000;
     w.squads.unlocked.push('strike');
     w.squads.list = [];
     const home = occupiedHome(w);
@@ -299,7 +299,7 @@ describe('acting now', () => {
   it('sends response teams that pay for speed: a helicopter is there long before a team on foot', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1000;
+    w.measures.funds = 1000;
     w.squads.unlocked.push('heli');
     const d = w.city.districts.reduce((a, b) => (Math.hypot(b.x - w.city.hq.x, b.y - w.city.hq.y) > Math.hypot(a.x - w.city.hq.x, a.y - w.city.hq.y) ? b : a));
     assert.ok(sim.apply({ kind: 'team', district: d.id, team: 'foot' }));

@@ -13,6 +13,8 @@ import type { BreakthroughId } from './features/cure/types.ts';
 import type { Behaviour, UnlockId } from './features/squads/types.ts';
 import { infection } from './features/infection/feature.ts';
 import { answerIncident, evacuate, fortify, measureEverywhere, measures, sendTeam, setMeasure, siren, strike, terminate } from './features/measures/feature.ts';
+import { dispatch, prioritise, queueFirst, queueJob, unqueue } from './features/dispatch/feature.ts';
+import type { Job } from './features/dispatch/types.ts';
 import type { IncidentAnswer, MeasureId, TeamId } from './features/measures/types.ts';
 import { huntWith, moveSquads, setBehaviour, squads, unlock } from './features/squads/feature.ts';
 import { zombies } from './features/zombies/feature.ts';
@@ -28,13 +30,17 @@ import { quarantineHome } from './features/wards/api.ts';
 export const TICK = 0.05;
 
 /** Set up in this order; ticked in this order (the city has no tick of its own). */
-const FEATURES: Feature[] = [city, noise, zombies, virus, cure, infection, measures, squads, wards, scientists, transport, testing, campaign];
+const FEATURES: Feature[] = [city, noise, zombies, virus, cure, infection, measures, squads, wards, scientists, dispatch, transport, testing, campaign];
 
 export type Action =
   | { kind: 'begin' }
   | { kind: 'measure'; district: number; measure: MeasureId; on: boolean }
   | { kind: 'measure-all'; measure: MeasureId; on: boolean }
   | { kind: 'incident'; id: number; answer: IncidentAnswer }
+  | { kind: 'queue'; job: Job }
+  | { kind: 'prioritise'; job: Job }
+  | { kind: 'unqueue'; id: number }
+  | { kind: 'queue-first'; id: number }
   | { kind: 'evacuate'; district: number }
   | { kind: 'fortify'; district: number }
   | { kind: 'strike'; district: number }
@@ -107,6 +113,14 @@ export class Sim {
         return measureEverywhere(w, action.measure, action.on) > 0;
       case 'incident':
         return answerIncident(w, action.id, action.answer);
+      case 'queue':
+        return queueJob(w, action.job);
+      case 'prioritise':
+        return prioritise(w, action.job);
+      case 'unqueue':
+        return unqueue(w, action.id);
+      case 'queue-first':
+        return queueFirst(w, action.id);
       case 'evacuate':
         return !!district && evacuate(w, district);
       case 'fortify':

@@ -218,7 +218,7 @@ function breakOut(w: World, d: District, dt: number): void {
   const load = takeAboard(w, from, Math.round(w.rng.range(...TRANSPORT.breakout.people)));
   addVehicle(w, 'car', route, d.id, to, load, load.ill.length > 0, true);
   st.breakouts++;
-  w.say('breakout', 'warn', `A carload broke out of the quarantine in ${d.name}, heading for ${w.city.districts[to].name}. Trust there is too low to hold it.`, from, d.id);
+  w.say('breakout', 'warn', `A carload broke out of the quarantine in ${d.name}, heading for ${w.city.districts[to].name}. Authority there is too low to hold it.`, from, d.id);
 }
 
 /** People from a home get in, picked at random: whoever they are, healthy, hidden infected or sick. */
@@ -581,7 +581,7 @@ function depart(w: World, id: number): void {
   if (carriers > 0 && !st.escaped) st.escaped = { line: id, carriers };
   st.departed += aboard.length;
   s.departures++;
-  w.measures.authority += spec.departureAuthority;
+  w.measures.funds += spec.departureFunds;
 }
 
 function vehicleAt(w: World, id: number): Vehicle | undefined {

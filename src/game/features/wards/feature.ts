@@ -42,7 +42,7 @@ export const wards: Feature = {
 
 /** Standing orders, once unlocked: a known household with nobody sent for it is taken into quarantine, one a second, while a squad is ready. */
 function standingOrders(w: World): void {
-  if (!isUnlocked(w, 'orders') || squadsReady(w) === 0 || w.measures.authority < WARDS.cost) return;
+  if (!isUnlocked(w, 'orders') || squadsReady(w) === 0 || w.measures.funds < WARDS.cost) return;
   const h = w.city.homes.find((x) => canQuarantine(x) && !wardTeamFor(w, x) && !w.squads.list.some((s) => !s.dead && s.clear === x.id));
   if (h && nearestHospital(w, h)) quarantineHome(w, h);
 }

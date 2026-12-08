@@ -117,6 +117,8 @@ export class Renderer {
   private readonly buildings: Buildings;
   private readonly agents: Agents;
   private readonly names: DistrictNames;
+  /** The district under the mouse: its sign shows in full. */
+  hovered: number | null = null;
   private readonly swarm: SwarmGlow;
   private readonly labs: LabMarkers;
   private readonly bubbles: Bubbles;
@@ -191,7 +193,7 @@ export class Renderer {
       this.ground.paintDistricts(w, (id) => this.wash(w, id), view.district);
     }
     this.drawBorders(w, view.district, view.aim);
-    this.names.scaleFor(this.zoom);
+    this.names.layout(this.zoom, this.hovered, (x, y) => this.groundToScreen(x, y));
     const labs = this.labs.sync(w, this.zoom, view.hospital);
     this.bubbles.sync(w, this.zoom);
     const picked = view.hospital !== null ? { kind: 'shelter' as const, id: view.hospital } : view.home !== null ? { kind: 'home' as const, id: view.home } : null;

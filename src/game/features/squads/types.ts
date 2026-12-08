@@ -12,6 +12,8 @@ export interface Squad extends Body {
   hunt: number | null;
   /** The district whose curfew or quarantine it enforces: sending it anywhere else ends that. */
   patrol: number | null;
+  /** When it was sent on what it is doing now: re-routing takes the longest-busy first. */
+  sentAt: number;
   path: number[] | null;
   pathAt: number;
   /** When it last planned a path, so hunting replans now and then rather than every tick. */
@@ -46,7 +48,7 @@ export interface Shot {
   t: number;
 }
 
-/** What the army can be given, paid for in authority. */
+/** What the army can be given, paid for in funds. */
 export type UnlockId = 'escorts' | 'heli' | 'armour' | 'strike' | 'extraSquad' | 'rapid' | 'marksmen' | 'orders' | 'zoning';
 
 /** What a squad does once there: hunt the dead across a district, hold where it stands, or stand down. */

@@ -47,7 +47,7 @@ export class HospitalCard {
         body = `<p class="${stalled ? 'danger' : 'good'}"><b>${stalled ? 'Lab stalled' : 'Lab working'}.</b> ${esc(stalled ?? 'Studying samples.')}</p>`;
       } else
         body = `<p>Open a lab here? Labs turn samples into a cure${w.cure.labs.length ? ', and more of them study faster' : ''}.</p>
-          <div class="actions"><button class="primary" data-open ${w.measures.authority < cost ? 'disabled' : ''}>Open a lab · ${cost || 'free'}</button><button data-close>Not now</button></div>`;
+          <div class="actions"><button class="primary" data-open ${w.measures.funds < cost ? 'disabled' : ''}>Open a lab · ${cost || 'free'}</button><button data-close>Not now</button></div>`;
       const held = heldAt(w, s);
       const tests = w.scientists.testing.filter((d) => d.lab === s.id).length;
       const staff = w.scientists.ready[s.id] ?? 0;

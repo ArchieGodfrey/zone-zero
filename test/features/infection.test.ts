@@ -79,7 +79,7 @@ describe('infection', () => {
     const w = sim.world;
     const d = w.city.districts[0];
     for (const h of w.city.homes) if (h.district === d.id) h.infected = h.residents;
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     for (const n of d.neighbours) sim.apply({ kind: 'measure', district: n, measure: 'quarantine', on: true });
     // The streets are busy from the start: wait for the quarantines to take hold.
     for (const n of d.neighbours) for (const h of w.city.homes) if (h.district === n) h.infected = 0;

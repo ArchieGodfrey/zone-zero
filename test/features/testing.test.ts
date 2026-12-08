@@ -30,7 +30,7 @@ describe('testing', () => {
     const d = w.city.districts[home.district];
     assert.equal(reported(w, d).sick, 0, 'nobody is confirmed yet');
     assert.equal(reported(w, d).unwell, 3);
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     sim.apply({ kind: 'measure', district: d.id, measure: 'testing', on: true });
     run(sim, 150);
     assert.ok(w.testing.tested > 0, 'people came to the centre');

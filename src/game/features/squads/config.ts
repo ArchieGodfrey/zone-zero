@@ -15,7 +15,7 @@ export const SQUADS = {
 } as const;
 
 /**
- * What the army can do is bought with authority, the city's income. The army is finite: a squad
+ * What the army can do is bought with funds, the city's income. The army is finite: a squad
  * lost in the field is gone for good, and it grows by one for each tier of unlocks reached.
  */
 export const ARMY = {

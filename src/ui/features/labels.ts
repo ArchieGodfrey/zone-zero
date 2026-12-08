@@ -32,11 +32,12 @@ export class DistrictLabels {
         const r = reported(w, d);
         const m = w.measures.byDistrict[d.id];
         const quarantining = isQuarantining(w, d);
-        const tone = isCured(w, d) ? 'cured' : isSealed(w, d) || quarantining ? 'sealed' : r.cases > 0 ? 'cases' : 'quiet';
+        const tone = isCured(w, d) ? 'cured' : isSealed(w, d) || quarantining ? 'sealed' : r.cases + r.unwell > 0 ? 'cases' : 'quiet';
         const parts = [r.sick ? `${r.sick} sick` : '', r.unwell ? `${r.unwell} unwell` : '', r.turned ? `${r.turned} turned` : '', r.share !== null ? `${percent(r.share)} tested` : ''].filter(Boolean);
         const station = linesInto(w, d).some((l) => l.kind !== 'bus') ? 'Station · ' : '';
         const detail = station + (tone === 'cured' ? 'Cured' : parts.length ? parts.join(' · ') : 'No reports');
-        return { name: d.name, detail: quarantining ? `Quarantining… · ${detail}` : tone === 'sealed' ? `Quarantined · ${detail}` : detail, tone, selected: selected === d.id, trust: m.trust, trustText: trustText(w, d) };
+        const active = tone !== 'quiet' || m.testing || m.curfew || m.quarantine || m.panicking || m.trust < 0.5 || r.share !== null;
+        return { name: d.name, detail: quarantining ? `Quarantining… · ${detail}` : tone === 'sealed' ? `Quarantined · ${detail}` : detail, tone, selected: selected === d.id, active, trust: m.trust, trustText: trustText(w, d) };
       }),
     );
   }
@@ -45,7 +46,7 @@ export class DistrictLabels {
 /** Trust, and what the district earns a minute. */
 function trustText(w: World, d: District): string {
   const m = w.measures.byDistrict[d.id];
-  const level = `Trust ${percent(m.trust)}`;
+  const level = `Authority ${percent(m.trust)}`;
   if (m.panicking) return `${level} · panic`;
   return `${level} · +${Math.round(districtIncome(w, d) * 60)}/min`;
 }

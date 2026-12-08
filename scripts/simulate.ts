@@ -48,7 +48,7 @@ for (let minute = 1; minute <= Number(values.minutes) && w.status === 'running';
   const sealed = w.measures.byDistrict.filter((m) => m.quarantine).length;
   const t = w.transport;
   console.log(
-    `${String(minute).padStart(2)}m  infected ${p.infected}  sick ${p.sick}  turned ${turned}  zombies ${w.zombies.list.length}  lost ${Math.round(lostShare(w) * 100)}%  cure ${Math.round(w.cure.research * 100)}%  authority ${Math.round(w.measures.authority)}  quarantined ${sealed}  trains ${t.arrivals} out ${t.departed}  breakouts ${t.breakouts}  samples ${w.scientists.delivered}  ${w.status}`,
+    `${String(minute).padStart(2)}m  infected ${p.infected}  sick ${p.sick}  turned ${turned}  zombies ${w.zombies.list.length}  lost ${Math.round(lostShare(w) * 100)}%  cure ${Math.round(w.cure.research * 100)}%  authority ${Math.round(w.measures.funds)}  quarantined ${sealed}  trains ${t.arrivals} out ${t.departed}  breakouts ${t.breakouts}  samples ${w.scientists.delivered}  ${w.status}`,
   );
 }
 if (process.env.DUMP) for (const d of w.city.districts) {
@@ -85,7 +85,7 @@ function respond(): void {
   const k = pendingMilestone(w);
   if (k >= 0) sim.apply({ kind: 'breakthrough', id: CURE.milestones[k].options[0] });
   for (const id of ['extraSquad', 'armour', 'heli'] as const) sim.apply({ kind: 'unlock', id });
-  if (w.measures.authority > 150) for (const h of w.city.shelters) if (h.kind === 'hospital' && !h.overrun) sim.apply({ kind: 'open-lab', shelter: h.id });
+  if (w.measures.funds > 150) for (const h of w.city.shelters) if (h.kind === 'hospital' && !h.overrun) sim.apply({ kind: 'open-lab', shelter: h.id });
 }
 
 function t(): boolean {

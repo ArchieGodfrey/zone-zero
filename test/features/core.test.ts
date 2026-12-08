@@ -12,7 +12,7 @@ const fingerprint = (sim: Sim) => {
     ticks: w.ticks,
     infected: w.city.homes.reduce((n, h) => n + h.infected, 0),
     zombies: w.zombies.list.map((z) => [z.x.toFixed(3), z.y.toFixed(3)]),
-    authority: w.measures.authority.toFixed(4),
+    authority: w.measures.funds.toFixed(4),
   });
 };
 

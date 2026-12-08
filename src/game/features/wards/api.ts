@@ -1,8 +1,8 @@
 import { distance } from '../../core/movement.ts';
 import type { World } from '../../core/world.ts';
 import type { Home, Shelter } from '../city/types.ts';
-import { spendAuthority } from '../measures/api.ts';
-import { createSquad } from '../squads/api.ts';
+import { spendFunds } from '../measures/api.ts';
+import { deploy } from '../squads/api.ts';
 import { squadToSend } from '../squads/queries.ts';
 import type { Squad } from '../squads/types.ts';
 import { SCIENTISTS } from '../scientists/config.ts';
@@ -21,7 +21,7 @@ export function nearestHospital(w: World, from: { x: number; y: number }): Shelt
 }
 
 /** Sends a team by car to take a home's confirmed sick to quarantine at the nearest hospital. */
-export function quarantineHome(w: World, h: Home): boolean {
+export function quarantineHome(w: World, h: Home, using?: Squad): boolean {
   if (!canQuarantine(h)) {
     w.note('measure', 'Nobody known to carry it there to take in');
     return false;
@@ -34,9 +34,9 @@ export function quarantineHome(w: World, h: Home): boolean {
     w.note('measure', 'No hospital is left to take them');
     return false;
   }
-  if (!squadToSend(w)) return false;
-  if (!spendAuthority(w, WARDS.cost, 'A quarantine team')) return false;
-  const s = createSquad(w, doorOf(w, h), null, 'car');
+  if (!using && !squadToSend(w)) return false;
+  if (!spendFunds(w, WARDS.cost, 'A quarantine team')) return false;
+  const s = deploy(w, doorOf(w, h), null, 'car', using);
   s.collect = h.id;
   return true;
 }

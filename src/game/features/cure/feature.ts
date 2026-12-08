@@ -2,7 +2,7 @@ import type { Feature } from '../../core/feature.ts';
 import type { World } from '../../core/world.ts';
 import type { Shelter } from '../city/types.ts';
 import { trueInfection } from '../infection/queries.ts';
-import { spendAuthority } from '../measures/api.ts';
+import { spendFunds } from '../measures/api.ts';
 import { virusMod } from '../virus/queries.ts';
 import { CURE } from './config.ts';
 import { cureMod, isLab, labCost, knowsTurning, pendingMilestone, workingLabs } from './queries.ts';
@@ -55,7 +55,7 @@ export const cure: Feature = {
 
 export function openLab(w: World, s: Shelter): boolean {
   if (s.kind !== 'hospital' || s.overrun || isLab(w, s)) return false;
-  if (!spendAuthority(w, labCost(w), 'A lab')) return false;
+  if (!spendFunds(w, labCost(w), 'A lab')) return false;
   w.cure.labs.push(s.id);
   w.note('cure', `A lab is open at ${s.name}. Feed it samples: send scientists to sick homes.`, s);
   return true;

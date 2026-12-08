@@ -19,6 +19,7 @@ export function createSquad(w: World, post: Point, hunt: number | null = null, t
     post: { ...post },
     hunt,
     patrol: null,
+    sentAt: w.t,
     path: null,
     pathAt: 0,
     plannedAt: -Infinity,
@@ -38,6 +39,14 @@ export function createSquad(w: World, post: Point, hunt: number | null = null, t
   w.squads.list.push(s);
   w.note('squad', `A team is on its way ${MEASURES.teams[team].name.toLowerCase()} ${hunt !== null ? `to ${w.city.districts[hunt].name}` : w.places.describe(post.x, post.y)}`, post, hunt ?? undefined);
   return s;
+}
+
+/** A squad for a job: one already out, re-routed, or a new one from the command post. */
+export function deploy(w: World, post: Point, hunt: number | null, team: TeamId, using?: Squad): Squad {
+  if (!using) return createSquad(w, post, hunt, team);
+  Object.assign(using, { post: { ...post }, hunt, patrol: null, clear: null, collect: null, path: null, pathAt: 0, route: null, at: 1, transit: true, returning: false, sentAt: w.t });
+  w.note('squad', `A squad has been re-routed ${hunt !== null ? `to ${w.city.districts[hunt].name}` : w.places.describe(post.x, post.y)}`, post, hunt ?? undefined);
+  return using;
 }
 
 export function squadNear(w: World, p: Point, range: number): Squad | undefined {

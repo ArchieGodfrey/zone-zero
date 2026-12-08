@@ -15,7 +15,7 @@ export const SPEEDS = [0, 1, 2, 4] as const;
 
 /**
  * The controls along the top: game speed in the middle, and on the right how the run stands
- * against what ends it (the city lost, trust), what you have to spend (authority), and the cure.
+ * against what ends it (the city lost), what you have to spend (funds, squads, test teams), and the cure.
  * The day and time are on the command menu.
  */
 export class TopBar {
@@ -88,7 +88,7 @@ export class TopBar {
         <b>${percent(lost)}</b><span>lost</span></div>
       <div class="stat ${testTeamsFree(w) === 0 ? 'warn' : ''}" data-tip="Test teams free. Testing a district takes one for as long as it runs; screening a departure takes one until it leaves."><b>${testTeamsFree(w)}/${testTeams(w)}</b><span>test teams</span></div>
       <div class="stat ${squadsReady(w) === 0 ? 'warn' : ''}" data-tip="Squads ready of the army's. Curfews and quarantines take squads to patrol, as do teams sent to homes and districts."><b>${squadsReady(w)}/${maxSquads(w)}</b><span>squads</span></div>
-      <div class="stat" data-tip="Spent on measures and unlocks. Every district earns by its people times their trust; measures and closed stations cut what it earns. Departures bring in a little too."><b>${Math.floor(w.measures.authority)}</b><span>authority · +${Math.round(cityIncome(w) * 60)}/min</span></div>
+      <div class="stat" data-tip="Spent on measures and unlocks. Every district earns by its people times your authority there; measures and closed stations cut what it earns. Departures bring in a little too."><b>${Math.floor(w.measures.funds)}</b><span>funds · +${Math.round(cityIncome(w) * 60)}/min</span></div>
       <div class="stat virus ${w.virus.traits.length ? 'danger' : ''}" data-tip="${virusTip(w)}">
         <b>${w.virus.traits.length}</b><span>mutations</span><span class="bar"><i style="width:${percent(mutationProgress(w))}"></i></span></div>
       <div class="stat cure" data-tip="${cureTip(w)}">

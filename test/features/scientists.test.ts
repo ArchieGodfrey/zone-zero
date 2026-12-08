@@ -103,9 +103,9 @@ describe('scientists', () => {
       fallSick(w, h, 1);
       h.ill.forEach((i) => (i.turnsAt = Infinity));
     }
-    const authority = w.measures.authority;
+    const authority = w.measures.funds;
     for (const h of homes.slice(0, staff)) assert.ok(sim.apply({ kind: 'scientist', home: h.id }));
-    assert.equal(w.measures.authority, authority, 'sending one costs no authority');
+    assert.equal(w.measures.funds, authority, 'sending one costs no authority');
     assert.equal(scientistsReady(w), 0);
     assert.equal(sim.apply({ kind: 'scientist', home: homes[staff].id }), false, 'nobody left to send');
     for (let t = 0; t < 600 && w.scientists.list.length > 0; t++) run(sim, 1);

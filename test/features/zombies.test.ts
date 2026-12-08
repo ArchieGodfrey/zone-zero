@@ -30,7 +30,7 @@ describe('zombies', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     const d = w.city.districts[0];
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     sim.apply({ kind: 'measure', district: d.id, measure: 'quarantine', on: true });
     run(sim, MEASURES.sealWithinSeconds + 1);
     const inside = w.city.homes.filter((h) => h.district === d.id);
@@ -48,7 +48,7 @@ describe('zombies', () => {
     const w = sim.world;
     w.squads.list = [];
     const d = w.city.districts[0];
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     sim.apply({ kind: 'fortify', district: d.id });
     const inside = w.city.homes.filter((h) => h.district === d.id);
     const start = w.grid.nearestOpen(w.grid.cellAt(inside[0].x, inside[0].y), 6);

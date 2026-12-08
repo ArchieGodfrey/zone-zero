@@ -12,6 +12,9 @@ import type { Behaviour, Squad, UnlockId } from '../../game/features/squads/type
 import { VIRUS } from '../../game/features/virus/config.ts';
 import { mutationProgress } from '../../game/features/virus/queries.ts';
 import { esc, percent, render } from '../dom.ts';
+import { describeJob, jobAt, jobCost, queueOf } from '../../game/features/dispatch/queries.ts';
+import type { Unit } from '../../game/features/dispatch/types.ts';
+import { onJobClick } from './jobs.ts';
 import type { Selection } from '../shell/selection.ts';
 import type { Order, Placement } from '../shell/placement.ts';
 
@@ -30,7 +33,7 @@ const FRESH_MUTATION_S = 60;
 /**
  * The command menu on the left: the city's name and the time, then one tab for each effort that
  * runs across the whole city. Cure: labs, research and the breakthroughs it brings. Army: squads in
- * the field, orders for the selected district, and what authority unlocks. Virus: what it
+ * the field, orders for the selected district, and what funds unlock. Virus: what it
  * has become, and what comes in from outside. A dot on a tab means something there wants you.
  */
 export class CommandPanel {
@@ -80,6 +83,10 @@ export class CommandPanel {
   }
 
   private onClick(e: MouseEvent): void {
+    if (onJobClick(this.sim, e.target as HTMLElement)) {
+      this.refreshedAt = 0;
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLElement>('button, [data-fly], [data-squad], [data-line], [data-scientist]');
     if (!b || (b as HTMLButtonElement).disabled) return;
     const d = b.dataset;
@@ -132,7 +139,7 @@ export class CommandPanel {
       cure: pendingMilestone(w) >= 0 || (w.cure.labs.length === 0 && w.cure.samples > 0),
       army: UNLOCKS.some((u) => {
         const c = unlockCost(w, u);
-        return c !== null && tierOpen(w, tierOf(u)) && w.measures.authority >= c;
+        return c !== null && tierOpen(w, tierOf(u)) && w.measures.funds >= c;
       }),
       virus: w.t - this.mutatedAt < FRESH_MUTATION_S && this.mutationsSeen > 0,
     };
@@ -184,7 +191,7 @@ export class CommandPanel {
     return `<div class="cure-bar"><span class="bar"><i style="width:${percent(st.research)}"></i>${ticks}</span><b>${percent(st.research)}</b></div>
       <p class="muted">${Math.floor(st.samples)} samples waiting · ${workingLabs(w).length} of ${st.labs.length} labs working. Samples come from scientists sent to sick homes, cases testing isolates, and the dead put down.</p>
       <p class="muted">${w.cure.research >= CURE.fieldProtocolAt ? '<b class="good">Field protocol:</b> free scientists go out to new reports by themselves.' : `At ${percent(CURE.fieldProtocolAt)} research, <b>Field protocol</b>: free scientists go out to new reports by themselves.`}</p>
-      ${this.unitToggle('cure', 'Scientists', scientistsLeft(w), `${scientistsReady(w)} ready · ${w.scientists.list.filter((s) => !s.dead).length} out${w.scientists.lost ? ` · <b class="danger">${w.scientists.lost} lost</b>` : ''}`)}
+      ${this.unitToggle('cure', 'Scientists', scientistsLeft(w), `${scientistsReady(w)} ready · ${w.scientists.list.filter((s) => !s.dead).length} out${queueOf(w, 'scientist').length ? ` · <b class="warn">${queueOf(w, 'scientist').length} queued</b>` : ''}${w.scientists.lost ? ` · <b class="danger">${w.scientists.lost} lost</b>` : ''}`)}
       <p class="muted">Turn estimates: ${knowsTurning(w) ? '<b class="good">known</b> (open a sick home to see)' : `${Math.floor(st.studied)} of ${CURE.knowTurningAfter} samples studied`}</p>
       <h3>Breakthroughs</h3>
       <ol class="track">${track}<li class="${st.research >= 1 ? 'done' : ''}"><em>100%</em><div><b>The cure</b><span>Rolls out to the worst-hit districts first</span></div></li></ol>
@@ -193,25 +200,25 @@ export class CommandPanel {
 
   private army(): string {
     const w = this.sim.world;
-    const auth = w.measures.authority;
+    const auth = w.measures.funds;
     const full = squadsReady(w) === 0;
     const a = MEASURES.actions;
     const armed = (o: Order) => (this.placement.armed(o) ? 'pressed' : '');
     const teams = TEAMS.map((t) => {
       const spec = MEASURES.teams[t];
       const locked = t === 'heli' && !isUnlocked(w, 'heli');
-      return `<button class="measure ${armed({ kind: 'team', team: t })}" data-arm="team:${t}" ${locked || full || auth < spec.cost ? 'disabled' : ''} data-tip="${esc(spec.blurb)}"><b>${spec.name}</b><span>${locked ? 'Locked' : esc(spec.blurb)}</span><em>${locked ? '🔒' : spec.cost}</em></button>`;
+      return `<button class="measure ${armed({ kind: 'team', team: t })}" data-arm="team:${t}" ${locked || (!full && auth < spec.cost) ? 'disabled' : ''} data-tip="${esc(spec.blurb)}"><b>${spec.name}</b><span>${locked ? 'Locked' : full ? 'Queue one: sent when a squad is free' : esc(spec.blurb)}</span><em>${locked ? '🔒' : spec.cost}</em></button>`;
     }).join('');
     const orders = `<h3>Orders</h3>
-      <p class="hint">Pick an order, then click a district on the map (a spot, for a siren).${full ? ' <b class="warn">All squads are in the field.</b>' : ''}</p>
+      <p class="hint">Pick an order, then click a district on the map (a spot, for a siren).${full ? ' <b class="warn">All squads are in the field: a squad ordered now is queued.</b>' : ''}</p>
       <h4>Station a squad</h4>
       <p class="hint">It hunts the dead anywhere in the district, and waits for them if there are none yet. You pay for how fast it gets there.</p>
       <div class="measures three">${teams}</div>
       <div class="measures one">
-        <button class="measure wide ${armed({ kind: 'strike' })}" data-arm="strike" ${!isUnlocked(w, 'strike') || auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}${isUnlocked(w, 'strike') ? '' : ' 🔒'}</b><span>${esc(a.strike.blurb)}<small class="trust-cost">Trust −${percent(a.strike.trust)} at once if people die</small></span><em>${a.strike.cost}</em></button>
-        <button class="measure wide ${armed({ kind: 'evacuate' })}" data-arm="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}<small class="trust-cost">Trust −${percent(a.evacuate.trust)} at once</small></span><em>${a.evacuate.cost}</em></button>
+        <button class="measure wide ${armed({ kind: 'strike' })}" data-arm="strike" ${!isUnlocked(w, 'strike') || auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}${isUnlocked(w, 'strike') ? '' : ' 🔒'}</b><span>${esc(a.strike.blurb)}<small class="trust-cost">Authority −${percent(a.strike.trust)} at once if people die</small></span><em>${a.strike.cost}</em></button>
+        <button class="measure wide ${armed({ kind: 'evacuate' })}" data-arm="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}<small class="trust-cost">Authority −${percent(a.evacuate.trust)} at once</small></span><em>${a.evacuate.cost}</em></button>
         <button class="measure wide ${armed({ kind: 'siren' })}" data-arm="siren" ${auth < a.siren.cost ? 'disabled' : ''}><b>${a.siren.name}</b><span>${esc(a.siren.blurb)}</span><em>${a.siren.cost}</em></button>
-        <button class="measure wide harsh ${armed({ kind: 'fortify' })}" data-arm="fortify"><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)}<small class="trust-cost">Trust falls hard for everyone shut inside, and a little everywhere</small></span><em>By length</em></button>
+        <button class="measure wide harsh ${armed({ kind: 'fortify' })}" data-arm="fortify"><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)}<small class="trust-cost">Authority falls hard for everyone shut inside, and a little everywhere</small></span><em>By length</em></button>
       </div>`;
     const tiers = ARMY.tiers
       .map((tier, k) => {
@@ -230,9 +237,9 @@ export class CommandPanel {
         return `<li class="${state}"><em>${['I', 'II', 'III'][k]}</em><div>${open ? '' : '<span class="faint">Take anything in the tier above to open these</span>'}<div class="measures two">${nodes}</div></div></li>`;
       })
       .join('');
-    return `${this.unitToggle('army', 'Squads', maxSquads(w), `${squadsReady(w)} ready · ${squadsInField(w)} in the field${w.squads.lost ? ` · <b class="danger">${w.squads.lost} lost</b>` : ''}`)}
+    return `${this.unitToggle('army', 'Squads', maxSquads(w), `${squadsReady(w)} ready · ${squadsInField(w)} in the field${queueOf(w, 'squad').length ? ` · <b class="warn">${queueOf(w, 'squad').length} queued</b>` : ''}${w.squads.lost ? ` · <b class="danger">${w.squads.lost} lost</b>` : ''}`)}
       ${orders}
-      <h3>Unlocks</h3><p class="hint">Bought with authority. Taking anything in a tier opens the next, and brings the army another squad.</p><ol class="track">${tiers}</ol>`;
+      <h3>Unlocks</h3><p class="hint">Bought with funds. Taking anything in a tier opens the next, and brings the army another squad.</p><ol class="track">${tiers}</ol>`;
   }
 
   /** The count of a tab's units, which opens the list of them beside the menu. */
@@ -282,7 +289,26 @@ export class CommandPanel {
           <div class="card-head"><b>Scientist ${k + 1}</b><span class="muted">${esc(base)}</span></div>
           <div class="card-row"><span class="muted">${esc(doing)}${stops}</span></div></div>`;
       })
-      .join('')}${ready}`;
+      .join('')}${ready}${this.waiting('scientist')}`;
+  }
+
+  /** What waits for a unit to come free, first in first, each with prioritise, to the front and cancel. */
+  private waiting(unit: Unit): string {
+    const w = this.sim.world;
+    const line = queueOf(w, unit);
+    if (line.length === 0) return '';
+    const rows = line
+      .map((q, k) => {
+        const at = jobAt(w, q.job);
+        const cost = jobCost(w, q.job);
+        const data = esc(JSON.stringify(q.job));
+        return `<div class="card squad-card queued-card" data-fly="${at.x},${at.y}">
+          <div class="card-head"><b>${k + 1}. ${esc(describeJob(w, q.job))}</b>${cost ? `<span class="${q.unpaid && w.measures.funds < cost ? 'danger' : 'muted'}">${cost}</span>` : ''}</div>
+          ${q.unpaid && w.measures.funds < cost ? '<div class="card-row"><span class="danger">Waiting for funds</span></div>' : ''}
+          <div class="card-row behaviours"><button class="mini" data-prioritise="${data}" data-tip="Send it now, re-routing the ${unit} busy longest">Prioritise</button>${k > 0 ? `<button class="mini" data-queue-first="${q.id}" data-tip="Next to go when one is free">To front</button>` : ''}<button class="mini" data-unqueue="${q.id}">Cancel</button></div></div>`;
+      })
+      .join('');
+    return `<h4 class="list-sub">Waiting · ${line.length}</h4>${rows}`;
   }
 
   /** Every squad in the field, what it is doing, and how it should behave. */
@@ -302,7 +328,7 @@ export class CommandPanel {
           <div class="card-row"><span class="muted">${esc(this.doing(s))}</span></div>
           <div class="card-row behaviours">${b('hunt', 'Hunt', 'Hunt the dead anywhere in the district it is in')}${b('hold', 'Hold here', 'Stay where it is and fire at whatever comes in range')}${b('return', 'Stand down', s.patrol !== null ? 'Back to the command post: the curfew or quarantine it patrols ends' : 'Back to the command post, freeing a place in the field')}</div></div>`;
       })
-      .join('')}${ready}`;
+      .join('')}${ready}${this.waiting('squad')}`;
   }
 
   private doing(s: Squad): string {

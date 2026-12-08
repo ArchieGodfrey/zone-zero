@@ -13,7 +13,7 @@ describe('cure', () => {
     const w = sim.world;
     run(sim, 30);
     assert.equal(w.cure.research, 0, 'nobody is working on it');
-    w.measures.authority = 1000;
+    w.measures.funds = 1000;
     assert.ok(sim.apply({ kind: 'open-lab', shelter: hospitalOf(w).id }));
     run(sim, 10);
     assert.equal(w.cure.research, 0, 'a lab with no samples does nothing');
@@ -25,7 +25,7 @@ describe('cure', () => {
   it('stops a lab whose district is out of control', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1000;
+    w.measures.funds = 1000;
     const h = hospitalOf(w);
     sim.apply({ kind: 'open-lab', shelter: h.id });
     assert.equal(workingLabs(w).length, 1);
@@ -37,7 +37,7 @@ describe('cure', () => {
     const sim = newSim({ quiet: true, outskirts: true });
     const w = sim.world;
     assert.equal(labCost(w), 0);
-    w.measures.authority = 0;
+    w.measures.funds = 0;
     assert.ok(sim.apply({ kind: 'open-lab', shelter: hospitalOf(w).id }), 'the first is free');
     assert.equal(labCost(w), CURE.openLab.cost);
   });
@@ -63,7 +63,7 @@ describe('knowing when the sick turn', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     assert.equal(knowsTurning(w), false);
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     const hospital = w.city.shelters.find((s) => s.kind === 'hospital');
     assert.ok(hospital);
     sim.apply({ kind: 'open-lab', shelter: hospital.id });

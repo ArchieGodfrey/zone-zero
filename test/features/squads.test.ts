@@ -33,7 +33,7 @@ describe('squads', () => {
   it('as a response team, hunt the dead across their district', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1000;
+    w.measures.funds = 1000;
     const d = w.city.districts.reduce((a, b) => (Math.hypot(b.x - w.city.hq.x, b.y - w.city.hq.y) > Math.hypot(a.x - w.city.hq.x, a.y - w.city.hq.y) ? b : a));
     const home = w.city.homes.find((h) => h.district === d.id) as (typeof w.city.homes)[number];
     const z = spawnZombie(w, w.grid.centreX(home.doors[0]), w.grid.centreY(home.doors[0]));
@@ -53,22 +53,22 @@ describe('the army', () => {
   it('buys unlocks with authority, tier by tier', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     assert.equal(sim.apply({ kind: 'team', district: 0, team: 'heli' }), false, 'helicopters start locked');
-    w.measures.authority = ARMY.unlocks.armour.cost - 1;
+    w.measures.funds = ARMY.unlocks.armour.cost - 1;
     assert.equal(sim.apply({ kind: 'unlock', id: 'armour' }), false, 'not enough authority');
-    w.measures.authority = ARMY.unlocks.armour.cost + ARMY.unlocks.heli.cost + MEASURES.teams.heli.cost;
+    w.measures.funds = ARMY.unlocks.armour.cost + ARMY.unlocks.heli.cost + MEASURES.teams.heli.cost;
     assert.equal(sim.apply({ kind: 'unlock', id: 'heli' }), false, 'its tier is not open yet');
     assert.ok(sim.apply({ kind: 'unlock', id: 'armour' }));
     assert.ok(sim.apply({ kind: 'unlock', id: 'heli' }), 'taking something in tier I opens tier II');
-    assert.equal(w.measures.authority, MEASURES.teams.heli.cost);
+    assert.equal(w.measures.funds, MEASURES.teams.heli.cost);
     assert.ok(sim.apply({ kind: 'team', district: 0, team: 'heli' }));
   });
 
   it('has only so many squads, more as the unlocks go on, and loses them for good', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     for (let k = 0; k < ARMY.startSquads; k++) assert.ok(sim.apply({ kind: 'team', district: 0, team: 'car' }));
     assert.equal(sim.apply({ kind: 'team', district: 0, team: 'car' }), false);
     sim.apply({ kind: 'unlock', id: 'extraSquad' });
@@ -85,7 +85,7 @@ describe('squad behaviour', () => {
   it('hunts, holds where it stands, or stands down and leaves the field', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     sim.apply({ kind: 'team', district: 0, team: 'foot' });
     const s = w.squads.list[0];
     run(sim, 5);

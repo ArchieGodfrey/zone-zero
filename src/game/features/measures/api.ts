@@ -3,13 +3,13 @@ import { headcount } from '../city/queries.ts';
 import type { Home } from '../city/types.ts';
 import { MEASURES } from './config.ts';
 
-/** Pays for something out of authority, or says why not. */
-export function spendAuthority(w: World, amount: number, what: string): boolean {
-  if (w.measures.authority < amount) {
-    w.note('measure', `${what} needs ${Math.ceil(amount)} authority`);
+/** Pays for something out of funds, or says why not. */
+export function spendFunds(w: World, amount: number, what: string): boolean {
+  if (w.measures.funds < amount) {
+    w.note('measure', `${what} needs ${Math.ceil(amount)} funds`);
     return false;
   }
-  w.measures.authority -= amount;
+  w.measures.funds -= amount;
   return true;
 }
 

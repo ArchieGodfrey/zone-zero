@@ -43,7 +43,7 @@ describe('transport', () => {
     assert.ok(cars.size > 0, 'cars are about');
     assert.ok([...cars.values()].every((v) => w.city.districts[v.from].neighbours.includes(v.to)));
     const d = w.city.districts[0];
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     sim.apply({ kind: 'measure', district: d.id, measure: 'quarantine', on: true });
     run(sim, MEASURES.sealWithinSeconds + 1);
     assert.ok(w.transport.vehicles.every((v) => v.kind !== 'car' || (v.from !== d.id && v.to !== d.id)), 'nobody drives across it');
@@ -75,7 +75,7 @@ describe('transport', () => {
         h.infected += k;
         h.residents -= k;
       }
-      w.measures.authority = 1e6;
+      w.measures.funds = 1e6;
       for (let t = 0; t < 900 && w.transport.stations[id].departures < 5 && w.status === 'running'; t++) {
         // Screen every departure as it boards.
         if (screen && w.transport.stations[id].boarding && !w.transport.stations[id].screened) sim.apply({ kind: 'screen', line: id });
@@ -152,7 +152,7 @@ describe('transport', () => {
   it('runs no services at a quarantined stop', () => {
     const sim = newSim({ quiet: true, railway: true });
     const w = sim.world;
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     for (const l of w.transport.lines) sim.apply({ kind: 'measure', district: l.district, measure: 'quarantine', on: true });
     w.measures.byDistrict.forEach((m) => (m.trust = 1));
     run(sim, MEASURES.sealWithinSeconds + 1);
@@ -169,7 +169,7 @@ describe('transport', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     const d = w.city.districts[0];
-    w.measures.authority = 1e6;
+    w.measures.funds = 1e6;
     sim.apply({ kind: 'measure', district: d.id, measure: 'quarantine', on: true });
     run(sim, MEASURES.sealWithinSeconds + 1);
     w.measures.byDistrict[d.id].trust = 0.1;

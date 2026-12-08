@@ -5,26 +5,27 @@ import { hasRoom, headcount, homesIn } from '../city/queries.ts';
 import type { District, Home } from '../city/types.ts';
 import { knownCases, outAndAbout } from '../transport/queries.ts';
 import { trueInfection } from '../infection/queries.ts';
-import { createSquad, damageSquad } from '../squads/api.ts';
+import { damageSquad, deploy } from '../squads/api.ts';
+import type { Squad } from '../squads/types.ts';
 import { isUnlocked, squadsReady, squadToSend } from '../squads/queries.ts';
 import { cityIncome, coveredByQuarantine, isTesting, patrolsIn, squadsFor, startCost, stationClosedIn, testTeamsFree } from './queries.ts';
 import { damageZombie } from '../zombies/api.ts';
-import { spendAuthority } from './api.ts';
+import { spendFunds } from './api.ts';
 import { MEASURES } from './config.ts';
 import { barricadeCells, barricadeCost, evacueesLeft, fortifyTrust, isCutOff } from './queries.ts';
 import { makeNoise } from '../noise/api.ts';
 import type { Incident, IncidentAnswer, MeasureId, Strike, TeamId } from './types.ts';
 
 /**
- * The response, district by district: standing measures that cost authority while they run and
- * wear trust down, and things done at once (evacuate, fortify, strike, send a team). Trust
- * decides how well any of it works.
+ * The response, district by district: standing measures that take teams or squads and cut what
+ * the district earns, and things done at once (evacuate, fortify, strike, send a team). Funds
+ * pay once; trust (shown as the district's authority) decides how well any of it works.
  */
 export const measures: Feature = {
   name: 'measures',
   init(w) {
     w.measures = {
-      authority: MEASURES.startAuthority,
+      funds: MEASURES.startFunds,
       population: 0,
       incidents: [],
       byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, evacuatingAt: null, fortifiedAt: null, incidentAt: 0, lowWarned: false, panicking: false })),
@@ -36,7 +37,7 @@ export const measures: Feature = {
   tick(w, dt) {
     const st = w.measures;
     if (st.population === 0) st.population = w.city.homes.reduce((n, h) => n + headcount(h), 0) + w.city.shelters.reduce((n, s) => n + headcount(s), 0);
-    st.authority += cityIncome(w) * dt;
+    st.funds += cityIncome(w) * dt;
     for (const d of w.city.districts) {
       const m = st.byDistrict[d.id];
       holdPatrols(w, d);
@@ -78,9 +79,9 @@ function seal(w: World, d: District): void {
 /**
  * Orders a standing measure, or lifts it. Testing takes a test team; a curfew or quarantine takes
  * squads, who drive there and patrol, and lifting it stands them down. A quarantine takes over the
- * district's testing and curfew, and its squads. Starting one costs authority and trust at once.
+ * district's testing and curfew, and its squads. Starting one costs funds and trust at once.
  */
-export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): boolean {
+export function setMeasure(w: World, d: District, id: MeasureId, on: boolean, using: Squad[] = []): boolean {
   const m = w.measures.byDistrict[d.id];
   if (m[id] === on) return false;
   const spec = MEASURES.standing[id];
@@ -100,15 +101,15 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): b
     return false;
   }
   const more = id === 'testing' ? 0 : Math.max(0, squadsFor(w, d) - patrolsIn(w, d).length);
-  if (more > squadsReady(w)) {
+  if (more > squadsReady(w) + using.length) {
     w.note('measure', `${spec.name} in ${d.name} needs ${more} ${more === 1 ? 'squad' : 'squads'} to patrol, and ${squadsReady(w)} ${squadsReady(w) === 1 ? 'is' : 'are'} ready: stand one down, or lift a curfew elsewhere`);
     return false;
   }
-  if (!spendAuthority(w, startCost(w, d, id), spec.name)) return false;
+  if (!spendFunds(w, startCost(w, d, id), spec.name)) return false;
   m[id] = true;
   m.trust = Math.max(0, m.trust - spec.trust);
   for (let k = 0; k < more; k++) {
-    const s = createSquad(w, d, d.id, 'car');
+    const s = deploy(w, d, d.id, using[k]?.team ?? 'car', using[k]);
     s.patrol = d.id;
   }
   if (id === 'quarantine') {
@@ -125,7 +126,7 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): b
 
 /**
  * Zoning: a measure ordered in every district with known cases at once, as far as teams, squads
- * and authority go; or lifted everywhere. How many districts changed.
+ * and funds go; or lifted everywhere. How many districts changed.
  */
 export function measureEverywhere(w: World, id: MeasureId, on: boolean): number {
   if (!isUnlocked(w, 'zoning')) {
@@ -182,8 +183,8 @@ function raiseIncident(w: World, d: District): void {
   const incident = { id: w.newId(), kind: supplies ? ('supplies' as const) : ('gathering' as const), district: d.id, x: at.x, y: at.y, until: w.t + spec.answerSeconds };
   w.measures.incidents.push(incident);
   const text = supplies
-    ? `${d.name} is running short under the quarantine. Send supplies (${spec.supplies.cost} authority), or trust there falls ${Math.round(spec.supplies.trust * 100)}%.`
-    : `A crowd is gathering ${w.places.describe(at.x, at.y)} in ${d.name}, ${m.quarantine ? 'quarantine' : 'curfew'} or not. Break it up (trust −${Math.round(spec.gathering.trust * 100)}%), or let it be and risk it spreading among them.`;
+    ? `${d.name} is running short under the quarantine. Send supplies (${spec.supplies.cost} funds), or authority there falls ${Math.round(spec.supplies.trust * 100)}%.`
+    : `A crowd is gathering ${w.places.describe(at.x, at.y)} in ${d.name}, ${m.quarantine ? 'quarantine' : 'curfew'} or not. Break it up (authority −${Math.round(spec.gathering.trust * 100)}%), or let it be and risk it spreading among them.`;
   w.say('incident', 'warn', text, at, d.id, incident.id);
 }
 
@@ -195,13 +196,13 @@ export function answerIncident(w: World, id: number, answer: IncidentAnswer): bo
   const spec = MEASURES.incidents;
   const d = w.city.districts[i.district];
   const m = w.measures.byDistrict[d.id];
-  if (answer === 'act' && i.kind === 'supplies' && !spendAuthority(w, spec.supplies.cost, 'Supplies')) return false;
+  if (answer === 'act' && i.kind === 'supplies' && !spendFunds(w, spec.supplies.cost, 'Supplies')) return false;
   w.measures.incidents.splice(k, 1);
   if (i.kind === 'supplies') {
     if (answer === 'act') w.note('measure', `Supplies are on their way into ${d.name}`, i, d.id);
     else {
       m.trust = Math.max(0, m.trust - spec.supplies.trust);
-      w.note('measure', `${d.name} went without: trust there fell`, i, d.id);
+      w.note('measure', `${d.name} went without: authority there fell`, i, d.id);
     }
     return true;
   }
@@ -249,11 +250,11 @@ function watchTrust(w: World, d: District): void {
   if (m.trust > p.rearmAbove) m.lowWarned = false;
   if (!m.lowWarned && m.trust <= p.warnAt && m.fortifiedAt === null) {
     m.lowWarned = true;
-    w.say('measure', 'danger', `Trust in ${d.name} is almost gone (${Math.round(m.trust * 100)}%). If it runs out, people will panic and flee into the districts around it, carrying whatever they have: only fortifying ${d.name} will hold them.`, d, d.id);
+    w.say('measure', 'danger', `Authority in ${d.name} is almost gone (${Math.round(m.trust * 100)}%). If it runs out, people will panic and flee into the districts around it, carrying whatever they have: only fortifying ${d.name} will hold them.`, d, d.id);
   }
   if (!m.panicking && m.trust <= p.at && m.fortifiedAt === null) {
     m.panicking = true;
-    w.say('breakout', 'danger', `Panic in ${d.name}: trust is gone and people are fleeing into the districts around it. Fortify it to hold them, or win back some trust.`, d, d.id);
+    w.say('breakout', 'danger', `Panic in ${d.name}: authority is gone and people are fleeing into the districts around it. Fortify it to hold them, or win back some authority.`, d, d.id);
   } else if (m.panicking && (m.trust >= p.endAbove || m.fortifiedAt !== null)) {
     m.panicking = false;
     w.note('measure', `The panic in ${d.name} has passed`, d, d.id);
@@ -281,7 +282,7 @@ export function evacuate(w: World, d: District): boolean {
     return false;
   }
   const spec = MEASURES.actions.evacuate;
-  if (!spendAuthority(w, spec.cost, spec.name)) return false;
+  if (!spendFunds(w, spec.cost, spec.name)) return false;
   m.evacuatingAt = w.t;
   m.trust = Math.max(0, m.trust - spec.trust);
   w.note('measure', `Evacuation ordered in ${d.name}: the healthy are heading for shelters elsewhere`, d, d.id);
@@ -340,7 +341,7 @@ export function fortify(w: World, d: District): boolean {
     w.note('measure', `${d.name} is already barricaded`);
     return false;
   }
-  if (!spendAuthority(w, cost, MEASURES.actions.fortify.name)) return false;
+  if (!spendFunds(w, cost, MEASURES.actions.fortify.name)) return false;
   const loss = fortifyTrust(w, d);
   for (const i of barricadeCells(w, d)) w.grid.barricade[i] = 1;
   w.measures.barricades += cells;
@@ -359,36 +360,36 @@ export function siren(w: World, at: Point): boolean {
   const road = w.roads.nearest(at);
   const spot = road >= 0 ? w.roads.pts[road] : at;
   if (w.grid.cellAt(spot.x, spot.y) < 0) return false;
-  if (!spendAuthority(w, spec.cost, spec.name)) return false;
+  if (!spendFunds(w, spec.cost, spec.name)) return false;
   makeNoise(w, 'siren', spot.x, spot.y);
   w.note('measure', `Siren sounding ${w.places.describe(spot.x, spot.y)}`, spot);
   return true;
 }
 
 /** A team sent to hunt the dead in a district: the faster it gets there, the more it costs. */
-export function sendTeam(w: World, d: District, team: TeamId): boolean {
+export function sendTeam(w: World, d: District, team: TeamId, using?: Squad): boolean {
   const spec = MEASURES.teams[team];
   if (team === 'heli' && !isUnlocked(w, 'heli')) {
     w.note('squad', 'Helicopters are not unlocked yet');
     return false;
   }
-  if (!squadToSend(w)) return false;
-  if (!spendAuthority(w, spec.cost, `A team ${spec.name.toLowerCase()}`)) return false;
-  createSquad(w, d, d.id, team);
+  if (!using && !squadToSend(w)) return false;
+  if (!spendFunds(w, spec.cost, `A team ${spec.name.toLowerCase()}`)) return false;
+  deploy(w, d, d.id, team, using);
   return true;
 }
 
 /** Sends a squad by car to clear a sick home: nobody inside lives, and trust in the district takes a heavy blow. */
-export function terminate(w: World, h: Home): boolean {
+export function terminate(w: World, h: Home, using?: Squad): boolean {
   if (h.breached || headcount(h) === 0) return false;
-  if (w.squads.list.some((s) => s.clear === h.id)) {
+  if (w.squads.list.some((s) => !s.dead && s.clear === h.id)) {
     w.note('measure', 'A squad is already on its way there');
     return false;
   }
-  if (!squadToSend(w)) return false;
-  if (!spendAuthority(w, MEASURES.terminate.cost, MEASURES.terminate.name)) return false;
+  if (!using && !squadToSend(w)) return false;
+  if (!spendFunds(w, MEASURES.terminate.cost, MEASURES.terminate.name)) return false;
   const door = h.doors[0];
-  const s = createSquad(w, { x: w.grid.centreX(door), y: w.grid.centreY(door) }, null, 'car');
+  const s = deploy(w, { x: w.grid.centreX(door), y: w.grid.centreY(door) }, null, 'car', using);
   s.clear = h.id;
   return true;
 }
@@ -405,7 +406,7 @@ export function strike(w: World, d: District): boolean {
     w.note('measure', `No horde in ${d.name} to strike`);
     return false;
   }
-  if (!spendAuthority(w, spec.cost, spec.name)) return false;
+  if (!spendFunds(w, spec.cost, spec.name)) return false;
   w.measures.strikes.push({ ...target, at: w.t + MEASURES.strike.delay, district: d.id });
   w.note('measure', `Strike called ${w.places.describe(target.x, target.y)}: ${MEASURES.strike.delay} seconds`, target, d.id);
   return true;

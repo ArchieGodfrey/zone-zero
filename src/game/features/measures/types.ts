@@ -56,7 +56,7 @@ export type IncidentAnswer = 'act' | 'leave';
 
 export interface MeasuresState {
   /** Spent on measures and unlocks, earned by the districts: more the more people trust you. */
-  authority: number;
+  funds: number;
   /** The city's people at the start, for each district's share of the income. */
   population: number;
   incidents: Incident[];

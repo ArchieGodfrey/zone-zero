@@ -1099,6 +1099,16 @@ body:not(.playing) .district-labels {
     bottom: 70px;
     max-width: calc(100vw - 20px);
   }
+  /* No room beside the menu: the unit list lies over it, closed by its heading. */
+  .panel.command-side {
+    top: 86px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-height: calc(100vh - 86px - 76px);
+    z-index: 21;
+    background: rgba(16, 19, 17, 0.98);
+  }
 }
 
 .squad-card {
@@ -1398,4 +1408,27 @@ body:not(.playing) .district-labels {
 }
 .game-ui .trust-cost.danger {
   color: var(--danger, #ff4d4d);
+}
+
+/* Queue and prioritise, where a scientist or squads are wanted and none is free. */
+.game-ui h4.job-head {
+  margin: 8px 0 4px;
+  font: 600 11px var(--font);
+  color: var(--warn, #f0a04b);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.game-ui .job-queued .pressed {
+  border-color: var(--accent);
+}
+.game-ui h4.list-sub {
+  margin: 12px 0 6px;
+  padding: 0 8px;
+  font: 600 11px var(--font);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.queued-card {
+  border-style: dashed;
 }

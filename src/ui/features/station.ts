@@ -80,7 +80,7 @@ export class StationCard {
         : `<button class="measure wide ${s.risky ? 'primary-measure' : ''}" data-screen ${free === 0 ? 'disabled' : ''}><b>Screen this departure</b><span>Stops everyone visibly sick and about ${hidden}% of hidden carriers; holds it ${spec.screenSeconds}s.<small class="trust-cost">${free ? `${free} of ${testTeams(w)} test teams free` : 'Every test team is busy'}</small></span><em>1 team</em></button>`
       : '';
     const hold = sick && !s.screened
-      ? `<button class="measure wide danger-measure" data-hold><b>Hold the sick</b><span>Take the ${sick === 1 ? 'sick passenger' : `${sick} sick`} off and home, confirmed.<small class="trust-cost">Trust in ${esc(d.name)} −${percent(spec.holdTrust)}</small></span></button>`
+      ? `<button class="measure wide danger-measure" data-hold><b>Hold the sick</b><span>Take the ${sick === 1 ? 'sick passenger' : `${sick} sick`} off and home, confirmed.<small class="trust-cost">Authority in ${esc(d.name)} −${percent(spec.holdTrust)}</small></span></button>`
       : '';
     const decide = s.boarding ? `<div class="measures one">${screen}${hold}</div>` : '';
     const around = catchment(w, id)
@@ -95,13 +95,13 @@ export class StationCard {
     const mode = (k: StationMode, name: string, blurb: string, cost: string) =>
       `<button class="measure wide ${s.mode === k ? 'pressed' : ''}" data-mode="${k}"><b>${name}</b><span>${blurb}</span><em>${cost}</em></button>`;
     const modes =
-      mode('open', 'Open', `+${spec.departureAuthority} authority a departure. Screen the ones that worry you.`, s.mode === 'open' ? 'On' : '') +
-      mode('closed', 'Close', `No services, but travellers still come and wait on the platform, passing it among themselves, and all board when it opens. Below ${percent(spec.ignoreBelow)} trust, people ignore it.<small class="trust-cost">Trust here −${percent(spec.closeTrustAtOnce)} at once (now ${percent(m.trust)}); ${esc(d.name)} earns ${percent(MEASURES.stationCut)} less while it is closed (${Math.abs(lost)}/min)</small>`, s.mode === 'closed' ? 'On' : '');
+      mode('open', 'Open', `+${spec.departureFunds} funds a departure. Screen the ones that worry you.`, s.mode === 'open' ? 'On' : '') +
+      mode('closed', 'Close', `No services, but travellers still come and wait on the platform, passing it among themselves, and all board when it opens. Below ${percent(spec.ignoreBelow)} authority, people ignore it.<small class="trust-cost">Authority here −${percent(spec.closeTrustAtOnce)} at once (now ${percent(m.trust)}); ${esc(d.name)} earns ${percent(MEASURES.stationCut)} less while it is closed (${Math.abs(lost)}/min)</small>`, s.mode === 'closed' ? 'On' : '');
     const quarantined = closedByQuarantine(w, id)
       ? `<p class="advice"><b>Closed by the quarantine.</b> No services run while ${esc(d.name)} is quarantined; travellers stay home.</p>`
       : '';
     const warning = s.ignored
-      ? `<p class="danger"><b>The closure is being ignored.</b> Trust in ${esc(d.name)} is too low: services run again. Screen the departures, or win trust back.</p>`
+      ? `<p class="danger"><b>The closure is being ignored.</b> Authority in ${esc(d.name)} is too low: services run again. Screen the departures, or win authority back.</p>`
       : '';
     const waiting = s.waiting.length ? `<dt>Waiting on the platform</dt><dd class="warn">${s.waiting.length}</dd>` : '';
     return `<header><h2>${esc(line.name)}</h2><button class="close" data-close aria-label="Close">×</button></header>

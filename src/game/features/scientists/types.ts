@@ -25,6 +25,8 @@ export interface Scientist extends Body {
   taken: Taken[];
   /** Seconds until their escort, if they have one, can fire again. */
   escortCooldown: number;
+  /** When they were sent on their rounds: re-routing takes the longest-busy first. */
+  sentAt: number;
 }
 
 export interface Taken {

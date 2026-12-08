@@ -1,7 +1,7 @@
 import type { ActionId, MeasureId, TeamId } from './types.ts';
 
 export const MEASURES = {
-  startAuthority: 100,
+  startFunds: 100,
   /**
    * Authority a second the whole city earns at full trust with nothing in force. Each district
    * earns its share by its people, times its trust, less what its measures cut.
@@ -16,7 +16,7 @@ export const MEASURES = {
   /** Below this trust, people slip across even a quarantined border. */
   unrestBelow: 0.3,
   /**
-   * Starting one costs `start` authority, and up to `distrust` more the less people trust you
+   * Starting one costs `start` funds, and up to `distrust` more the less people trust you
    * there, and `trust` at once. While it runs, the district earns `cut` less.
    */
   standing: {
@@ -37,7 +37,7 @@ export const MEASURES = {
     answerSeconds: 25,
     /** A crowd: break it up for this much trust, or let it be and it spreads among this many. */
     gathering: { trust: 0.04, size: 24, radiusM: 70 },
-    /** Supplies for a quarantine: send them for this much authority, or trust falls this much. */
+    /** Supplies for a quarantine: send them for this much funds, or trust falls this much. */
     supplies: { cost: 40, trust: 0.1 },
   },
   /**

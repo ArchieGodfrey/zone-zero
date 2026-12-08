@@ -11,6 +11,7 @@ import type { MapEntry } from './map/types.ts';
 import { Renderer } from './render/renderer.ts';
 import { CLOSE_ZOOM } from './render/agents.ts';
 import { districtNear } from './game/features/city/queries.ts';
+import { squadsReady } from './game/features/squads/queries.ts';
 import { el } from './ui/dom.ts';
 import { DistrictPanel } from './ui/features/district.ts';
 import { DistrictLabels } from './ui/features/labels.ts';
@@ -120,7 +121,8 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     else if (kind === 'squad') command.open('army');
     else renderer.fit();
   };
-  toasts.onSendSquad = (district) => sim.apply({ kind: 'team', district, team: 'car' });
+  toasts.onSendSquad = (district) =>
+    squadsReady(w) > 0 ? sim.apply({ kind: 'team', district, team: 'car' }) : sim.apply({ kind: 'queue', job: { kind: 'team', district, team: 'car' } });
   const stationAt = (x: number, y: number) => w.transport.lines.findIndex((l) => l.stop.x === x && l.stop.y === y);
   toasts.onHold = (x, y) => stationAt(x, y) >= 0 && sim.apply({ kind: 'hold', line: stationAt(x, y) });
   toasts.onIncident = (id, act) => sim.apply({ kind: 'incident', id, answer: act ? 'act' : 'leave' });
