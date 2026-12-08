@@ -1,5 +1,6 @@
 import type { World } from '../../core/world.ts';
 import type { District } from '../city/types.ts';
+import { reported } from '../infection/queries.ts';
 import { isCutOff } from '../measures/queries.ts';
 import { TRANSPORT } from './config.ts';
 import type { Line } from './types.ts';
@@ -29,4 +30,10 @@ export function nextDeparture(w: World, id: number, shut: boolean): { state: 'bo
 export function isStationShut(w: World, id: number): boolean {
   const s = w.transport.stations[id];
   return isCutOff(w, w.city.districts[w.transport.lines[id].district]) || (s.mode === 'closed' && !s.ignored);
+}
+
+/** Whether anything is known of the virus in a district: cases reported, turned, or found by testing. */
+export function knownCases(w: World, d: District): boolean {
+  const r = reported(w, d);
+  return r.sick + r.unwell + r.turned > 0 || (r.share !== null && r.share > 0);
 }

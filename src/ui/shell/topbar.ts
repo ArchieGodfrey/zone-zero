@@ -4,6 +4,7 @@ import { CAMPAIGN } from '../../game/features/campaign/config.ts';
 import { workingLabs } from '../../game/features/cure/queries.ts';
 import { VIRUS } from '../../game/features/virus/config.ts';
 import { mutationProgress } from '../../game/features/virus/queries.ts';
+import { testTeams, testTeamsFree } from '../../game/features/measures/queries.ts';
 import { el, esc, percent, render } from '../dom.ts';
 
 /** How long a new mutation stays called out. */
@@ -84,6 +85,7 @@ export class TopBar {
       el('stats'),
       `<div class="stat ${lost > CAMPAIGN.loseShare * 0.7 ? 'danger' : ''}" data-tip="People infected, turned or dead. At ${percent(CAMPAIGN.loseShare)} the city falls.">
         <b>${percent(lost)}</b><span>lost</span></div>
+      <div class="stat ${testTeamsFree(w) === 0 ? 'warn' : ''}" data-tip="Test teams free. Testing a district takes one for as long as it runs; screening a departure takes one until it leaves."><b>${testTeamsFree(w)}/${testTeams(w)}</b><span>test teams</span></div>
       <div class="stat" data-tip="Spent on measures and research; earned faster when people trust you, and by every train and bus that runs."><b>${Math.floor(w.measures.authority)}</b><span>authority</span></div>
       <div class="stat virus ${w.virus.traits.length ? 'danger' : ''}" data-tip="${virusTip(w)}">
         <b>${w.virus.traits.length}</b><span>mutations</span><span class="bar"><i style="width:${percent(mutationProgress(w))}"></i></span></div>

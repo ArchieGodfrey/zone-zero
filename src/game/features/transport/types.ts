@@ -59,8 +59,8 @@ export interface Line {
   district: number;
 }
 
-/** How a station runs: as normal, screening everyone who boards, or shut. */
-export type StationMode = 'open' | 'screen' | 'closed';
+/** How a station runs: open, or closed (travellers then wait on the platform). */
+export type StationMode = 'open' | 'closed';
 
 /** Someone boarding a departure, and the home they came from. */
 export interface Passenger {
@@ -79,6 +79,12 @@ export interface Station {
   inbound: boolean;
   /** Passengers aboard the service at the platform, until it leaves; null when none is in. */
   boarding: Passenger[] | null;
+  /** A test team is screening this departure (and is busy until it leaves). */
+  screened: boolean;
+  /** This departure carries someone visibly sick or people from where cases are known. */
+  risky: boolean;
+  /** Travellers stranded on the platform while it is closed: they board the next service. */
+  waiting: Passenger[];
   departsAt: number;
   /** People have stopped heeding the closure: it runs as if open. */
   ignored: boolean;
@@ -108,10 +114,6 @@ export interface TransportState {
   /** Doors walks have set out from and got somewhere: proof each is not shut in. */
   reached: Set<number>;
   stations: Station[];
-  /** Stations whose first unscreened departure the player has been warned of. */
-  warned: Set<number>;
-  /** Stations the player has chosen how to run: until then an open one asks to be screened. */
-  decided: Set<number>;
   arrivals: number;
   /** People who have come in from outside, and those who have left. */
   arrived: number;

@@ -7,7 +7,7 @@ import { outAndAbout } from '../transport/queries.ts';
 import { trueInfection } from '../infection/queries.ts';
 import { createSquad, damageSquad } from '../squads/api.ts';
 import { isUnlocked, squadToSend } from '../squads/queries.ts';
-import { startCost } from './queries.ts';
+import { fatigue, startCost, testTeamsFree } from './queries.ts';
 import { damageZombie } from '../zombies/api.ts';
 import { spendAuthority } from './api.ts';
 import { MEASURES } from './config.ts';
@@ -27,7 +27,7 @@ export const measures: Feature = {
   init(w) {
     w.measures = {
       authority: MEASURES.startAuthority,
-      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, evacuatingAt: null, fortifiedAt: null, liftBelow: { testing: null, curfew: null, quarantine: null }, lowWarned: false, panicking: false })),
+      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, evacuatingAt: null, fortifiedAt: null, liftBelow: { testing: null, curfew: null, quarantine: null }, lowWarned: false, panicking: false, since: { testing: 0, curfew: 0, quarantine: 0 } })),
       strikes: [],
       struck: 0,
       barricades: 0,
@@ -48,7 +48,7 @@ export const measures: Feature = {
           continue;
         }
         st.authority -= spec.perSecond * dt;
-        m.trust -= spec.trust * dt;
+        m.trust -= spec.trust * fatigue(w, m, id) * dt;
         const below = m.liftBelow[id];
         if (below !== null && m.trust <= below) {
           m[id] = false;
@@ -99,8 +99,13 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): b
   const m = w.measures.byDistrict[d.id];
   if (m[id] === on) return false;
   const spec = MEASURES.standing[id];
+  if (on && id === 'testing' && testTeamsFree(w) === 0) {
+    w.note('measure', 'Every test team is busy: lift testing somewhere, or wait for a screening to finish');
+    return false;
+  }
   if (on && !spendAuthority(w, startCost(w, d, id), spec.name)) return false;
   m[id] = on;
+  if (on) m.since[id] = w.t;
   if (id === 'quarantine') {
     m.sealedAt = null;
     m.orderedAt = w.t;

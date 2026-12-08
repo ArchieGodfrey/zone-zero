@@ -41,8 +41,9 @@ export class Toasts {
   onOpen: (kind: string) => void = () => {};
   /** Sends a response team to a district; false if it could not go. */
   onSendSquad: (district: number) => boolean = () => false;
-  /** Holds the departure at the station at a point; false if there was nothing to hold. */
+  /** Holds the sick off, or screens, the departure at the station at a point; false if it could not. */
   onHold: (x: number, y: number) => boolean = () => false;
+  onScreen: (x: number, y: number) => boolean = () => false;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -51,6 +52,10 @@ export class Toasts {
       if (!a) return;
       const target = e.target as HTMLElement;
       if (target.closest('[data-dismiss]')) return this.next();
+      if (target.closest('[data-screen]')) {
+        if (a.x !== undefined && a.y !== undefined && this.onScreen(a.x, a.y)) this.next();
+        return;
+      }
       if (target.closest('[data-hold]')) {
         if (a.x !== undefined && a.y !== undefined && this.onHold(a.x, a.y)) this.next();
         return;
@@ -118,7 +123,7 @@ export class Toasts {
     const more = this.queue.length > 0 ? `<em class="queued" data-tip="Alerts waiting">+${this.queue.length}</em>` : '';
     const close = `<button class="dismiss" data-dismiss aria-label="Next alert">×</button>`;
     if (a.news) card.innerHTML = newspaper(a.texts[0]);
-    else if (a.texts.length === 1) card.innerHTML = `<span>${esc(a.texts[0])}</span>${a.kind === 'boarding' ? '<button data-hold>Hold it</button>' : a.action ? '<button data-send>Send a team by car</button>' : ''}${more}${close}`;
+    else if (a.texts.length === 1) card.innerHTML = `<span>${esc(a.texts[0])}</span>${a.kind === 'boarding' ? `<button data-screen>Screen it</button>${a.texts[0].includes('visibly sick') ? '<button data-hold>Hold the sick</button>' : ''}` : a.action ? '<button data-send>Send a team by car</button>' : ''}${more}${close}`;
     else {
       const latest = a.texts.slice(-DIGEST_LINES).reverse();
       const rest = a.texts.length - latest.length;

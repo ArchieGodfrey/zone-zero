@@ -314,7 +314,7 @@ export class CommandPanel {
     const lines = t.lines
       .map((l, k) => {
         const s = t.stations[k];
-        const how = s.mode === 'screen' ? 'screening' : s.mode === 'closed' ? (s.ignored ? 'closure ignored' : 'closed') : 'open';
+        const how = s.mode === 'closed' ? (s.ignored ? 'closure ignored' : `closed, ${s.waiting.length} waiting`) : 'open';
         return `<li data-line="${k}" class="link ${this.selection.line === k ? 'picked' : ''}"><b>${esc(l.name)}</b><span>${l.kind === 'train' ? 'Trains' : l.kind === 'tube' ? 'Underground' : 'Buses'} in ${esc(w.city.districts[l.district].name)} · ${how} · ${s.departures} departures</span></li>`;
       })
       .join('');

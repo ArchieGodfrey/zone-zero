@@ -4,6 +4,7 @@ import { cureMod } from '../../game/features/cure/queries.ts';
 import { reported } from '../../game/features/infection/queries.ts';
 import { TRANSPORT } from '../../game/features/transport/config.ts';
 import { catchment, isStationShut, nextDeparture } from '../../game/features/transport/queries.ts';
+import { testTeams, testTeamsFree } from '../../game/features/measures/queries.ts';
 import type { StationMode } from '../../game/features/transport/types.ts';
 import { esc, percent, pinAbove, render, scrolling } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
@@ -33,6 +34,7 @@ export class StationCard {
       if (!b || b.disabled || id === null) return;
       if (b.dataset.mode) sim.apply({ kind: 'station', line: id, mode: b.dataset.mode as StationMode });
       if (b.dataset.hold !== undefined) sim.apply({ kind: 'hold', line: id });
+      if (b.dataset.screen !== undefined) sim.apply({ kind: 'screen', line: id });
       if (b.dataset.close !== undefined) selection.line = null;
       this.refreshedAt = 0;
     });
@@ -70,9 +72,17 @@ export class StationCard {
           ? `<span class="muted">No services${s.mode === 'closed' ? ': closed' : ': quarantined'}</span>`
           : `in ${clock(next.seconds)}`;
     const aboard = s.boarding ? `<dt>Aboard</dt><dd class="${sick ? 'danger' : ''}">${s.boarding.length}${sick ? ` · ${sick} visibly sick` : ''}</dd>` : '';
-    const hold = sick
-      ? `<button class="measure wide primary-measure danger-measure" data-hold><b>Hold the ${vehicle(line.kind)}</b><span>Take the ${sick === 1 ? 'sick passenger' : `${sick} sick`} off and home, confirmed, before it leaves.<small class="trust-cost">Trust in ${esc(d.name)} −${percent(spec.holdTrust)}</small></span></button>`
+    const free = testTeamsFree(w);
+    const hidden = Math.round(Math.min(1, spec.screenHidden * cureMod(w, 'screening')) * 100);
+    const screen = s.boarding
+      ? s.screened
+        ? `<button class="measure wide pressed" disabled><b>Being screened</b><span>A test team is checking everyone aboard; it is busy until the ${vehicle(line.kind)} leaves.</span><em>✓</em></button>`
+        : `<button class="measure wide ${s.risky ? 'primary-measure' : ''}" data-screen ${free === 0 ? 'disabled' : ''}><b>Screen this departure</b><span>Stops everyone visibly sick and about ${hidden}% of hidden carriers; holds it ${spec.screenSeconds}s.<small class="trust-cost">${free ? `${free} of ${testTeams(w)} test teams free` : 'Every test team is busy'}</small></span><em>1 team</em></button>`
       : '';
+    const hold = sick && !s.screened
+      ? `<button class="measure wide danger-measure" data-hold><b>Hold the sick</b><span>Take the ${sick === 1 ? 'sick passenger' : `${sick} sick`} off and home, confirmed.<small class="trust-cost">Trust in ${esc(d.name)} −${percent(spec.holdTrust)}</small></span></button>`
+      : '';
+    const decide = s.boarding ? `<div class="measures one">${screen}${hold}</div>` : '';
     const around = catchment(w, id)
       .map((c) => {
         const r = reported(w, c);
@@ -81,22 +91,21 @@ export class StationCard {
         return `<dt>${esc(c.name)}${c.id === d.id ? ' <small class="muted">(most travellers)</small>' : ''}</dt><dd>${state}</dd>`;
       })
       .join('');
-    const hidden = Math.round(Math.min(1, spec.screenHidden * cureMod(w, 'screening')) * 100);
     const drain = ((spec.closeTrust * 100 * 60) / MINUTES_PER_SECOND).toFixed(0);
     const ignoredAt = m.trust > spec.ignoreBelow ? ` · ignored around ${clockIn(w, (m.trust - spec.ignoreBelow) / spec.closeTrust)}` : '';
     const mode = (k: StationMode, name: string, blurb: string, cost: string) =>
       `<button class="measure wide ${s.mode === k ? 'pressed' : ''}" data-mode="${k}"><b>${name}</b><span>${blurb}</span><em>${cost}</em></button>`;
     const modes =
-      mode('open', 'Open', `Nobody is checked. +${spec.departureAuthority} authority a departure.`, s.mode === 'open' ? 'On' : '') +
-      mode('screen', 'Screen passengers', `Stops everyone visibly sick and about ${hidden}% of hidden carriers.`, s.mode === 'screen' ? 'On' : `${spec.screenCost} a departure`) +
-      mode('closed', 'Close', `No services. Trust here falls ${drain}% an hour; below ${percent(spec.ignoreBelow)}, people ignore it.<small class="trust-cost">Trust now ${percent(m.trust)}${s.mode === 'closed' ? ignoredAt : ''}</small>`, s.mode === 'closed' ? 'On' : '');
+      mode('open', 'Open', `+${spec.departureAuthority} authority a departure. Screen the ones that worry you.`, s.mode === 'open' ? 'On' : '') +
+      mode('closed', 'Close', `No services, but travellers still come and wait on the platform, passing it among themselves, and all board when it opens. Trust here −${percent(spec.closeTrustAtOnce)} at once, then ${drain}% an hour; below ${percent(spec.ignoreBelow)}, people ignore it.<small class="trust-cost">Trust now ${percent(m.trust)}${s.mode === 'closed' ? ignoredAt : ''}</small>`, s.mode === 'closed' ? 'On' : '');
     const warning = s.ignored
-      ? `<p class="danger"><b>The closure is being ignored.</b> Trust in ${esc(d.name)} is too low: services run unscreened. Screen instead, or win trust back.</p>`
+      ? `<p class="danger"><b>The closure is being ignored.</b> Trust in ${esc(d.name)} is too low: services run again. Screen the departures, or win trust back.</p>`
       : '';
+    const waiting = s.waiting.length ? `<dt>Waiting on the platform</dt><dd class="warn">${s.waiting.length}</dd>` : '';
     return `<header><h2>${esc(line.name)}</h2><button class="close" data-close aria-label="Close">×</button></header>
       <p class="danger-note">${line.kind === 'bus' ? 'Buses' : 'Trains'} in and out of the city. If anyone carrying the virus leaves, the city is lost.</p>
-      <dl><dt>Next departure</dt><dd>${when}</dd>${aboard}${s.caught ? `<dt>Stopped from leaving</dt><dd>${s.caught}</dd>` : ''}</dl>
-      ${warning}${hold}
+      <dl><dt>Next departure</dt><dd>${when}</dd>${aboard}${waiting}${s.caught ? `<dt>Stopped from leaving</dt><dd>${s.caught}</dd>` : ''}</dl>
+      ${warning}${decide}
       <h3>Travellers come from</h3><dl class="compact">${around}</dl>
       <div class="measures one">${modes}</div>`;
   }
@@ -135,8 +144,8 @@ export class StationPins {
       const sick = s.boarding?.some((p) => p.ill !== null) ?? false;
       const status = next.state === 'boarding' ? `leaves ${Math.ceil(next.seconds)}s` : next.state === 'shut' ? (s.mode === 'closed' ? 'closed' : 'quarantined') : clock(next.seconds);
       const icon = line.kind === 'bus' ? 'BUS' : line.kind === 'tube' ? 'U' : 'RAIL';
-      const ask = !w.transport.decided.has(id) && s.mode === 'open';
-      const how = ask ? ' · not screened' : s.mode === 'screen' && !shut ? ' · screening' : s.ignored ? ' · closure ignored' : '';
+      const ask = s.risky && !s.screened;
+      const how = s.screened ? ' · screening' : ask ? ' · decide' : s.ignored ? ' · closure ignored' : s.waiting.length ? ` · ${s.waiting.length} waiting` : '';
       const html = `<i>${icon}</i><span>${esc(line.name)}</span><b>${status}${how}</b>`;
       if (pin.innerHTML !== html) pin.innerHTML = html;
       pin.className = `station-pin ${s.mode} ${ask ? 'ask' : ''} ${shut ? 'shut' : ''} ${sick ? 'alarm' : ''} ${s.ignored ? 'ignored' : ''} ${picked === id ? 'picked' : ''}`;

@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { fallSick } from '../../src/game/features/infection/api.ts';
 import { MEASURES } from '../../src/game/features/measures/config.ts';
 import { TRANSPORT } from '../../src/game/features/transport/config.ts';
+import { testTeamsFree } from '../../src/game/features/measures/queries.ts';
 import { newSim, run } from '../helpers.ts';
 
 describe('transport', () => {
@@ -75,10 +76,11 @@ describe('transport', () => {
         h.residents -= k;
       }
       w.measures.authority = 1e6;
-      if (screen) {
-        assert.ok(sim.apply({ kind: 'station', line: id, mode: 'screen' }));
+      for (let t = 0; t < 900 && w.transport.stations[id].departures < 5 && w.status === 'running'; t++) {
+        // Screen every departure as it boards.
+        if (screen && w.transport.stations[id].boarding && !w.transport.stations[id].screened) sim.apply({ kind: 'screen', line: id });
+        run(sim, 1);
       }
-      for (let t = 0; t < 900 && w.transport.stations[id].departures < 5 && w.status === 'running'; t++) run(sim, 1);
       if (!screen) {
         assert.equal(w.status, 'lost', 'it got out');
         assert.ok(w.campaign.outcome?.includes(w.transport.lines[id].name), w.campaign.outcome ?? '');
@@ -86,15 +88,23 @@ describe('transport', () => {
     }
   });
 
-  it('warns half a minute before a station nobody has screened first sends a train out', () => {
+  it('asks about a departure only when it carries people from where cases are known', () => {
     const sim = newSim({ quiet: true, railway: true });
     const w = sim.world;
     const id = w.transport.lines.findIndex((l) => l.kind === 'train');
-    w.transport.stations[id].nextAt = 100;
-    run(sim, 100 + TRANSPORT.stations.dwellSeconds - TRANSPORT.stations.warnSeconds - 5);
-    assert.ok(!w.events.entries.some((e) => e.kind === 'station' && e.severity === 'danger'), 'not yet');
-    run(sim, 10);
-    assert.ok(w.events.entries.some((e) => e.kind === 'station' && e.text.includes('unscreened')));
+    const s = w.transport.stations[id];
+    for (let t = 0; t < 400 && s.departures === 0; t++) run(sim, 0.5);
+    assert.ok(!w.events.entries.some((e) => e.kind === 'boarding'), 'nothing known: it left quietly');
+    const d = w.transport.lines[id].district;
+    for (const h of w.city.homes.filter((x) => x.district === d).slice(0, 3)) fallSick(w, h, 1, true);
+    for (let t = 0; t < 400 && !s.boarding; t++) run(sim, 0.5);
+    assert.ok(s.risky);
+    assert.ok(w.events.entries.some((e) => e.kind === 'boarding'), 'cases known: it asks');
+    const free = testTeamsFree(w);
+    assert.ok(sim.apply({ kind: 'screen', line: id }));
+    assert.equal(testTeamsFree(w), free - 1, 'a team is busy screening');
+    for (let t = 0; t < 100 && s.boarding; t++) run(sim, 0.5);
+    assert.equal(testTeamsFree(w), free, 'and free once it leaves');
   });
 
   it('holds a departure to take the visibly sick off', () => {
@@ -115,11 +125,18 @@ describe('transport', () => {
     const w = sim.world;
     const id = w.transport.lines.findIndex((l) => l.kind === 'train');
     const m = w.measures.byDistrict[w.transport.lines[id].district];
-    assert.ok(sim.apply({ kind: 'station', line: id, mode: 'closed' }));
     const trust = m.trust;
+    assert.ok(sim.apply({ kind: 'station', line: id, mode: 'closed' }));
+    assert.ok(m.trust <= trust - TRANSPORT.stations.closeTrustAtOnce + 1e-9, 'it costs trust at once');
     run(sim, TRANSPORT.stations.everySeconds[1] + 10);
     assert.equal(w.transport.stations[id].departures, 0, 'nothing ran');
     assert.ok(m.trust < trust, 'people resent it');
+    const waiting = w.transport.stations[id].waiting.length;
+    assert.ok(waiting > 0, 'travellers wait on the platform');
+    assert.ok(sim.apply({ kind: 'station', line: id, mode: 'open' }));
+    for (let t = 0; t < 400 && !w.transport.stations[id].boarding; t++) run(sim, 0.5);
+    assert.ok((w.transport.stations[id].boarding?.length ?? 0) >= waiting, 'and all board when it opens');
+    assert.ok(sim.apply({ kind: 'station', line: id, mode: 'closed' }));
     m.trust = TRANSPORT.stations.ignoreBelow - 0.05;
     run(sim, 200);
     assert.ok(w.transport.stations[id].ignored, 'the closure is ignored');

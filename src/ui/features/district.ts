@@ -8,7 +8,7 @@ import { outAndAbout } from '../../game/features/transport/queries.ts';
 import { clockIn, MINUTES_PER_SECOND } from '../../game/core/clock.ts';
 import { TRANSPORT } from '../../game/features/transport/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
-import { evacueesLeft, measuresOf, startCost, trustDrain } from '../../game/features/measures/queries.ts';
+import { evacueesLeft, fatigue, measuresOf, startCost, testTeams, testTeamsFree, trustDrain } from '../../game/features/measures/queries.ts';
 import type { MeasureId } from '../../game/features/measures/types.ts';
 import { esc, percent, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
@@ -108,12 +108,15 @@ export class DistrictPanel {
       const until = drain > 0 ? ` · ${on ? 'trust' : 'with it on, trust'} runs out around ${clockIn(w, m.trust / drain)}` : '';
       const cost = `<small class="trust-cost">Costs ${rate(spec.trust)} trust${until}</small>`;
       const start = startCost(w, d, id);
+      const noTeam = id === 'testing' && !on && testTeamsFree(w) === 0;
+      const team = id === 'testing' ? `<small class="trust-cost">Takes a test team: ${testTeamsFree(w)} of ${testTeams(w)} free${noTeam ? ' (lift testing elsewhere, or wait for a screening)' : ''}</small>` : '';
+      const tired = on && fatigue(w, m, id) > 1.05 ? `<small class="trust-cost">People are tiring of it: wearing trust ${fatigue(w, m, id).toFixed(1)}× as fast as at first</small>` : '';
       const status = on ? (id === 'quarantine' && m.sealedAt === null ? `Quarantining… ${outAndAbout(w, d)} still out` : `On · ${spec.perSecond}/s`) : `Off · ${start} to start`;
       const auto = MEASURES.autoLiftAt
         .map((v) => `<button class="chip ${m.liftBelow[id] === v ? 'active' : ''}" data-autolift="${id}" data-below="${v}">${percent(v)}</button>`)
         .join('');
-      return `<button class="measure wide ${on ? 'on' : ''}" data-measure="${id}" data-on="${on ? 0 : 1}" ${!on && w.measures.authority < start ? 'disabled' : ''}>
-        <b>${spec.name}</b><span>${esc(spec.blurb)}${cost}</span><em>${status}</em></button>
+      return `<button class="measure wide ${on ? 'on' : ''}" data-measure="${id}" data-on="${on ? 0 : 1}" ${!on && (w.measures.authority < start || noTeam) ? 'disabled' : ''}>
+        <b>${spec.name}</b><span>${esc(spec.blurb)}${cost}${team}${tired}</span><em>${status}</em></button>
         <div class="auto-lift ${m.liftBelow[id] === null ? '' : 'set'}" data-autolift-row="${id}" data-tip="Click a level to lift it automatically; click the rest of the row to stop"><span>Lift when trust falls to</span>${auto}</div>`;
     }).join('');
     return `${this.advice(d)}<div class="measures one">${buttons}</div>

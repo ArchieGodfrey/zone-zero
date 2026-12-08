@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { startCost } from '../../src/game/features/measures/queries.ts';
+import { startCost, testTeams, testTeamsFree, trustDrain } from '../../src/game/features/measures/queries.ts';
 import { peopleIn } from '../../src/game/features/city/queries.ts';
 import { MEASURES } from '../../src/game/features/measures/config.ts';
 import { barricadeCells, contactFactor, fortifyTrust, isCutOff, isQuarantining, isSealed } from '../../src/game/features/measures/queries.ts';
@@ -58,6 +58,33 @@ describe('standing measures', () => {
     }
     assert.ok(m.panicking, 'panic');
     assert.ok(w.transport.fled > 0 && people() < before, 'people fled, past the quarantine');
+  });
+
+  it('test only as many districts as there are test teams', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    w.measures.authority = 1e6;
+    const teams = testTeams(w);
+    const ds = w.city.districts;
+    for (let k = 0; k < teams; k++) assert.ok(sim.apply({ kind: 'measure', district: ds[k].id, measure: 'testing', on: true }));
+    assert.equal(testTeamsFree(w), 0);
+    assert.equal(sim.apply({ kind: 'measure', district: ds[teams].id, measure: 'testing', on: true }), false, 'no team left');
+    sim.apply({ kind: 'measure', district: ds[0].id, measure: 'testing', on: false });
+    assert.ok(sim.apply({ kind: 'measure', district: ds[teams].id, measure: 'testing', on: true }), 'one freed');
+  });
+
+  it('wear trust down faster the longer a curfew runs', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const d = w.city.districts[0];
+    w.measures.authority = 1e6;
+    sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true });
+    const fresh = trustDrain(w, d);
+    run(sim, MEASURES.fatigueSeconds);
+    assert.ok(trustDrain(w, d) > fresh * 1.8, 'about twice as fast after a while');
+    sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: false });
+    sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true });
+    assert.ok(Math.abs(trustDrain(w, d) - fresh) < 1e-9, 'fresh again once lifted and restarted');
   });
 
   it('lapse when authority runs out', () => {

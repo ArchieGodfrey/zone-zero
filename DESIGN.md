@@ -56,23 +56,28 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      confirmed are isolated and households that called in sick stay home; the visibly sick travel
      less than most. The service waits 12 s at the platform and leaves. **If anyone carrying the
      virus leaves, hidden or sick, the city is lost.**
-     - Services run from the start; each station's first departure comes 90–150 s in. The briefing
-       says where people leave from; until you choose how a station is run its pin pulses amber
-       and reads *not screened*, and 30 s before its first unscreened departure an alert warns
-       (clicking it opens the station).
-     - Every station has a pin on the map: its name, the countdown to its next departure, and how
-       it is run. It flashes red while someone visibly sick is aboard. Picking it (or the station in
-       the Virus tab) opens its card: the next departure, who is aboard, the districts its
-       travellers come from with what is known there, and how to run it:
-       - **Open:** nobody is checked, and every departure earns 4 authority.
-       - **Screen passengers:** 3 authority a departure. It stops
-         everyone visibly sick and about 60% of hidden carriers (90% with Rapid tests), who are
-         isolated and found.
-       - **Close:** no services. Trust in the district falls and does not recover while it is
-         closed; below 40% people ignore the closure and travel anyway, unscreened. Closing
-         buys time; it is no answer on its own.
-       - **Hold it:** when someone visibly sick boards, an alert (and the card) offers to hold the
-         departure: the sick are taken off and home, confirmed, for 2% of the district's trust.
+     - Services run from the start; each station's first departure comes 90–150 s in.
+     - **Every departure is a decision when it carries risk.** A service waits 20 s at the
+       platform. If anyone aboard is visibly sick, or comes from a district where cases are known
+       (reported, turned or found by testing), an alert names the station, how many are boarding
+       and where from, with **Screen it** (and **Hold the sick** when someone is visibly sick).
+       Departures from districts with nothing known leave quietly.
+       - **Screen it:** a test team checks everyone aboard: all the visibly sick and about 60% of
+         hidden carriers (90% with Rapid tests) are isolated and found. It holds the departure
+         15 s, and the team is busy until it leaves.
+       - **Hold the sick:** the visibly sick are taken off and home, confirmed, for 2% of the
+         district's trust; hidden carriers stay aboard.
+     - Every station has a pin on the map: its name, the countdown to its next departure, *decide*
+       (pulsing) while a risky departure waits, *screening*, or how many are waiting while it is
+       closed. Picking it (or the station in the Virus tab, or a station's alert) opens its card:
+       the next departure, who is aboard, the decision, the districts its travellers come from
+       with what is known there, and whether it runs:
+       - **Open:** every departure earns 4 authority.
+       - **Close:** no services, but travellers still come and **wait on the platform**, a crowd
+         in which carriers pass it to the others, and they all board the first service once it
+         opens. Closing costs 5% of the district's trust at once, then wears it down (and stops
+         it recovering) while closed; below 40% people ignore the closure and the crowd boards.
+         Closing just before a departure only moves the risk to the next one, and makes it bigger.
      - A quarantined district's station runs no services.
    - Every vehicle routes on the real streets' centre lines, keeping to the left-hand lane.
    - Vehicles are small voxel models; zoomed out they become blocks (squares for cars, bars for
@@ -101,7 +106,11 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      | Curfew     | Halves contact inside the district                  | falls while it runs  |
      | Quarantine | Everyone home, then borders sealed                  | falls fast           |
 
-     - **Testing you can watch.** It turns a school, community centre or shop near the middle of
+     - **Test teams are few:** one for every four districts (at least two; four on a 13-district
+       map), shown in the top bar. Testing a district takes one for as long as it runs, and
+       screening a departure takes one until it leaves, so testing everywhere is not an option:
+       teams follow the outbreak.
+     - **Testing you can watch.** A test team turns a school, community centre or shop near the middle of
        the district (or failing those its largest home) into a test centre, and puts booths on the
        roads out. People come to the centre on foot, or by car from further away: more by day,
        fewer under curfew or with little trust. Known cases, the unwell and people living with a
@@ -111,6 +120,9 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      - **Curfew** halves contact and thins who boards the trains, but shut in, households pass it
        among themselves 2.5 times as much: good against an outbreak scattered across homes, poor
        against one in a few households.
+     - **People tire of curfews and quarantines.** The longer one runs, the faster it wears trust
+       down: its drain grows by its own size every four minutes, and starts fresh once lifted. The
+       district card says when people are tiring of it. Short, sharp measures beat ones left on.
      - **Quarantine takes hold.** Ordering it sends everyone home: the district shows
        *Quarantining…* and the border stays open until they are in (at most 40 seconds).
      - Each one shows *On* or *Off*, what it costs in trust an in-game hour, and the clock time

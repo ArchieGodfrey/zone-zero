@@ -21,25 +21,26 @@ export const TRANSPORT = {
    * again. Nobody coming in carries it; anyone leaving with it loses the city.
    */
   stations: {
-    /** A station nobody has decided on warns this long before its first departure. */
-    warnSeconds: 30,
     /** Each station's first departure comes this long into the run: time to set screening going. */
     firstAt: [90, 150] as [number, number],
     everySeconds: [70, 100] as [number, number],
     /** People off, and people on, each service. A curfew thins those boarding. */
     passengers: [6, 12] as [number, number],
-    /** Seconds at the platform between the last boarding and leaving: the time to hold it. */
-    dwellSeconds: 12,
+    /** Seconds at the platform between boarding and leaving: the time to decide about it. */
+    dwellSeconds: 20,
     /** Share of those boarding from the districts next to the station's. */
     fromNeighbours: 0.3,
     /** The visibly sick travel this much less than anyone else. */
     unwellTravel: 0.3,
     /** Authority each departure brings in: the city working. */
     departureAuthority: 4,
-    /** Screening costs this much authority a departure. */
-    screenCost: 3,
-    /** Screening finds everyone visibly sick, and this share of those carrying it unseen. */
+    /** Screening a departure finds everyone visibly sick, and this share of those carrying it unseen; it holds the departure this long. */
     screenHidden: 0.6,
+    screenSeconds: 15,
+    /** Closing costs this much trust at once, as well as wearing it down while closed. */
+    closeTrustAtOnce: 0.05,
+    /** On a crowded platform, each carrier infects others waiting at this rate a second, per person. */
+    crowdContact: 0.004,
     /** Trust a second in the station's district while it is closed; below this, people ignore the closure. */
     closeTrust: 0.002,
     ignoreBelow: 0.4,

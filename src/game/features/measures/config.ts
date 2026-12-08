@@ -15,7 +15,7 @@ export const MEASURES = {
   unrestBelow: 0.3,
   standing: {
     /** Starting one costs `start`, and up to `distrust` more the less people trust you there. */
-    testing: { name: 'Testing', start: 0, distrust: 30, perSecond: 0.3, trust: 0.0015, blurb: 'Opens a test centre people visit, and booths on the roads out: confirms the sick and finds hidden cases' },
+    testing: { name: 'Testing', start: 0, distrust: 30, perSecond: 0.3, trust: 0.0015, blurb: 'A test team opens a test centre people visit, and booths on the roads out: confirms the sick and finds hidden cases' },
     curfew: { name: 'Curfew', start: 0, distrust: 50, perSecond: 0.2, trust: 0.006, blurb: 'Halves contact inside the district, and fewer board its trains: but shut in, households pass it among themselves more' },
     quarantine: { name: 'Quarantine', start: 0, distrust: 70, perSecond: 0.4, trust: 0.004, blurb: 'Sends everyone home, then seals its borders: no spread, no people and no dead get across' },
   } satisfies Record<MeasureId, { name: string; start: number; distrust: number; perSecond: number; trust: number; blurb: string }>,
@@ -24,6 +24,10 @@ export const MEASURES = {
    * barricades hold them. It passes once trust is back above `endAbove`.
    */
   panic: { warnAt: 0.05, rearmAbove: 0.15, at: 0.001, endAbove: 0.1 },
+  /** Test teams: one for every this many districts, at least `min`. Testing a district, or screening a departure, takes one. */
+  testTeams: { districtsPer: 4, min: 2 },
+  /** Curfews and quarantines wear trust down faster the longer they run: their drain grows by its own size every this many seconds. */
+  fatigueSeconds: 240,
   /** Trust levels a standing measure can be set to lift itself at. */
   autoLiftAt: [0.5, 0.25, 0.1, 0],
   /** A quarantine holds once everyone out is home, or after this long whoever is still out. */
