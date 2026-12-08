@@ -23,6 +23,8 @@ export interface Scientist extends Body {
   lab: number;
   /** What each home visited gave, for the hospital to test. */
   taken: Taken[];
+  /** Seconds until their escort, if they have one, can fire again. */
+  escortCooldown: number;
 }
 
 export interface Taken {
@@ -43,6 +45,10 @@ export interface Diagnosis extends Taken {
 
 export interface ScientistsState {
   list: Scientist[];
+  /** Scientists in hand at each hospital (by shelter id; -1 for the command post), ready to send. */
+  ready: Record<number, number>;
+  /** Every scientist taken on so far, the lost included. */
+  hired: number;
   /** Samples scientists have brought back. */
   delivered: number;
   lost: number;

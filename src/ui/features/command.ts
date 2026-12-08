@@ -6,7 +6,8 @@ import type { BreakthroughId } from '../../game/features/cure/types.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
 import type { TeamId } from '../../game/features/measures/types.ts';
 import { ARMY, SQUADS } from '../../game/features/squads/config.ts';
-import { experience, isUnlocked, maxSquads, squadsInField, tierOpen, unlockCost } from '../../game/features/squads/queries.ts';
+import { experience, isUnlocked, maxSquads, squadsInField, squadsReady, tierOpen, unlockCost } from '../../game/features/squads/queries.ts';
+import { scientistsLeft, scientistsReady } from '../../game/features/scientists/queries.ts';
 import type { Behaviour, Squad, UnlockId } from '../../game/features/squads/types.ts';
 import { VIRUS } from '../../game/features/virus/config.ts';
 import { mutationProgress } from '../../game/features/virus/queries.ts';
@@ -181,6 +182,7 @@ export class CommandPanel {
       .join('');
     return `<div class="cure-bar"><span class="bar"><i style="width:${percent(st.research)}"></i>${ticks}</span><b>${percent(st.research)}</b></div>
       <p class="muted">${Math.floor(st.samples)} samples waiting · ${workingLabs(w).length} of ${st.labs.length} labs working. Samples come from scientists sent to sick homes, cases testing isolates, and the dead put down.</p>
+      <p class="muted">Scientists: <b>${scientistsReady(w)}</b> free of ${scientistsLeft(w)}${w.scientists.lost ? `, <b class="danger">${w.scientists.lost} lost</b>` : ''}. Each is out from when they are sent until they are back with the samples.</p>
       <p class="muted">Turn estimates: ${knowsTurning(w) ? '<b class="good">known</b> (open a sick home to see)' : `${Math.floor(st.studied)} of ${CURE.knowTurningAfter} samples studied`}</p>
       <h3>Breakthroughs</h3>
       <ol class="track">${track}<li class="${st.research >= 1 ? 'done' : ''}"><em>100%</em><div><b>The cure</b><span>Rolls out to the worst-hit districts first</span></div></li></ol>
@@ -191,7 +193,7 @@ export class CommandPanel {
     const w = this.sim.world;
     const auth = w.measures.authority;
     const xp = experience(w);
-    const full = squadsInField(w) >= maxSquads(w);
+    const full = squadsReady(w) === 0;
     const a = MEASURES.actions;
     const armed = (o: Order) => (this.placement.armed(o) ? 'pressed' : '');
     const teams = TEAMS.map((t) => {
@@ -228,7 +230,7 @@ export class CommandPanel {
       })
       .join('');
     return `<p class="muted"><b class="accent">${xp}</b> field experience: one for each of the dead put down.</p>
-      <p class="muted">${squadsInField(w)} of ${maxSquads(w)} squads in the field${squadsInField(w) ? ': see the list beside this menu' : ''}.</p>
+      <p class="muted">The army has <b>${maxSquads(w)}</b> squads: ${squadsInField(w)} in the field${squadsInField(w) ? ' (listed beside this menu)' : ''}, ${squadsReady(w)} ready${w.squads.lost ? `, <b class="danger">${w.squads.lost} lost for good</b>` : ''}. Quarantine and terminate teams are squads too. Each tier of unlocks reached brings another.</p>
       ${orders}
       <h3>Unlocks</h3><ol class="track">${tiers}</ol>`;
   }
@@ -250,7 +252,7 @@ export class CommandPanel {
   private scientistList(): string {
     const w = this.sim.world;
     const out = w.scientists.list.filter((s) => !s.dead);
-    const head = this.heading('scientists', `Scientists out · ${out.length}`);
+    const head = this.heading('scientists', `Scientists out · ${out.length} of ${scientistsLeft(w)}`);
     if (this.folded.has('scientists')) return head;
     return `${head}${out
       .map((s, k) => {
@@ -275,7 +277,7 @@ export class CommandPanel {
     const w = this.sim.world;
     const squads = w.squads.list.filter((s) => !s.dead);
     const max = SQUADS.hp * (isUnlocked(w, 'armour') ? ARMY.armourHp : 1);
-    const head = this.heading('squads', `In the field · ${squads.length} of ${maxSquads(w)}`);
+    const head = this.heading('squads', `Squads out · ${squads.length} of ${maxSquads(w)}`);
     if (this.folded.has('squads')) return head;
     return `${head}${squads
       .map((s, k) => {

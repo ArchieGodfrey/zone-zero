@@ -44,6 +44,7 @@ function turnInTheCar(w: World, s: Squad): void {
   const district = cell >= 0 ? w.city.districtOf[cell] : -1;
   if (district >= 0) w.infection.byDistrict[district].turned += n;
   s.dead = true;
+  w.squads.lost++;
   s.patients = [];
   s.carriers = 0;
   s.household = 0;

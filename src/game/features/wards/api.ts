@@ -3,6 +3,7 @@ import type { World } from '../../core/world.ts';
 import type { Home, Shelter } from '../city/types.ts';
 import { spendAuthority } from '../measures/api.ts';
 import { createSquad } from '../squads/api.ts';
+import { squadToSend } from '../squads/queries.ts';
 import type { Squad } from '../squads/types.ts';
 import { SCIENTISTS } from '../scientists/config.ts';
 import { WARDS } from './config.ts';
@@ -33,6 +34,7 @@ export function quarantineHome(w: World, h: Home): boolean {
     w.note('measure', 'No hospital is left to take them');
     return false;
   }
+  if (!squadToSend(w)) return false;
   if (!spendAuthority(w, WARDS.cost, 'A quarantine team')) return false;
   const s = createSquad(w, doorOf(w, h), null, 'car');
   s.collect = h.id;

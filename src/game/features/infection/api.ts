@@ -30,7 +30,13 @@ export function infect(p: Place, n: number): void {
 /** People in a place fall sick, each with their own time to turn; `confirmed` if it happened where everyone could see. */
 export function fallSick(w: World, p: Place, n: number, confirmed = false): void {
   const pace = INFECTION_PACE(w) * cureMod(w, 'turnDelay');
-  for (let i = 0; i < n; i++) p.ill.push({ since: w.t, turnsAt: w.t + w.rng.range(...INFECTION.sickSeconds) * pace, confirmed });
+  // Patient zero's household holds on through the opening, so there is time to find it.
+  const first = p.x === w.infection.origin.x && p.y === w.infection.origin.y;
+  for (let i = 0; i < n; i++) {
+    let turnsAt = w.t + w.rng.range(...INFECTION.sickSeconds) * pace;
+    if (first) turnsAt = Math.max(turnsAt, w.rng.range(...INFECTION.patientZeroTurnSeconds));
+    p.ill.push({ since: w.t, turnsAt, confirmed });
+  }
 }
 
 /** Healthy people in a place are bitten: everyone knows, and they fall sick at once. */

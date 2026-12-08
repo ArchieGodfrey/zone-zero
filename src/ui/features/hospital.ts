@@ -50,7 +50,10 @@ export class HospitalCard {
           <div class="actions"><button class="primary" data-open ${w.measures.authority < cost ? 'disabled' : ''}>Open a lab · ${cost || 'free'}</button><button data-close>Not now</button></div>`;
       const held = heldAt(w, s);
       const tests = w.scientists.testing.filter((d) => d.lab === s.id).length;
+      const staff = w.scientists.ready[s.id] ?? 0;
+      const away = w.scientists.list.filter((x) => !x.dead && x.lab === s.id).length;
       const ward =
+        (staff + away ? `<p class="muted">Scientists here: ${staff} free${away ? `, ${away} out` : ''}.</p>` : '') +
         (tests ? `<p class="muted">Testing samples from ${tests} ${tests === 1 ? 'home' : 'homes'}.</p>` : '') +
         (held ? `<p class="${outbreakRisk(w, s) > 0.2 ? 'danger' : 'warn'}"><b>${held} in quarantine.</b> Chance of an outbreak here in the next minute: ${Math.round(outbreakRisk(w, s) * 100)}%, and rising with every patient.</p>` : '');
       body = ward + body;

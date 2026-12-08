@@ -135,9 +135,10 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    the bottom in the middle, and the run's standing on its own at the top right. On a narrow
    screen the standing spans the top and the menu starts below it. The tabs answer to keys 1, 2, 3; a dot on a tab means something
    there wants you. Each tab has its own currency, earned by doing its job:
-   - **Cure** (research, from samples): the cure bar with its milestones. At 25%, 50% and 75%
-     the labs make a **breakthrough** and you pick one of two, shown as a vertical track with
-     the later choices visible ahead: rapid tests or contact tracing; antivirals (the sick take
+   - **Cure** (research, from samples): the cure bar with its milestones. At 10%, 25%, 50% and
+     75% the labs make a **breakthrough** and you pick one of two, shown as a vertical track with
+     the later choices visible ahead: more scientists (twice as many) or rapid diagnosis (hospital
+     tests in half the time); rapid tests or contact tracing; antivirals (the sick take
      longer to turn) or sedation (turning bites fewer housemates); field labs (labs twice as
      fast) or mass production (the cure rolls out twice as fast). Labs are opened from the
      hospitals on the map, not here.
@@ -154,9 +155,14 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      in, up to 75% at once, never recovers there while the barricades stand, and every other
      district loses almost a third as much. Aiming it shows the cost, the number trapped and the
      trust it will take. Field experience buys
-     **unlocks**, in three tiers where taking anything in one opens the next: body armour or
-     another squad (three to start; can be taken again); rapid response or helicopters;
-     marksmen or air strikes. Beside the menu, on any tab, a list of every squad in the field, what it is
+     **unlocks**, in three tiers where taking anything in one opens the next: escorts (every
+     scientist goes out with an armed guard that shoots the dead near them and gets them out of
+     a break-in alive), body armour or another squad (can be taken again); rapid response or
+     helicopters; marksmen or air strikes.
+     **The army is finite.** It starts with three squads and gains one for each tier reached (and
+     one for each Another squad). Response teams, quarantine teams and terminate squads all come
+     from it; one standing down comes back, but one overrun (or turned in a quarantine car) is
+     lost for good. The Army tab shows how many are in the field, ready and lost. Beside the menu, on any tab, a list of every squad in the field, what it is
      doing (clicking anywhere on one selects it and flies there), and its behaviour: **hunt** the dead across its district, **hold** where it stands,
      or **stand down** back to the command post, freeing its place. Under it, every scientist
      out: where they are going, how far through sampling, and the samples they carry; clicking
@@ -192,7 +198,13 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    follows the case:
    - While a home is open, anyone on the way to it shows their route: a scientist's ambulance, a
      squad's drive. An action already taken shows as a button held down.
-   - **Send a scientist (10):** drives from the nearest hospital (or the command post) in an
+   - **Scientists are few.** The city has one for every two districts (at least one), shared out
+     between the hospitals, biggest first; the More scientists breakthrough doubles them. Sending
+     one costs no authority, but they are out of hand from when they leave until they are back
+     with the samples; a scientist caught in a break-in, or at a hospital when it is overrun, is
+     lost for good. The home card shows how many are free, the hospital card how many are based
+     there.
+   - **Send a scientist (one, while free):** drives from the nearest hospital with one free (or the command post) in an
      ambulance — white with a red stripe, a roof cross and a light bar, driving twice as fast as
      other cars — always, even next door, and across open ground where no road reaches. They go
      inside to take samples while the ambulance waits at the door, with a bar over the house
@@ -204,7 +216,7 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      and the home turns red; the samples go to the labs. Hidden carriers stay hidden until they
      fall sick. Negative: it was something else, and the home is all clear. Until the result, the
      home shows **Samples taken** and cannot be sent another scientist.
-   - **Add a stop (4):** offered instead when a scientist already out has calls in the same
+   - **Add a stop (free):** offered instead when a scientist already out has calls in the same
      district: they call here too. More samples per trip, but back at the hospital later.
    - **Quarantine (20), once confirmed, and the right call:** a team drives there with blue lights
      at ambulance speed, takes the whole household (the sick, anyone carrying it unseen, and the
@@ -229,7 +241,10 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    also tells you when the sick will turn. At 100% the cure rolls out to the worst-hit districts
    first.
 
-**The map.** The outer edge of the map, 120 m deep (less on small maps), is haze: its buildings
+**The map.** Every map has at least one hospital (where none is mapped, the largest public
+building that is not a police station becomes a field hospital) and at least one station: real
+stations where the map has them, those out in the haze serving the nearest district, and a bus
+route in from the edge only where there are none. The outer edge of the map, 120 m deep (less on small maps), is haze: its buildings
 are drawn but stand empty, belong to no district and take no part in anything. Districts are
 grown from seeds settled into the middle of their areas, then evened out so each holds about the
 same land (within a few percent); any still under half the average is folded into a neighbour.

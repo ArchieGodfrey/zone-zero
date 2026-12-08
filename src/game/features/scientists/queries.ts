@@ -27,3 +27,9 @@ export function awaitingAction(w: World, h: Home): boolean {
 
 /** Showing symptoms nobody has confirmed: the sick untested, and those with something else. */
 export const unwellIn = (h: Home): number => h.ill.length - confirmedIn(h) + h.suspect;
+
+/** Scientists at the hospitals, free to send. */
+export const scientistsReady = (w: World): number => Object.values(w.scientists.ready).reduce((a, b) => a + b, 0);
+
+/** Every scientist the city still has, out or in. */
+export const scientistsLeft = (w: World): number => w.scientists.hired - w.scientists.lost;

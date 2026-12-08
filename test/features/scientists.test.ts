@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { fallSick } from '../../src/game/features/infection/api.ts';
 import { spawnZombie } from '../../src/game/features/zombies/api.ts';
-import { awaitingAction } from '../../src/game/features/scientists/queries.ts';
+import { awaitingAction, scientistsReady } from '../../src/game/features/scientists/queries.ts';
 import { SCIENTISTS } from '../../src/game/features/scientists/config.ts';
 import { TRANSPORT } from '../../src/game/features/transport/config.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
@@ -91,6 +91,43 @@ describe('scientists', () => {
     home.breached = true;
     run(sim, 0.1);
     assert.equal(w.scientists.lost, 1, 'caught in the break-in');
+  });
+
+  it('are few, one for every two districts, each out of hand until they are back', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const staff = Math.max(1, Math.floor(w.city.districts.length / SCIENTISTS.districtsPerScientist));
+    assert.equal(scientistsReady(w), staff);
+    const homes = w.city.homes.filter((h) => h.residents > 0).slice(0, staff + 1);
+    for (const h of homes) {
+      fallSick(w, h, 1);
+      h.ill.forEach((i) => (i.turnsAt = Infinity));
+    }
+    const authority = w.measures.authority;
+    for (const h of homes.slice(0, staff)) assert.ok(sim.apply({ kind: 'scientist', home: h.id }));
+    assert.equal(w.measures.authority, authority, 'sending one costs no authority');
+    assert.equal(scientistsReady(w), 0);
+    assert.equal(sim.apply({ kind: 'scientist', home: homes[staff].id }), false, 'nobody left to send');
+    for (let t = 0; t < 600 && w.scientists.list.length > 0; t++) run(sim, 1);
+    assert.equal(scientistsReady(w), staff, 'all back');
+  });
+
+  it('come out of a break-in alive with an escort, who shoots the dead near them', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    w.squads.unlocked.push('escorts');
+    const home = occupiedHome(w);
+    fallSick(w, home, 1);
+    home.ill.forEach((i) => (i.turnsAt = Infinity));
+    sim.apply({ kind: 'scientist', home: home.id });
+    const s = w.scientists.list[0];
+    for (let t = 0; t < 600 && s.phase !== 'sampling'; t++) run(sim, 0.1);
+    const z = spawnZombie(w, s.x + 5, s.y);
+    home.breached = true;
+    run(sim, 3);
+    assert.equal(w.scientists.lost, 0, 'got out');
+    assert.equal(s.phase, 'back');
+    assert.ok(z.dead, 'the escort shot it');
   });
 
   it('can call at more homes on one trip: more samples, back later', () => {

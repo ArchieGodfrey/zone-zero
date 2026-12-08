@@ -1,9 +1,8 @@
 import { TRANSPORT } from '../transport/config.ts';
 
 export const SCIENTISTS = {
-  cost: 10,
-  /** Adding a call to a scientist already out costs less than sending another. */
-  stopCost: 4,
+  /** One scientist for every this many districts (at least one), shared between the hospitals. */
+  districtsPerScientist: 2,
   /** Metres a second: an ambulance has priority, so it drives twice as fast as other cars. */
   driveSpeed: TRANSPORT.drive.speed * 2,
   sampleSeconds: 4,

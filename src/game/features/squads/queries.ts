@@ -7,10 +7,24 @@ export const experience = (w: World) => w.zombies.killed - w.squads.experienceSp
 
 export const isUnlocked = (w: World, id: UnlockId) => w.squads.unlocked.includes(id);
 
-/** Squads that can be in the field at once. */
-export const maxSquads = (w: World) => ARMY.startSquads + w.squads.unlocked.filter((u) => u === 'extraSquad').length;
+/** Squads the army has been given: the first three, one for each tier of unlocks reached, and any bought. */
+export const armySize = (w: World) =>
+  ARMY.startSquads + ARMY.tiers.slice(1).filter((_, k) => tierOpen(w, k + 1)).length + w.squads.unlocked.filter((u) => u === 'extraSquad').length;
+
+/** Squads the army still has: all it was given, less those lost. */
+export const maxSquads = (w: World) => armySize(w) - w.squads.lost;
 
 export const squadsInField = (w: World) => w.squads.list.filter((s) => !s.dead).length;
+
+/** Squads at the command post, ready to send. */
+export const squadsReady = (w: World) => Math.max(0, maxSquads(w) - squadsInField(w));
+
+/** Whether a squad can be sent; if not, says why. */
+export function squadToSend(w: World): boolean {
+  if (squadsReady(w) > 0) return true;
+  w.note('squad', maxSquads(w) <= 0 ? 'The army has no squads left' : `All ${maxSquads(w)} squads are out: stand one down, or unlock another`);
+  return false;
+}
 
 /** What an unlock costs now: another squad costs more each time; the others once, or never again once taken. */
 export function unlockCost(w: World, id: UnlockId): number | null {

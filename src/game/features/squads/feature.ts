@@ -19,7 +19,7 @@ import type { Behaviour, Squad, UnlockId } from './types.ts';
 export const squads: Feature = {
   name: 'squads',
   init(w) {
-    w.squads = { list: [], shots: [], unlocked: [], experienceSpent: 0 };
+    w.squads = { list: [], shots: [], unlocked: [], experienceSpent: 0, lost: 0 };
   },
   tick(w, dt) {
     const st = w.squads;

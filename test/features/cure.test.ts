@@ -80,6 +80,12 @@ describe('breakthroughs', () => {
     assert.equal(pendingMilestone(w), -1);
     w.cure.research = CURE.milestones[0].at;
     assert.equal(pendingMilestone(w), 0);
+    const staff = w.scientists.hired;
+    assert.ok(sim.apply({ kind: 'breakthrough', id: 'moreScientists' }), 'the first comes early');
+    run(sim, 0.1);
+    assert.equal(w.scientists.hired, staff * 2, 'twice the scientists');
+    w.cure.research = CURE.milestones[1].at;
+    assert.equal(pendingMilestone(w), 1);
     assert.equal(sim.apply({ kind: 'breakthrough', id: 'antivirals' }), false, 'not on offer yet');
     assert.ok(sim.apply({ kind: 'breakthrough', id: 'rapidTests' }));
     assert.equal(pendingMilestone(w), -1);

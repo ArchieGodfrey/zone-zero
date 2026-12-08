@@ -206,11 +206,10 @@ function seedPatientZero(w: World): void {
   const far = w.city.homes.filter((h) => h.residents >= need && Math.hypot(h.x - hq.x, h.y - hq.y) > 150);
   const home = far.length ? w.rng.pick(far) : w.city.homes.find((h) => h.residents > 0);
   if (!home) return;
+  w.infection.origin = { x: home.x, y: home.y, district: home.district };
   home.residents -= INFECTION.patientZeroSick;
   fallSick(w, home, INFECTION.patientZeroSick);
-  for (const i of home.ill) i.turnsAt = w.t + w.rng.range(...INFECTION.patientZeroTurnSeconds);
   infect(home, INFECTION.patientZeroHidden);
-  w.infection.origin = { x: home.x, y: home.y, district: home.district };
   const reported = [home];
   const others = w.rng.shuffle(w.city.districts.filter((d) => d.id !== home.district));
   for (const d of others) {

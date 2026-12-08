@@ -26,7 +26,7 @@ export const INFECTION = {
   /** The first cases, in one home: some already sick and reported, the rest hidden. */
   patientZeroSick: 2,
   patientZeroHidden: 3,
-  /** Patient zero's sick hold on this long: time to sample, test, and send a team. */
+  /** Patient zero's household holds on this long (game time), the sick and those who fall sick there: time to sample, test, and send a team. */
   patientZeroTurnSeconds: [300, 360] as [number, number],
   /** Households that call in sick at the start, one a district up to this many: only one has it. */
   reportedHomes: 8,

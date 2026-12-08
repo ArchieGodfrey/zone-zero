@@ -6,7 +6,7 @@ import type { District, Home } from '../city/types.ts';
 import { outAndAbout } from '../transport/queries.ts';
 import { trueInfection } from '../infection/queries.ts';
 import { createSquad, damageSquad } from '../squads/api.ts';
-import { isUnlocked, maxSquads, squadsInField } from '../squads/queries.ts';
+import { isUnlocked, squadToSend } from '../squads/queries.ts';
 import { damageZombie } from '../zombies/api.ts';
 import { spendAuthority } from './api.ts';
 import { MEASURES } from './config.ts';
@@ -219,10 +219,7 @@ export function sendTeam(w: World, d: District, team: TeamId): boolean {
     w.note('squad', 'Helicopters are not unlocked yet');
     return false;
   }
-  if (squadsInField(w) >= maxSquads(w)) {
-    w.note('squad', `All ${maxSquads(w)} squads are in the field: unlock another, or send one already out`);
-    return false;
-  }
+  if (!squadToSend(w)) return false;
   if (!spendAuthority(w, spec.cost, `A team ${spec.name.toLowerCase()}`)) return false;
   createSquad(w, d, d.id, team);
   return true;
@@ -235,6 +232,7 @@ export function terminate(w: World, h: Home): boolean {
     w.note('measure', 'A squad is already on its way there');
     return false;
   }
+  if (!squadToSend(w)) return false;
   if (!spendAuthority(w, MEASURES.terminate.cost, MEASURES.terminate.name)) return false;
   const door = h.doors[0];
   const s = createSquad(w, { x: w.grid.centreX(door), y: w.grid.centreY(door) }, null, 'car');

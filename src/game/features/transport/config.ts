@@ -11,8 +11,8 @@ export const TRANSPORT = {
   arrivals: {
     busSpeed: 9,
     trainSpeed: 16,
-    /** Bus routes in from the edge, when the city has fewer stations than this. */
-    minLines: 3,
+    /** Bus routes in from the edge, only when the city has fewer real stations than this. */
+    minLines: 1,
     /** Homes near the stop the passengers go to. */
     homesNearStop: 10,
   },

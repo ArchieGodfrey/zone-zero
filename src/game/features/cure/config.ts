@@ -1,13 +1,16 @@
 import type { BreakthroughId, CureModId } from './types.ts';
 
 export const CURE = {
-  /** As research passes each of these, the labs make a breakthrough: you pick one of the two. */
+  /** As research passes each of these, the labs make a breakthrough: you pick one of the two. The first comes early. */
   milestones: [
+    { at: 0.1, options: ['moreScientists', 'fastDiagnosis'] },
     { at: 0.25, options: ['rapidTests', 'contactTracing'] },
     { at: 0.5, options: ['antivirals', 'sedation'] },
     { at: 0.75, options: ['fieldLabs', 'massProduction'] },
   ] satisfies { at: number; options: [BreakthroughId, BreakthroughId] }[],
   breakthroughs: {
+    moreScientists: { name: 'More scientists', effect: 'Twice as many scientists, shared between the hospitals', mods: { scientists: 2 } },
+    fastDiagnosis: { name: 'Rapid diagnosis', effect: 'Hospitals test each home’s samples in half the time', mods: { diagnosis: 0.5 } },
     rapidTests: { name: 'Rapid tests', effect: 'Half as many people again come to every test centre, and station screening finds half as many carriers again', mods: { visits: 1.5, screening: 1.5 } },
     contactTracing: { name: 'Contact tracing', effect: 'Hidden cases living with a known one are twice as likely to come in', mods: { traced: 2 } },
     antivirals: { name: 'Antivirals', effect: 'The newly sick take half as long again to turn', mods: { turnDelay: 1.5 } },

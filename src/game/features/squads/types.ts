@@ -45,7 +45,7 @@ export interface Shot {
 }
 
 /** What the army can be given, paid for in field experience. */
-export type UnlockId = 'heli' | 'armour' | 'strike' | 'extraSquad' | 'rapid' | 'marksmen';
+export type UnlockId = 'escorts' | 'heli' | 'armour' | 'strike' | 'extraSquad' | 'rapid' | 'marksmen';
 
 /** What a squad does once there: hunt the dead across a district, hold where it stands, or stand down. */
 export type Behaviour = 'hunt' | 'hold' | 'return';
@@ -55,6 +55,8 @@ export interface SquadsState {
   shots: Shot[];
   /** Unlocks taken; `extraSquad` may appear more than once. */
   unlocked: UnlockId[];
+  /** Squads lost in the field: the army never gets them back. */
+  lost: number;
   /** Field experience spent so far: what is left is the dead put down, less this. */
   experienceSpent: number;
 }

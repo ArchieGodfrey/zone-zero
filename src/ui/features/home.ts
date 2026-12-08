@@ -5,8 +5,7 @@ import { CURE } from '../../game/features/cure/config.ts';
 import { knowsTurning } from '../../game/features/cure/queries.ts';
 import { INFECTION } from '../../game/features/infection/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
-import { SCIENTISTS } from '../../game/features/scientists/config.ts';
-import { scientistFor, scientistNearby, wasSampled } from '../../game/features/scientists/queries.ts';
+import { scientistFor, scientistNearby, scientistsLeft, scientistsReady, wasSampled } from '../../game/features/scientists/queries.ts';
 import { nearestHospital } from '../../game/features/wards/api.ts';
 import { WARDS } from '../../game/features/wards/config.ts';
 import { wardTeamFor } from '../../game/features/wards/queries.ts';
@@ -121,7 +120,7 @@ export class HomePanel {
   private scientist(h: Home, gone: boolean): string {
     const w = this.sim.world;
     const d = w.city.districts[h.district];
-    const auth = w.measures.authority;
+    const ready = scientistsReady(w);
     const coming = scientistFor(w, h);
     if (coming) {
       const k = coming.stops.indexOf(h.id) - coming.stop;
@@ -134,9 +133,9 @@ export class HomePanel {
       return `<button class="measure wide pressed" disabled><b>Samples taken</b><span>${state}</span><em>✓</em></button>`;
     }
     const nearby = scientistNearby(w, h);
-    const send = `<button class="measure wide ${nearby ? '' : 'primary-measure'}" data-scientist ${gone || auth < SCIENTISTS.cost ? 'disabled' : ''}><b>${nearby ? 'Send another scientist' : 'Send a scientist'}</b><span>Drives from the nearest hospital by ambulance, takes samples inside and brings them back to be tested: only a test says whether it is the virus.</span><em>${SCIENTISTS.cost}</em></button>`;
+    const send = `<button class="measure wide ${nearby ? '' : 'primary-measure'}" data-scientist ${gone || ready === 0 ? 'disabled' : ''}><b>${nearby ? 'Send another scientist' : 'Send a scientist'}</b><span>Drives from the nearest hospital with one free, takes samples inside and brings them back to be tested: only a test says whether it is the virus. They are out until then.<small class="trust-cost">${ready ? `${ready} of ${scientistsLeft(w)} scientists free` : 'Every scientist is out: wait for one to come back'}</small></span><em>${ready ? '1 scientist' : 'None free'}</em></button>`;
     const stop = nearby
-      ? `<button class="measure wide primary-measure" data-stop="${nearby.id}" ${gone || auth < SCIENTISTS.stopCost ? 'disabled' : ''}><b>Add a stop</b><span>The scientist already out in ${esc(d.name)} calls here too (${nearby.stops.length - nearby.stop} ${nearby.stops.length - nearby.stop === 1 ? 'call' : 'calls'} left): more samples, but back at the hospital later.</span><em>${SCIENTISTS.stopCost}</em></button>`
+      ? `<button class="measure wide primary-measure" data-stop="${nearby.id}" ${gone ? 'disabled' : ''}><b>Add a stop</b><span>The scientist already out in ${esc(d.name)} calls here too (${nearby.stops.length - nearby.stop} ${nearby.stops.length - nearby.stop === 1 ? 'call' : 'calls'} left): more samples, but back at the hospital later.</span><em>Free</em></button>`
       : '';
     return stop + send;
   }

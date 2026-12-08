@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { damageSquad } from '../../src/game/features/squads/api.ts';
 import { createSquad } from '../../src/game/features/squads/api.ts';
 import { spawnZombie } from '../../src/game/features/zombies/api.ts';
 import { ARMY } from '../../src/game/features/squads/config.ts';
@@ -62,7 +63,7 @@ describe('the army', () => {
     assert.ok(sim.apply({ kind: 'team', district: 0, team: 'heli' }));
   });
 
-  it('keeps only so many squads in the field until another is unlocked', () => {
+  it('has only so many squads, more as the unlocks go on, and loses them for good', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     w.measures.authority = 1e6;
@@ -70,8 +71,12 @@ describe('the army', () => {
     assert.equal(sim.apply({ kind: 'team', district: 0, team: 'car' }), false);
     w.zombies.killed = 100;
     sim.apply({ kind: 'unlock', id: 'extraSquad' });
-    assert.equal(maxSquads(w), ARMY.startSquads + 1);
+    assert.equal(maxSquads(w), ARMY.startSquads + 2, 'one bought, and one for reaching tier II');
     assert.ok(sim.apply({ kind: 'team', district: 0, team: 'car' }));
+    const s = w.squads.list[0];
+    damageSquad(w, s, 1e6);
+    assert.equal(w.squads.lost, 1);
+    assert.equal(maxSquads(w), ARMY.startSquads + 1, 'gone for good');
   });
 });
 

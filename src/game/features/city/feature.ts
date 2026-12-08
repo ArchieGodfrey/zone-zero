@@ -36,6 +36,7 @@ export const city: Feature = {
     };
     buildDistricts(w);
     createBuildings(w);
+    ensureHospital(w);
     chooseHq(w);
     w.city.startPopulation = populate(w);
   },
@@ -303,6 +304,18 @@ function createBuildings(w: World): void {
     const h: Home = { id, x, y, cell, pts: b.pts, levels: b.levels, doors, district, residents: 0, infected: 0, ill: [], suspect: 0, hp, maxHp: hp, breached: false };
     w.city.homes.push(h);
   }
+}
+
+/**
+ * Every city has at least one hospital: where none was mapped, the largest public building that is
+ * not a police station (the command post's) is turned into a field hospital.
+ */
+function ensureHospital(w: World): void {
+  if (w.city.shelters.some((s) => s.kind === 'hospital')) return;
+  const pick = w.city.shelters.filter((s) => s.kind !== 'police').sort((a, b) => b.capacity - a.capacity)[0];
+  if (!pick) return;
+  pick.kind = 'hospital';
+  pick.name = `Field hospital at ${pick.name}`;
 }
 
 /** The command post sits in the police station nearest the middle, or failing that any public building there. */

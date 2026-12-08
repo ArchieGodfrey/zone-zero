@@ -1,3 +1,4 @@
+import { CELL } from '../../../map/grid.ts';
 import type { Pt } from '../../../map/types.ts';
 import { MinHeap } from '../../core/flowfield.ts';
 import { findPath } from '../../core/pathfind.ts';
@@ -8,6 +9,8 @@ import { TRANSPORT } from './config.ts';
 import type { Line } from './types.ts';
 
 const STATION_ON_RAIL_M = 80;
+/** A station further than this from any district is left out. */
+const STATION_REACH_M = 300;
 const SAME_STATION_M = 200;
 const EDGE_M = 120;
 /** A train runs at least this far on the map before its stop. */
@@ -48,9 +51,24 @@ function stations(w: World): { x: number; y: number; name?: string }[] {
   return out;
 }
 
+/** The district nearest a point: a station out in the haze at the map's edge serves the nearest one in play. */
 function districtNear(w: World, p: Point): number {
-  const cell = w.grid.nearestOpen(w.grid.cellAt(p.x, p.y), 20);
-  return cell >= 0 ? w.city.districtOf[cell] : -1;
+  const { grid } = w;
+  const cx = Math.max(0, Math.min(grid.w - 1, Math.floor(p.x / CELL)));
+  const cy = Math.max(0, Math.min(grid.h - 1, Math.floor(p.y / CELL)));
+  for (let r = 0; r <= STATION_REACH_M / CELL; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = cx + dx;
+        const y = cy + dy;
+        if (x < 0 || y < 0 || x >= grid.w || y >= grid.h) continue;
+        const k = w.city.districtOf[y * grid.w + x];
+        if (k >= 0) return k;
+      }
+    }
+  }
+  return -1;
 }
 
 const edgeDistance = (w: World, p: Point) => Math.min(p.x, p.y, w.map.size - p.x, w.map.size - p.y);

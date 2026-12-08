@@ -16,19 +16,21 @@ export const SQUADS = {
 
 /**
  * The army grows by fighting: every one of the dead put down is a point of field experience, spent
- * on what the squads can do. Authority still pays to send them.
+ * on what the squads can do. Authority still pays to send them. The army is finite: a squad lost in
+ * the field is gone for good, and it grows by one for each tier of unlocks reached.
  */
 export const ARMY = {
   startSquads: 3,
   /** Unlocks in tiers: taking anything in one tier opens the next. */
   tiers: [
-    ['armour', 'extraSquad'],
+    ['escorts', 'armour', 'extraSquad'],
     ['rapid', 'heli'],
     ['marksmen', 'strike'],
   ] satisfies UnlockId[][],
   unlocks: {
+    escorts: { name: 'Escorts', cost: 6, effect: 'Every scientist goes out with an armed guard: it shoots the dead near them, and gets them out of a break-in alive' },
     armour: { name: 'Body armour', cost: 8, effect: 'New squads take twice the punishment' },
-    extraSquad: { name: 'Another squad', cost: 6, effect: 'One more squad in the field at once; can be taken again', step: 4 },
+    extraSquad: { name: 'Another squad', cost: 6, effect: 'One more squad for the army; can be taken again', step: 4 },
     rapid: { name: 'Rapid response', cost: 10, effect: 'Teams by car drive half as fast again' },
     heli: { name: 'Helicopters', cost: 14, effect: 'Teams can fly straight to a district, over the rooftops' },
     marksmen: { name: 'Marksmen', cost: 14, effect: 'Squads hit almost every shot' },

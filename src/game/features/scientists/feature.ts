@@ -5,10 +5,14 @@ import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
 import { confirmedIn } from '../city/queries.ts';
 import type { Home } from '../city/types.ts';
-import { spendAuthority } from '../measures/api.ts';
+import { cureMod } from '../cure/queries.ts';
+import { ARMY, SQUADS } from '../squads/config.ts';
+import { isUnlocked } from '../squads/queries.ts';
+import { damageZombie } from '../zombies/api.ts';
+import type { Zombie } from '../zombies/types.ts';
 import { driveTo } from '../transport/api.ts';
 import { SCIENTISTS } from './config.ts';
-import { scientistFor, wasSampled } from './queries.ts';
+import { scientistFor, scientistsReady, wasSampled } from './queries.ts';
 import type { Diagnosis, Scientist } from './types.ts';
 
 /**
@@ -19,14 +23,34 @@ import type { Diagnosis, Scientist } from './types.ts';
 export const scientists: Feature = {
   name: 'scientists',
   init(w) {
-    w.scientists = { list: [], delivered: 0, lost: 0, sampled: new Set(), testing: [] };
+    w.scientists = { list: [], ready: {}, hired: 0, delivered: 0, lost: 0, sampled: new Set(), testing: [] };
+    hire(w);
   },
   tick(w, dt) {
     const st = w.scientists;
+    hire(w);
+    for (const key of Object.keys(st.ready)) {
+      const id = Number(key);
+      const s = id >= 0 ? w.city.shelters[id] : null;
+      if (!s?.overrun || st.ready[id] === 0) continue;
+      const n = st.ready[id];
+      st.ready[id] = 0;
+      st.lost += n;
+      w.say('scientist', 'danger', `${n === 1 ? 'A scientist was' : `${n} scientists were`} lost when ${s.name} was overrun`, s, s.district);
+    }
+    const escorted = isUnlocked(w, 'escorts');
     for (const s of st.list) {
+      if (escorted) guard(w, s, dt);
       if (s.phase === 'sampling') {
         // Inside, they are safe from the street, but not from a break-in.
         if (w.city.homes[s.stops[s.stop]].breached) {
+          if (isUnlocked(w, 'escorts')) {
+            // The escort gets them out: back to the hospital with what they have.
+            w.say('scientist', 'warn', `The dead broke in on a scientist ${w.places.describe(s.x, s.y)}: their escort got them out`, s);
+            s.stops = s.stops.slice(0, s.stop + 1);
+            next(w, s);
+            continue;
+          }
           s.dead = true;
           st.lost++;
           for (const t of s.taken) st.sampled.delete(t.home);
@@ -46,6 +70,26 @@ export const scientists: Feature = {
   },
 };
 
+/** An escort shoots the nearest of the dead within range of the scientist they guard. */
+function guard(w: World, s: Scientist, dt: number): void {
+  s.escortCooldown -= dt;
+  if (s.escortCooldown > 0) return;
+  let target: Zombie | undefined;
+  let best: number = SQUADS.range;
+  for (const z of w.zombies.list) {
+    if (z.dead) continue;
+    const d = distance(z, s);
+    if (d < best) {
+      best = d;
+      target = z;
+    }
+  }
+  if (!target) return;
+  s.escortCooldown = SQUADS.fireSeconds;
+  w.squads.shots.push({ x0: s.x, y0: s.y, x1: target.x, y1: target.y, t: w.t });
+  if (w.rng.next() < (isUnlocked(w, 'marksmen') ? ARMY.marksmanAccuracy : SQUADS.accuracy)) damageZombie(w, target, 1);
+}
+
 function sample(w: World, s: Scientist): void {
   const h = w.city.homes[s.stops[s.stop]];
   const here = h.breached ? 0 : Math.min(SCIENTISTS.maxSamples, h.ill.length * SCIENTISTS.perSick + (h.infected > 0 ? SCIENTISTS.fromHidden : 0));
@@ -64,14 +108,17 @@ function next(w: World, s: Scientist): void {
   else setOff(w, s, s.base, 'back');
 }
 
-/** Back at the hospital: each home's samples join the queue to be tested there. */
+/** Back at the hospital: each home's samples join the queue to be tested there, and the scientist is free again. */
 function deliver(w: World, s: Scientist): void {
   s.dead = true;
   const st = w.scientists;
+  const home = s.lab >= 0 && w.city.shelters[s.lab].overrun ? baseFor(w, s).lab : s.lab;
+  st.ready[home] = (st.ready[home] ?? 0) + 1;
   let free = Math.max(w.t, ...st.testing.filter((d) => d.lab === s.lab).map((d) => d.until));
   for (const t of s.taken) {
-    st.testing.push({ ...t, lab: s.lab, x: s.base.x, y: s.base.y, from: free, until: free + SCIENTISTS.testSeconds });
-    free += SCIENTISTS.testSeconds;
+    const takes = SCIENTISTS.testSeconds * cureMod(w, 'diagnosis');
+    st.testing.push({ ...t, lab: s.lab, x: s.base.x, y: s.base.y, from: free, until: free + takes });
+    free += takes;
   }
   const n = s.taken.length;
   w.note('scientist', `A scientist is back with samples from ${n} ${n === 1 ? 'home' : 'homes'}: the hospital is testing them`, s);
@@ -118,12 +165,30 @@ function offRoad(w: World, from: Point, to: Point): Point[] | null {
   return [{ x: from.x, y: from.y }, ...cells.map((c) => ({ x: w.grid.centreX(c), y: w.grid.centreY(c) })), { x: to.x, y: to.y }];
 }
 
-/** The nearest hospital still standing, and its door; failing that the command post (lab -1). */
-export function baseFor(w: World, to: Point): { at: Point; lab: number } {
+/**
+ * The scientists the city has: one for every two districts (twice that with More scientists), shared
+ * out between the hospitals, the biggest first; the command post keeps them if there is no hospital.
+ */
+function hire(w: World): void {
+  const st = w.scientists;
+  const want = Math.max(1, Math.floor(w.city.districts.length / SCIENTISTS.districtsPerScientist)) * cureMod(w, 'scientists');
+  if (st.hired >= want) return;
+  const hospitals = w.city.shelters.filter((s) => s.kind === 'hospital' && !s.overrun).sort((a, b) => b.capacity - a.capacity);
+  const first = st.hired === 0;
+  for (let k = 0; st.hired < want; k++, st.hired++) {
+    const at = hospitals.length ? hospitals[k % hospitals.length].id : -1;
+    st.ready[at] = (st.ready[at] ?? 0) + 1;
+  }
+  if (!first) w.say('scientist', 'good', `More scientists have joined: ${want} in all, shared between the hospitals`);
+}
+
+/** The nearest hospital still standing, and its door; failing that the command post (lab -1). With `staffed`, only one with a scientist ready. */
+export function baseFor(w: World, to: Point, staffed = false): { at: Point; lab: number } {
+  const ready = (id: number) => !staffed || (w.scientists.ready[id] ?? 0) > 0;
   let best = { at: { ...w.city.hq } as Point, lab: -1 };
   let bestD = Infinity;
   for (const s of w.city.shelters) {
-    if (s.kind !== 'hospital' || s.overrun) continue;
+    if (s.kind !== 'hospital' || s.overrun || !ready(s.id)) continue;
     const d = distance(s, to);
     if (d < bestD) {
       bestD = d;
@@ -150,13 +215,17 @@ export function sendScientist(w: World, h: Home): boolean {
     w.note('scientist', 'Already confirmed there: send a team to take them into quarantine');
     return false;
   }
-  const { at: base, lab } = baseFor(w, h);
-  const s: Scientist = { id: w.newId(), x: base.x, y: base.y, dead: false, stops: [h.id], stop: 0, base, route: null, at: 1, heading: 0, phase: 'out', from: 0, until: 0, samples: 0, lab, taken: [] };
+  if (scientistsReady(w) === 0) {
+    w.note('scientist', 'Every scientist is out: wait for one to come back');
+    return false;
+  }
+  const { at: base, lab } = baseFor(w, h, true);
+  const s: Scientist = { id: w.newId(), x: base.x, y: base.y, dead: false, stops: [h.id], stop: 0, base, route: null, at: 1, heading: 0, phase: 'out', from: 0, until: 0, samples: 0, lab, taken: [], escortCooldown: 0 };
   if (!setOff(w, s, doorOf(w, h), 'out')) {
     w.note('scientist', 'No way through the streets to that home');
     return false;
   }
-  if (!spendAuthority(w, SCIENTISTS.cost, 'A scientist')) return false;
+  w.scientists.ready[lab]--;
   w.scientists.list.push(s);
   w.note('scientist', `A scientist is on the way ${w.places.describe(h.x, h.y)}`, h, h.district);
   return true;
@@ -166,7 +235,6 @@ export function sendScientist(w: World, h: Home): boolean {
 export function addStop(w: World, id: number, h: Home): boolean {
   const s = w.scientists.list.find((x) => x.id === id && !x.dead);
   if (!s || s.phase === 'back' || h.breached || scientistFor(w, h) || wasSampled(w, h) || confirmedIn(h) > 0) return false;
-  if (!spendAuthority(w, SCIENTISTS.stopCost, 'Another stop')) return false;
   s.stops.push(h.id);
   w.note('scientist', `The scientist will call ${w.places.describe(h.x, h.y)} too`, h, h.district);
   return true;

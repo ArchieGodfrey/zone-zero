@@ -58,5 +58,6 @@ export function damageSquad(w: World, s: Squad, damage: number): void {
   s.hp -= damage;
   if (s.hp > 0) return;
   s.dead = true;
-  w.say('squad', 'danger', `A squad was overrun ${w.places.describe(s.x, s.y)}`, s);
+  w.squads.lost++;
+  w.say('squad', 'danger', `A squad was overrun ${w.places.describe(s.x, s.y)}: the army has lost it for good`, s);
 }
