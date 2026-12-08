@@ -131,6 +131,9 @@ export class DistrictPanel {
         const part = id === 'testing' ? 'Testers go door to door under the quarantine, without a test team' : 'The quarantine\'s squads keep everyone in: contact is cut as a curfew would';
         return `<button class="measure wide covered" disabled><b>${spec.name}</b><span>${part}.</span><em>In the quarantine</em></button>`;
       }
+      if (m.evacuatingAt !== null) {
+        return `<button class="measure wide covered" disabled><b>${spec.name}</b><span>Stopped while ${esc(d.name)} is evacuated: ${evacueesLeft(w, d).toLocaleString()} still to go.</span><em>Evacuating</em></button>`;
+      }
       if (id === 'testing' && !virusIdentified(w)) {
         return `<button class="measure wide covered" disabled><b>${spec.name} 🔒</b><span>Nothing to test for yet: the first samples back from a sick home identify the virus.</span><em>Locked</em></button>`;
       }

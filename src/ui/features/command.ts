@@ -4,19 +4,20 @@ import { CURE } from '../../game/features/cure/config.ts';
 import { knowsTurning, pendingMilestone, workingLabs } from '../../game/features/cure/queries.ts';
 import type { BreakthroughId } from '../../game/features/cure/types.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
-import { barricadeCost, fortifyTrust, isCutOff } from '../../game/features/measures/queries.ts';
+import { barricadeCost, evacueesLeft, fortifyTrust, isCutOff } from '../../game/features/measures/queries.ts';
 import type { TeamId } from '../../game/features/measures/types.ts';
 import { ARMY, SQUADS } from '../../game/features/squads/config.ts';
 import { isUnlocked, maxSquads, squadsInField, squadsReady, tierOf, tierOpen, unlockCost } from '../../game/features/squads/queries.ts';
 import { scientistsLeft, scientistsReady } from '../../game/features/scientists/queries.ts';
-import type { Behaviour, Squad, UnlockId } from '../../game/features/squads/types.ts';
+import type { Squad, UnlockId } from '../../game/features/squads/types.ts';
 import { VIRUS } from '../../game/features/virus/config.ts';
 import { mutationProgress } from '../../game/features/virus/queries.ts';
-import { costs, esc, percent, render } from '../dom.ts';
+import { costs, esc, ICON, percent, render } from '../dom.ts';
 import { reported } from '../../game/features/infection/queries.ts';
 import { describeJob, jobAt, jobCost, queueOf } from '../../game/features/dispatch/queries.ts';
 import type { Unit } from '../../game/features/dispatch/types.ts';
 import { onJobClick } from './jobs.ts';
+import { onSquadOrder, squadButtons } from './orders.ts';
 import type { Selection } from '../shell/selection.ts';
 import type { Order, Placement } from '../shell/placement.ts';
 
@@ -98,7 +99,7 @@ export class CommandPanel {
   }
 
   private onClick(e: MouseEvent): void {
-    if (onJobClick(this.sim, e.target as HTMLElement)) {
+    if (onJobClick(this.sim, e.target as HTMLElement) || onSquadOrder(this.sim, this.placement, e.target as HTMLElement)) {
       this.refreshedAt = 0;
       return;
     }
@@ -132,7 +133,6 @@ export class CommandPanel {
     }
     if (d.pick) this.sim.apply({ kind: 'breakthrough', id: d.pick as BreakthroughId });
     if (d.unlock) this.sim.apply({ kind: 'unlock', id: d.unlock as UnlockId });
-    if (d.behaviour) this.sim.apply({ kind: 'behaviour', squad: Number(d.of), mode: d.behaviour as Behaviour });
     if (d.arm) this.placement.arm(d.arm.startsWith('team:') ? { kind: 'team', team: d.arm.slice(5) as TeamId } : ({ kind: d.arm } as Order));
     if (d.fly) {
       const [x, y] = d.fly.split(',').map(Number);
@@ -179,7 +179,11 @@ export class CommandPanel {
     ).join('');
     this.root.classList.toggle('collapsed', this.collapsed);
     if (this.collapsed) {
-      const rail = TABS.map((t) => `<button data-open="${t.id}" data-tip="${t.name} (key ${t.key})">${t.name}${wants[t.id] ? '<i class="dot"></i>' : ''}</button>`).join('');
+      const units: Partial<Record<Tab, string>> = {
+        cure: `<small class="rail-count" data-tip="Scientists free of all">${ICON.scientist}${scientistsReady(w)}/${scientistsLeft(w)}</small>`,
+        army: `<small class="rail-count" data-tip="Squads ready of all">${ICON.squad}${squadsReady(w)}/${maxSquads(w)}</small>`,
+      };
+      const rail = TABS.map((t) => `<button data-open="${t.id}" data-tip="${t.name} (key ${t.key})"><span>${t.name}</span>${units[t.id] ?? ''}${wants[t.id] ? '<i class="dot"></i>' : ''}</button>`).join('');
       render(this.root, `<div class="rail"><button class="close" data-fold aria-label="Open the menu">▸</button>${rail}</div>`);
       this.side.hidden = true;
       return;
@@ -248,24 +252,30 @@ export class CommandPanel {
     const a = MEASURES.actions;
     const here = this.selection.district === null ? null : w.city.districts[this.selection.district];
     if (!here) return this.armyFrame(this.districtList());
-    const armed = (o: Order) => (this.placement.armed(o) ? 'pressed' : '');
-    const teams = TEAMS.map((t) => {
-      const spec = MEASURES.teams[t];
-      const locked = t === 'heli' && !isUnlocked(w, 'heli');
-      return `<button class="measure wide" data-order="team:${t}" ${locked || (!full && auth < spec.cost) ? 'disabled' : ''}><b>${spec.name}${locked ? ' 🔒' : ''}</b><span>${full ? 'Queued till a squad is free' : esc(spec.blurb)}</span>${locked ? '' : costs({ funds: spec.cost, squad: 1, short: full })}</button>`;
-    }).join('');
+    const teams = TEAMS.filter((t) => t !== 'heli' || isUnlocked(w, 'heli'))
+      .map((t) => {
+        const spec = MEASURES.teams[t];
+        return `<button class="measure wide" data-order="team:${t}" ${!full && auth < spec.cost ? 'disabled' : ''}><b>${spec.name}</b><span>${full ? 'Queued till a squad is free' : esc(spec.blurb)}</span>${costs({ funds: spec.cost, squad: 1, short: full })}</button>`;
+      })
+      .join('');
     const walls = barricadeCost(w, here);
     const walled = walls.cells === 0 || isCutOff(w, here);
     const shut = fortifyTrust(w, here);
     const fortifyNote = walled ? '<small class="trust-cost">Already barricaded</small>' : shut.trapped > 0 ? `<small class="trust-cost">${shut.trapped.toLocaleString()} trapped inside; −${percent(shut.elsewhere)} authority everywhere else</small>` : '';
+    const m = w.measures.byDistrict[here.id];
+    const evacuate = m.evacuated
+      ? `<button class="measure wide pressed" disabled><b>${a.evacuate.name}</b><span>${m.evacuatingAt !== null ? `Under way: ${evacueesLeft(w, here).toLocaleString()} still to go. Standing measures wait until it is done.` : 'Done: it cannot be ordered again.'}</span><em>✓</em></button>`
+      : `<button class="measure wide" data-order="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}. Once only, and it stops the standing measures while it runs.</span>${costs({ funds: a.evacuate.cost, authority: a.evacuate.trust, where: here.name })}</button>`;
+    const strike = isUnlocked(w, 'strike')
+      ? `<button class="measure wide" data-order="strike" ${auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}</b><span>${esc(a.strike.blurb)}</span>${costs({ funds: a.strike.cost, authority: a.strike.trust, where: `${here.name}, if people die` })}</button>`
+      : '';
     const orders = `${full ? '<p class="hint"><b class="warn">All squads are in the field: a squad ordered now is queued.</b></p>' : ''}
       <h4>Station a squad</h4>
-      <p class="hint">It hunts the dead in ${esc(here.name)}, or waits for them.</p>
+      <p class="hint">It patrols ${esc(here.name)}, hunting the dead there.</p>
       <div class="measures one">${teams}</div>
       <div class="measures one">
-        <button class="measure wide" data-order="strike" ${!isUnlocked(w, 'strike') || auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}${isUnlocked(w, 'strike') ? '' : ' 🔒'}</b><span>${esc(a.strike.blurb)}</span>${costs({ funds: a.strike.cost, authority: a.strike.trust, where: `${here.name}, if people die` })}</button>
-        <button class="measure wide" data-order="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}</span>${costs({ funds: a.evacuate.cost, authority: a.evacuate.trust, where: here.name })}</button>
-        <button class="measure wide ${armed({ kind: 'siren' })}" data-arm="siren" ${auth < a.siren.cost ? 'disabled' : ''}><b>${a.siren.name}</b><span>${esc(a.siren.blurb)}. Aim it on the map.</span>${costs({ funds: a.siren.cost })}</button>
+        ${evacuate}
+        ${strike}
         <button class="measure wide harsh" data-order="fortify" ${walled || auth < walls.cost ? 'disabled' : ''}><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)}${fortifyNote}</span>${walled ? '' : costs({ funds: walls.cost, authority: shut.here, where: here.name })}</button>
       </div>`;
     return this.armyFrame(`<button class="back" data-all-districts>← All districts</button><h3>Orders in ${esc(here.name)}</h3>${orders}`);
@@ -408,12 +418,10 @@ export class CommandPanel {
     const none = squads.length === 0 ? '<p class="hint">None in the field. Pick an order, then a district.</p>' : '';
     return `${head}${none}${squads
       .map((s, k) => {
-        const mode = s.returning ? 'return' : s.hunt !== null ? 'hunt' : 'hold';
-        const b = (m: Behaviour, name: string, tip: string) => `<button class="mini ${mode === m ? 'active' : ''}" data-behaviour="${m}" data-of="${s.id}" data-tip="${tip}">${name}</button>`;
         return `<div class="card squad-card ${this.selection.squads.has(s.id) ? 'picked' : ''}" data-squad="${s.id}">
           <div class="card-head"><b>Squad ${k + 1} · ${MEASURES.teams[s.team].name.toLowerCase()}</b><span>${Math.ceil(s.hp)}/${max} hp</span></div>
           <div class="card-row"><span class="muted">${esc(this.doing(s))}</span></div>
-          <div class="card-row behaviours">${b('hunt', 'Hunt', 'Hunt the dead anywhere in the district it is in')}${b('hold', 'Hold here', 'Stay where it is and fire at whatever comes in range')}${b('return', 'Stand down', s.patrol !== null ? 'Back to the command post: the curfew or quarantine it patrols ends' : 'Back to the command post, freeing a place in the field')}</div></div>`;
+          <div class="card-row behaviours">${squadButtons([s], this.placement)}</div></div>`;
       })
       .join('')}${ready}${this.waiting('squad')}`;
   }
@@ -426,12 +434,15 @@ export class CommandPanel {
       const n = s.patients.length + s.carriers + s.household;
       return `driving ${n} ${n === 1 ? 'person' : 'people'} to quarantine at ${w.city.shelters[s.ward]?.name ?? 'hospital'}`;
     }
-    if (s.returning) return 'standing down, heading back';
+    if (s.returning) return s.parked ? 'back to its vehicle, then to HQ' : 'going back to HQ';
+    if (s.walk) return `walking ${w.places.describe(s.post.x, s.post.y)}, then patrolling`;
+    if (s.siren) return `sounding a siren ${w.places.describe(s.x, s.y)}`;
+    if (s.parked && s.hunt !== null) return 'walking back to its vehicle to patrol';
     if (s.patrol !== null) {
       const m = w.measures.byDistrict[s.patrol];
       return `${s.transit ? 'on the way to patrol' : 'patrolling'} ${w.city.districts[s.patrol].name} under its ${m.quarantine ? 'quarantine' : 'curfew'}`;
     }
-    if (s.hunt !== null) return `${s.transit ? 'heading to' : 'hunting in'} ${w.city.districts[s.hunt].name}`;
+    if (s.hunt !== null) return `${s.transit ? 'heading to' : 'patrolling'} ${w.city.districts[s.hunt].name}`;
     return s.transit ? 'on the move' : `holding ${w.places.describe(s.post.x, s.post.y)}`;
   }
 

@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Quaternion, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, type BufferGeometry, CircleGeometry, Color, ConeGeometry, DynamicDrawUsage, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Quaternion, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Point } from '../game/core/types.ts';
 import type { World } from '../game/core/world.ts';
@@ -23,8 +23,15 @@ const AMBULANCE_RED = new Color(0xe14b4b);
 const SIREN_BLUE = new Color(0x3f6cff);
 /** How long the bar holds one colour before switching, in real milliseconds. */
 const SIREN_HALF_PERIOD_MS = 450;
-/** Metres a helicopter flies above the rooftops. */
-const HELI_ALT_M = 28;
+/** Metres a helicopter flies above the ground: clear of all but the tallest towers. */
+export const HELI_ALT_M = 60;
+/** Rotor turns a second, in real time. */
+const ROTOR_TURNS_PER_S = 3;
+/** The spotlight's pool on the ground, in metres across. */
+const SPOT_RADIUS_M = 9;
+const SPOT = new Color(0xfff1c2);
+/** A helicopter is drawn bigger than the other vehicles: high up, it would be lost otherwise. */
+const HELI_SCALE = 2.6;
 /** On-screen sizes of the zoomed-out blocks, in pixels: length by width. */
 const BLOCK_PX: Record<VehicleKind, [number, number]> = { car: [5, 5], bus: [13, 5], train: [26, 6] };
 
@@ -93,14 +100,19 @@ const BOOTH: Part[] = [
   [[0.4, 1.4, 0.4], [0.9, 0.7, 3.4], 0.6],
 ];
 
-/** A squad's helicopter: cabin, tail boom, fin and rotor. */
+/** A squad's helicopter: cabin, tail boom, fin and skids; its rotor turns on its own. */
 const HELI: Part[] = [
-  [[3.6, 1.8, 2], [0, 0, 0], 1],
-  [[1.2, 1, 1.8], [1.6, -0.1, 0], 0.3],
-  [[4, 0.4, 0.4], [-3.6, 0.3, 0], 1],
-  [[0.6, 1.2, 0.2], [-5.5, 0.8, 0], 1],
-  [[9, 0.1, 0.5], [0, 1.15, 0], 0.4],
-  [[0.5, 0.1, 9], [0, 1.15, 0], 0.4],
+  [[3.6, 1.8, 2], [0, 0.9, 0], 1],
+  [[1.2, 1, 1.8], [1.6, 0.8, 0], 0.3],
+  [[4, 0.4, 0.4], [-3.6, 1.2, 0], 1],
+  [[0.6, 1.2, 0.2], [-5.5, 1.7, 0], 1],
+  [[0.6, 0.6, 0.6], [0, 2, 0], 0.5],
+  [[3.4, 0.15, 0.15], [0, 0.05, 0.8], 0.4],
+  [[3.4, 0.15, 0.15], [0, 0.05, -0.8], 0.4],
+];
+const ROTOR: Part[] = [
+  [[9, 0.1, 0.5], [0, 2.35, 0], 0.4],
+  [[0.5, 0.1, 9], [0, 2.35, 0], 0.4],
 ];
 
 class Fleet {
@@ -157,6 +169,10 @@ export class Vehicles {
   /** Response teams on their way: a car on the roads, or a helicopter in the air. */
   private readonly squadCars: Fleet;
   private readonly helis: Fleet;
+  private readonly rotors: Fleet;
+  /** A helicopter's searchlight: a faint cone down to a pool of light on the ground. */
+  private readonly beams: Fleet;
+  private readonly pools: Fleet;
   private readonly booths: Fleet;
   /** People driving to a test centre. */
   private readonly visitorCars: Fleet;
@@ -178,6 +194,10 @@ export class Vehicles {
     };
     this.squadCars = new Fleet(parent, voxels(MODELS.car), body);
     this.helis = new Fleet(parent, voxels(HELI), body);
+    this.rotors = new Fleet(parent, voxels(ROTOR), body);
+    const light = (opacity: number) => new MeshBasicMaterial({ transparent: true, opacity, depthWrite: false });
+    this.beams = new Fleet(parent, new ConeGeometry(SPOT_RADIUS_M, 1, 24, 1, true).translate(0, -0.5, 0), light(0.16));
+    this.pools = new Fleet(parent, new CircleGeometry(SPOT_RADIUS_M, 24).rotateX(-Math.PI / 2), light(0.45));
     this.booths = new Fleet(parent, voxels(BOOTH), body);
     this.visitorCars = new Fleet(parent, voxels(MODELS.car), body);
     this.vans = new Fleet(parent, voxels(AMBULANCE), body);
@@ -185,8 +205,8 @@ export class Vehicles {
   }
 
   /** Whether a squad is drawn as its vehicle rather than as soldiers on foot. */
-  static riding(s: { transit: boolean; team: string }): boolean {
-    return s.transit && s.team !== 'foot';
+  static riding(s: { team: string; parked: unknown }): boolean {
+    return s.team !== 'foot' && s.parked === null;
   }
 
   sync(w: World, counters: Counters | null, zoom: number): void {
@@ -211,17 +231,32 @@ export class Vehicles {
         this.fleets[v.kind].push(this.m, colour);
       }
     }
-    this.squadCars.begin(w.squads.list.length);
-    this.helis.begin(w.squads.list.length);
+    const n = w.squads.list.length;
+    for (const f of [this.squadCars, this.helis, this.rotors, this.beams, this.pools]) f.begin(n);
+    const spin = ((performance.now() / 1000) * ROTOR_TURNS_PER_S * Math.PI * 2) % (Math.PI * 2);
     for (const s of w.squads.list) {
-      if (s.dead || !Vehicles.riding(s)) continue;
-      if (s.team === 'heli') {
-        this.place(s.x, s.y, s.heading, HELI_ALT_M / SCALE);
-        this.helis.push(this.m, SQUAD);
-      } else {
-        this.place(s.x, s.y, s.heading);
+      if (s.dead || s.team === 'foot') continue;
+      // In it, or left standing while the squad is out on foot.
+      const v = s.parked ?? s;
+      const flying = s.parked === null && s.team === 'heli';
+      if (s.team === 'car') {
+        this.place(v.x, v.y, v.heading);
         this.squadCars.push(this.m, SQUAD);
+        continue;
       }
+      const lift = flying ? HELI_ALT_M / SCALE : 0;
+      this.place(v.x, v.y, v.heading, lift, HELI_SCALE);
+      this.helis.push(this.m, SQUAD);
+      this.place(v.x, v.y, v.heading - (flying ? spin : 0), lift, HELI_SCALE);
+      this.rotors.push(this.m, SQUAD);
+      if (!flying) continue;
+      this.q.identity();
+      this.pos.set(v.x, HELI_ALT_M, v.y);
+      this.m.compose(this.pos, this.q, new Vector3(1, HELI_ALT_M, 1));
+      this.beams.push(this.m, SPOT);
+      this.pos.set(v.x, 0.4, v.y);
+      this.m.compose(this.pos, this.q, new Vector3(1, 1, 1));
+      this.pools.push(this.m, SPOT);
     }
     const booths = activeBooths(w);
     this.booths.begin(booths.length);
@@ -261,11 +296,15 @@ export class Vehicles {
     for (const f of Object.values(this.fleets)) f.end(visible);
     this.squadCars.end(visible);
     this.helis.end(visible);
+    this.rotors.end(visible);
+    this.beams.end(visible);
+    this.pools.end(visible);
   }
 
-  private place(x: number, y: number, heading: number, lift = 0): void {
+  private place(x: number, y: number, heading: number, lift = 0, scale = SCALE): void {
     this.q.setFromAxisAngle(this.up, -heading);
     this.pos.set(x, lift * SCALE, y);
+    this.size.setScalar(scale);
     this.m.compose(this.pos, this.q, this.size);
   }
 }

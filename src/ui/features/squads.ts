@@ -1,26 +1,27 @@
 import type { Sim } from '../../game/sim.ts';
 import { SQUADS } from '../../game/features/squads/config.ts';
 import { render } from '../dom.ts';
+import type { Placement } from '../shell/placement.ts';
 import type { Selection } from '../shell/selection.ts';
+import { onSquadOrder, squadButtons } from './orders.ts';
 
-/** The squads panel: who is selected and how they are, and how to order them. */
+const REFRESH_MS = 200;
+
+/** The squads panel: who is selected and how they are, and the four orders they can be given. */
 export class SquadsPanel {
   private readonly root: HTMLElement;
   private readonly sim: Sim;
   private readonly selection: Selection;
+  private readonly placement: Placement;
+  private refreshedAt = 0;
 
-  constructor(root: HTMLElement, sim: Sim, selection: Selection) {
+  constructor(root: HTMLElement, sim: Sim, selection: Selection, placement: Placement) {
     this.root = root;
     this.sim = sim;
     this.selection = selection;
+    this.placement = placement;
     root.addEventListener('click', (e) => {
-      if (!(e.target as HTMLElement).closest('[data-hunt]')) return;
-      const w = sim.world;
-      const ids = [...selection.squads];
-      const first = w.squads.list.find((s) => ids.includes(s.id));
-      const cell = first ? w.grid.cellAt(first.x, first.y) : -1;
-      const district = cell >= 0 ? w.city.districtOf[cell] : -1;
-      if (district >= 0) sim.apply({ kind: 'hunt', squads: ids, district });
+      if (onSquadOrder(sim, placement, e.target as HTMLElement)) this.refreshedAt = 0;
     });
   }
 
@@ -28,13 +29,14 @@ export class SquadsPanel {
     const squads = this.sim.world.squads.list.filter((s) => this.selection.squads.has(s.id) && !s.dead);
     this.root.hidden = squads.length === 0;
     if (squads.length === 0) return;
+    const now = performance.now();
+    if (now - this.refreshedAt < REFRESH_MS) return;
+    this.refreshedAt = now;
     const hp = squads.reduce((n, s) => n + s.hp, 0) / (squads.length * SQUADS.hp);
-    const hunting = squads.filter((s) => s.hunt !== null).length;
     render(
       this.root,
-      `<b>${squads.length} squad${squads.length === 1 ? '' : 's'}</b> · health ${Math.round(hp * 100)}%${hunting ? ` · ${hunting} hunting a district` : ''}
-      <button data-hunt data-tip="They hunt the dead anywhere in the district they are in">Hunt this district</button>
-      <span class="hint">Right-click the map to send them somewhere.</span>`,
+      `<b>${squads.length} squad${squads.length === 1 ? '' : 's'}</b> · health ${Math.round(hp * 100)}%
+      <span class="behaviours">${squadButtons(squads, this.placement)}</span>`,
     );
   }
 }

@@ -10,6 +10,8 @@ export const SQUADS = {
   fireSeconds: 0.5,
   /** How often a hunting squad looks again for the nearest zombie, in seconds. */
   replanSeconds: 2,
+  /** Metres a second a squad patrols at in its vehicle: slower than it races to a call. */
+  patrolSpeed: { car: 6, heli: 9 },
   /** How long a shot stays drawn. */
   shotSeconds: 0.15,
 } as const;

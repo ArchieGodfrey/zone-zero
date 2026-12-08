@@ -1922,3 +1922,56 @@ body:not(.playing) .district-labels {
   min-height: 58px;
   box-sizing: border-box;
 }
+/* A pressed button nudges down a pixel; in a scrolling card that pixel would flash a scroll bar. */
+.map-card .card-scroll,
+.panel {
+  scrollbar-gutter: auto;
+}
+.map-card .card-scroll button:active:not(:disabled),
+.panel button:active:not(:disabled) {
+  transform: none;
+}
+.map-card .card-scroll {
+  overflow-x: hidden;
+}
+/* Folded, the timetable keeps to the width of its next departure. */
+.right-col > .panel.timetable:not(.open) {
+  width: auto;
+  min-width: 180px;
+  max-width: 100%;
+}
+.tt-head small b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.tt-head em {
+  margin-left: 12px;
+}
+/* On the folded menu: how many scientists or squads are free, of all. */
+#command .rail button:not(.close) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.rail .rail-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  writing-mode: horizontal-tb;
+  transform: rotate(90deg);
+  font: 700 10px var(--font);
+  letter-spacing: 0;
+  color: #9fd8ff;
+  white-space: nowrap;
+}
+.rail .rail-count svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

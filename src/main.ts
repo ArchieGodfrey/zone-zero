@@ -80,11 +80,11 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const command = new CommandPanel(el('command'), sim, selection, loaded.map.name, placement);
   const home = new HomePanel(el('home-panel'), sim, selection);
   const hospitalCard = new HospitalCard(el('hospital-card'), sim, selection);
-  const squads = new SquadsPanel(el('squads-panel'), sim, selection);
+  const squads = new SquadsPanel(el('squads-panel'), sim, selection, placement);
   const stationCard = new StationCard(el('station-card'), sim, selection);
   const stationPins = new StationPins(el('station-pins'));
   stationPins.onPick = (id) => selection.selectLine(id);
-  // The district card and the timetable share a column down the right.
+  // The timetable and, under it, the district card share a column down the right.
   const rightCol = document.createElement('div');
   rightCol.className = 'right-col';
   el('district-panel').before(rightCol);
@@ -92,7 +92,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const timetableRoot = document.createElement('aside');
   timetableRoot.className = 'game-ui panel timetable';
   timetableRoot.hidden = true;
-  rightCol.append(timetableRoot);
+  rightCol.prepend(timetableRoot);
   const timetable = new Timetable(timetableRoot);
   timetable.onPick = (id) => {
     selection.selectLine(id);

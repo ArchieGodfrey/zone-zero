@@ -29,6 +29,12 @@ export const squads: Feature = {
       s.cooldown -= dt;
       if (s.transit) {
         travel(w, s, dt);
+        // Walked where it was sent: it patrols the district it is in again.
+        if (!s.transit && s.walk) {
+          s.walk = false;
+          setBehaviour(w, s.id, 'hunt');
+          continue;
+        }
         if (!s.transit && s.clear !== null) {
           clearHome(w, w.city.homes[s.clear]);
           s.clear = null;
@@ -36,16 +42,31 @@ export const squads: Feature = {
         else if (!s.transit && s.ward !== null) admit(w, s);
         continue;
       }
+      if (s.siren) makeNoise(w, 'siren', s.x, s.y, s.id);
       const target = w.zombies.hash.nearest(s.x, s.y, SQUADS.range, (z) => !z.dead && clearLine(w.grid, s.x, s.y, z.x, z.y));
       if (target) {
         s.heading = Math.atan2(target.y - s.y, target.x - s.x);
         if (s.cooldown <= 0) fire(w, s, target);
         continue;
       }
-      const goal = s.hunt !== null ? quarry(w, s.hunt, s) : null;
-      if (goal) go(w, s, goal, true);
+      // Out of its vehicle with a district to patrol: back to the vehicle first.
+      if (s.parked && s.hunt !== null) {
+        if (fetchVehicle(w, s, dt)) continue;
+      }
+      const prey = s.hunt !== null ? quarry(w, s.hunt, s) : undefined;
+      const goal = prey ?? (s.hunt !== null ? roam(w, s, s.hunt) : null);
+      if (mounted(s) && s.team === 'heli') {
+        fly(s, goal ?? s.post, SQUADS.patrolSpeed.heli * dt);
+        continue;
+      }
+      if (goal) go(w, s, goal, prey !== undefined);
+      // Nowhere to be reached there: another spot next time.
+      if (!prey && goal && !s.path) s.roam = null;
       else if (distance(s, s.post) > 2) go(w, s, s.post, false);
-      walkPath(w.grid, s, SQUADS.speed * dt);
+      const x = s.x;
+      const y = s.y;
+      walkPath(w.grid, s, (mounted(s) ? SQUADS.patrolSpeed.car : SQUADS.speed) * dt);
+      if (s.x !== x || s.y !== y) s.heading = Math.atan2(s.y - y, s.x - x);
     }
   },
 };
@@ -55,6 +76,7 @@ export const squads: Feature = {
  * along the streets, by helicopter straight over the rooftops. It fights only once it is there.
  */
 function travel(w: World, s: Squad, dt: number): void {
+  if (s.parked && !s.walk && fetchVehicle(w, s, dt)) return;
   const cell = w.grid.cellAt(s.x, s.y);
   const goal = s.hunt !== null ? w.city.districts[s.hunt] : s.post;
   const arrived = s.hunt !== null ? cell >= 0 && w.city.districtOf[cell] === s.hunt && distance(s, goal) < 60 : distance(s, goal) < 3;
@@ -66,23 +88,13 @@ function travel(w: World, s: Squad, dt: number): void {
     return;
   }
   const lights = s.collect !== null || s.ward !== null;
-  const step = (lights ? WARDS.driveSpeed : MEASURES.teams[s.team].speed * (s.team === 'car' && isUnlocked(w, 'rapid') ? ARMY.rapidSpeed : 1)) * dt;
+  const step = (s.walk ? SQUADS.speed : lights ? WARDS.driveSpeed : MEASURES.teams[s.team].speed * (s.team === 'car' && isUnlocked(w, 'rapid') ? ARMY.rapidSpeed : 1)) * dt;
   const x = s.x;
   const y = s.y;
-  if (s.team === 'heli') {
-    const d = distance(s, goal);
-    s.x += ((goal.x - s.x) / d) * Math.min(step, d);
-    s.y += ((goal.y - s.y) / d) * Math.min(step, d);
-    // It sets down on the nearest open street.
-    if (d <= step) {
-      const land = w.grid.nearestOpen(w.grid.cellAt(s.x, s.y), 10);
-      if (land >= 0) {
-        s.x = w.grid.centreX(land);
-        s.y = w.grid.centreY(land);
-      }
-      s.transit = false;
-    }
-  } else if (s.team === 'car' && (s.route || (s.route = driveTo(w, s, goal)))) {
+  if (s.team === 'heli' && !s.walk) {
+    if (fly(s, goal, step)) s.transit = false;
+    return;
+  } else if (s.team === 'car' && !s.walk && (s.route || (s.route = driveTo(w, s, goal)))) {
     if (followRoute(s, step)) {
       s.transit = false;
       s.route = null;
@@ -103,6 +115,61 @@ function travel(w: World, s: Squad, dt: number): void {
     if (walkPath(w.grid, s, step)) s.transit = false;
   }
   if (s.x !== x || s.y !== y) s.heading = Math.atan2(s.y - y, s.x - x);
+}
+
+/** In its car or helicopter, rather than out of it on foot. */
+export const mounted = (s: Squad): boolean => s.team !== 'foot' && s.parked === null;
+
+/** Straight over the rooftops; true once there. */
+function fly(s: Squad, goal: Point, step: number): boolean {
+  const d = distance(s, goal);
+  if (d < 0.5) return true;
+  s.x += ((goal.x - s.x) / d) * Math.min(step, d);
+  s.y += ((goal.y - s.y) / d) * Math.min(step, d);
+  s.heading = Math.atan2(goal.y - s.y, goal.x - s.x);
+  return d <= step;
+}
+
+/** Walks back to its parked vehicle and climbs in; true while still on the way. */
+function fetchVehicle(w: World, s: Squad, dt: number): boolean {
+  const v = s.parked;
+  if (!v) return false;
+  if (distance(s, v) < 3) {
+    Object.assign(s, { x: v.x, y: v.y, heading: v.heading, parked: null, path: null, route: null, at: 1 });
+    return false;
+  }
+  go(w, s, v, false);
+  if (walkPath(w.grid, s, SQUADS.speed * dt) && distance(s, v) >= 3) {
+    // No way back on foot: the vehicle is fetched for it.
+    s.x = v.x;
+    s.y = v.y;
+  }
+  return true;
+}
+
+/** Leaves its vehicle where it stands, a helicopter set down on the nearest open street first. */
+function dismount(w: World, s: Squad): void {
+  if (s.team === 'foot' || s.parked) return;
+  const land = w.grid.nearestOpen(w.grid.cellAt(s.x, s.y), 10);
+  if (land >= 0) {
+    s.x = w.grid.centreX(land);
+    s.y = w.grid.centreY(land);
+  }
+  s.parked = { x: s.x, y: s.y, heading: s.heading };
+  s.route = null;
+  s.at = 1;
+}
+
+/** Somewhere in its district to make for on patrol while there are no dead to hunt. */
+function roam(w: World, s: Squad, district: number): Point | null {
+  if (s.roam && distance(s, s.roam) > 8) return s.roam;
+  const homes = w.city.homes.filter((h) => h.district === district);
+  if (homes.length === 0) return null;
+  const h = homes[Math.floor(w.rng.next() * homes.length)];
+  const cell = w.grid.nearestOpen(h.doors[0], 6);
+  s.roam = cell >= 0 ? { x: w.grid.centreX(cell), y: w.grid.centreY(cell) } : { x: h.x, y: h.y };
+  s.path = null;
+  return s.roam;
 }
 
 function fire(w: World, s: Squad, z: Zombie): void {
@@ -148,7 +215,7 @@ export function unlock(w: World, id: UnlockId): boolean {
   return true;
 }
 
-/** Sets what a squad does: hunt the dead across the district it is in, hold where it stands, or stand down. */
+/** Sets what a squad does: patrol the district it is in, hold or sound a siren where it stands, or stand down. */
 export function setBehaviour(w: World, id: number, mode: Behaviour): boolean {
   const s = w.squads.list.find((q) => q.id === id && !q.dead);
   if (!s) return false;
@@ -156,9 +223,16 @@ export function setBehaviour(w: World, id: number, mode: Behaviour): boolean {
   s.route = null;
   s.at = 1;
   s.returning = false;
+  s.walk = false;
+  s.siren = false;
+  s.roam = null;
   // Given other orders, it no longer patrols: the curfew it held ends.
   if (mode !== 'hunt') s.patrol = null;
-  if (mode === 'hold') {
+  if (mode === 'siren') {
+    dismount(w, s);
+    s.siren = true;
+  }
+  if (mode === 'hold' || mode === 'siren') {
     s.hunt = null;
     s.post = { x: s.x, y: s.y };
     s.transit = false;
@@ -178,11 +252,16 @@ export function setBehaviour(w: World, id: number, mode: Behaviour): boolean {
   return true;
 }
 
-/** Sends squads to hold a spot, giving up any district they were hunting. */
+/** Sends squads on foot to a spot, leaving any vehicle where it stands: once there, they patrol the district they are in. */
 export function moveSquads(w: World, ids: number[], to: Point): number {
   let moved = 0;
   for (const s of w.squads.list) {
     if (!ids.includes(s.id) || s.dead) continue;
+    dismount(w, s);
+    s.walk = true;
+    s.siren = false;
+    s.returning = false;
+    s.roam = null;
     s.patrol = null;
     s.post = { ...to };
     s.hunt = null;
@@ -201,6 +280,9 @@ export function huntWith(w: World, ids: number[], district: number): number {
   for (const s of w.squads.list) {
     if (!ids.includes(s.id) || s.dead) continue;
     if (s.patrol !== district) s.patrol = null;
+    s.walk = false;
+    s.siren = false;
+    s.roam = null;
     s.hunt = district;
     s.path = null;
     s.route = null;

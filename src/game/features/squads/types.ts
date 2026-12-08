@@ -38,6 +38,14 @@ export interface Squad extends Body {
   household: number;
   collectedFrom: number | null;
   ward: number | null;
+  /** Its car or helicopter, left standing while the squad is out of it on foot. */
+  parked: { x: number; y: number; heading: number } | null;
+  /** Sent somewhere on foot: it leaves its vehicle where it is, and patrols again once there. */
+  walk: boolean;
+  /** Sounding a siren where it stands, drawing the dead in to its guns. */
+  siren: boolean;
+  /** Where it is heading on patrol while its district has no dead to hunt. */
+  roam: Point | null;
 }
 
 export interface Shot {
@@ -51,8 +59,11 @@ export interface Shot {
 /** What the army can be given, paid for in funds. */
 export type UnlockId = 'escorts' | 'heli' | 'armour' | 'strike' | 'extraSquad' | 'rapid' | 'marksmen' | 'orders' | 'zoning';
 
-/** What a squad does once there: hunt the dead across a district, hold where it stands, or stand down. */
-export type Behaviour = 'hunt' | 'hold' | 'return';
+/**
+ * What a squad does: patrol a district, hunting the dead in it (`hunt`); hold where it stands;
+ * sound a siren where it stands; or go back to the command post and leave the field.
+ */
+export type Behaviour = 'hunt' | 'hold' | 'siren' | 'return';
 
 export interface SquadsState {
   list: Squad[];

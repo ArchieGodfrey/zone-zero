@@ -39,18 +39,23 @@ export class HomePanel {
     this.sim = sim;
     this.selection = selection;
     root.addEventListener('click', (e) => {
+      // Once something is ordered for the home, its card has done its job and closes.
+      const cancelling = (e.target as HTMLElement).closest('[data-unqueue]') !== null;
       if (onJobClick(sim, e.target as HTMLElement)) {
-        this.refreshedAt = 0;
+        if (cancelling) this.refreshedAt = 0;
+        else selection.home = null;
         return;
       }
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
       const id = selection.home;
       if (!b || b.disabled || id === null) return;
-      if (b.dataset.scientist !== undefined) sim.apply({ kind: 'scientist', home: id });
-      if (b.dataset.stop !== undefined) sim.apply({ kind: 'scientist-stop', scientist: Number(b.dataset.stop), home: id });
-      if (b.dataset.terminate !== undefined) sim.apply({ kind: 'terminate', home: id });
-      if (b.dataset.quarantine !== undefined) sim.apply({ kind: 'quarantine-home', home: id });
-      if (b.dataset.close !== undefined) selection.clear();
+      const d = b.dataset;
+      const ordered =
+        (d.scientist !== undefined && sim.apply({ kind: 'scientist', home: id })) ||
+        (d.stop !== undefined && sim.apply({ kind: 'scientist-stop', scientist: Number(d.stop), home: id })) ||
+        (d.terminate !== undefined && sim.apply({ kind: 'terminate', home: id })) ||
+        (d.quarantine !== undefined && sim.apply({ kind: 'quarantine-home', home: id }));
+      if (ordered || d.close !== undefined) selection.home = null;
       this.refreshedAt = 0;
     });
   }

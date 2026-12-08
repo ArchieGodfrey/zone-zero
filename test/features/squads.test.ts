@@ -20,14 +20,34 @@ describe('squads', () => {
     assert.equal(w.zombies.killed, 1);
   });
 
-  it('walk where they are sent', () => {
+  it('walk where they are directed, leaving their car, then go back to it and patrol', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     const s = createSquad(w, w.city.hq);
+    run(sim, 1);
     const to = { x: w.city.hq.x + 90, y: w.city.hq.y };
     assert.ok(sim.apply({ kind: 'move', squads: [s.id], to }));
-    run(sim, 60);
-    assert.ok(Math.hypot(s.x - to.x, s.y - to.y) < 6);
+    assert.ok(s.parked, 'the car is left standing');
+    let closest = Infinity;
+    for (let t = 0; t < 60 && s.walk; t += 0.5) {
+      run(sim, 0.5);
+      closest = Math.min(closest, Math.hypot(s.x - to.x, s.y - to.y));
+    }
+    assert.ok(closest < 6, `got there (${closest.toFixed(1)} m)`);
+    assert.notEqual(s.hunt, null, 'then patrols the district it is in');
+    for (let t = 0; t < 120 && s.parked; t++) run(sim, 1);
+    assert.equal(s.parked, null, 'back in its car');
+  });
+
+  it('sound a siren where they stand, out of their vehicle', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const s = createSquad(w, w.city.hq);
+    run(sim, 1);
+    assert.ok(sim.apply({ kind: 'behaviour', squad: s.id, mode: 'siren' }));
+    run(sim, 1);
+    assert.ok(s.parked && s.siren);
+    assert.ok(w.noise.list.some((n) => n.kind === 'siren' && n.source === s.id));
   });
 
   it('as a response team, hunt the dead across their district', () => {

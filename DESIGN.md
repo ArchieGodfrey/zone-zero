@@ -190,11 +190,11 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      panel beside the menu, then **orders**. With no district selected the tab says *Select a
      district to enforce orders in* over a list of every district, the worst off first; picking
      one pans to it and selects it, and the tab shows the orders for it, which act on it straight
-     away. *← All districts* goes back to the list and pulls the view right out. The siren alone
-     is aimed: it arms the cursor and a click on the map sounds it (Esc or right-click lets go). **Station a squad** on foot, by car or by helicopter (it hunts the dead there, or
-     waits for them); **strike**; **evacuate**, which walks the healthy to shelters elsewhere
-     over the next seconds; a **siren**, aimed at a spot rather than a district (see noise,
-     below); and **fortify**, the last resort. Fortify barricades the district's whole edge for
+     away. *← All districts* goes back to the list and pulls the view right out. Orders not yet
+     unlocked are hidden. **Station a squad** on foot, by car or by helicopter (it patrols the
+     district); **evacuate**, which walks the healthy to shelters elsewhere over the next
+     seconds, once only per district, stopping and locking its standing measures while it runs;
+     **strike**; and **fortify**, the last resort. Fortify barricades the district's whole edge for
      good: nothing crosses it again, living or dead, by foot, car, bus or train, and the infection
      stops spreading across it. Whoever is still inside is left to the dead: a break-in there
      has nowhere to flee but the district's own shelters. Authority falls with every person shut
@@ -307,7 +307,24 @@ edge. Funds read *$* everywhere: the top bar, signs and earnings. Something you 
 keeps its price bright while the rest of the button dims: the funds chip turns solid red with
 *Need $N more* under it.
 
-**Departures** sit under the district card down the right: folded, the next departure and how
+**Squads** are given four orders, on their card in the Squads list or on the panel when picked
+on the map: **Direct** (click a spot: they leave any car or helicopter where it stands and walk
+there, then patrol from there), **Patrol** (back to their vehicle if they left it, then round
+the district in it, going for the dead when they come), **Siren** (out of the vehicle, sounding
+a siren where they stand so the dead come to their guns; it replaces the old siren order), and
+**Go to HQ** (back to the command post, safe, to be sent elsewhere). A helicopter flies at 60 m,
+clear of the rooftops, its rotor turning and a searchlight below it.
+
+**Bus stops** stand as voxel shelters with their sign, and a railway or underground stop with
+no building of its own on the map gets a small voxel station; the rings are gone.
+
+**The home card** closes once something is ordered for the home. Clicking any home with
+something to act on (sick, unwell or traced) opens its card, as its bubble does.
+
+**The folded menu** shows free of all beside Cure (scientists) and Army (squads).
+
+**Departures** sit over the district card down the right, folded to the width of the next
+departure: folded, the next departure and how
 many want a decision; opened, every station's next departure soonest first, flagged *Sick
 aboard*, *Decide*, *Screening* or *Closure ignored*. Picking one opens its station. Station
 pins follow the map exactly, and zoomed right out show only their badge.

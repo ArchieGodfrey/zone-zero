@@ -1,3 +1,5 @@
+import { isKnownCase } from '../../game/features/city/queries.ts';
+import { HELI_ALT_M } from '../../render/vehicles.ts';
 import { squadsReady } from '../../game/features/squads/queries.ts';
 import type { Renderer } from '../../render/renderer.ts';
 import type { Sim } from '../../game/sim.ts';
@@ -185,7 +187,9 @@ export class Controls {
       this.onHospital(building.id);
       return;
     }
-    if (building?.kind === 'home' && !w.city.homes[building.id].breached && w.city.homes[building.id].ill.length > 0) {
+    const home = building?.kind === 'home' ? w.city.homes[building.id] : null;
+    // Any home with something to act on opens its card, as its bubble does.
+    if (building && home && !home.breached && (home.ill.length > 0 || home.suspect > 0 || isKnownCase(home))) {
       this.selection.selectHome(building.id);
       return;
     }
@@ -245,7 +249,8 @@ export class Controls {
     let bestD = PICK_SQUAD_PX;
     for (const s of this.sim.world.squads.list) {
       if (s.dead) continue;
-      const p = this.renderer.groundToScreen(s.x, s.y);
+      // A helicopter in the air is picked where it is drawn, up over the rooftops.
+      const p = this.renderer.groundToScreen(s.x, s.y, s.team === 'heli' && s.parked === null ? HELI_ALT_M : 0);
       const d = Math.hypot(p.x - px, p.y - py);
       if (d < bestD) {
         bestD = d;

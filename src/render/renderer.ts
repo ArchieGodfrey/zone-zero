@@ -9,6 +9,7 @@ import { DistrictNames, type NameSign } from './names.ts';
 import { Agents, CLOSE_ZOOM } from './agents.ts';
 import { SwarmGlow } from './swarm.ts';
 import { LabMarkers } from './labs.ts';
+import { addStops } from './stops.ts';
 import { Bubbles } from './bubbles.ts';
 import { Barricades } from './barricades.ts';
 import { Buildings, type Kind } from './buildings.ts';
@@ -166,6 +167,7 @@ export class Renderer {
     this.labs = new LabMarkers(this.scene, w);
     this.bubbles = new Bubbles(this.scene);
     this.barricades = new Barricades(this.scene, w);
+    addStops(this.scene, w);
     this.scene.add(this.overhead.mesh);
     fogEdges(this.scene, w.map.size, this.haze, EDGE_FOG_M);
     stage.append(this.canvas);
@@ -366,8 +368,8 @@ export class Renderer {
   }
 
   /**
-   * The railways and bus routes bringing people into the selected district from outside, with
-   * their stops.
+   * The railways and bus routes bringing people into the selected district from outside; their
+   * stops stand as models of their own.
    */
   private drawRoutes(w: World, id: number, marks: Sketch, px: number): void {
     const d = w.city.districts[id];
@@ -375,8 +377,6 @@ export class Renderer {
     for (const l of linesInto(w, d)) {
       const colour = l.kind === 'bus' ? ROUTE_COLOUR.bus : ROUTE_COLOUR.train;
       if (l.route.length > 1) marks.line(l.route.map((p) => [p.x, p.y] as Pt), 0.27, width * 1.6, colour, 0.85, false);
-      marks.ring(l.stop.x, l.stop.y, 14, 0.3, width * 1.5, colour, 0.95, 28);
-      marks.disc(l.stop.x, l.stop.y, 6, 0.31, colour, 0.9, 20);
     }
   }
 
@@ -386,7 +386,6 @@ export class Renderer {
     if (!l) return;
     const colour = l.kind === 'bus' ? ROUTE_COLOUR.bus : ROUTE_COLOUR.train;
     if (l.route.length > 1) marks.line(l.route.map((p) => [p.x, p.y] as Pt), 0.27, Math.max(3, 6 * px), colour, 0.9, false);
-    marks.ring(l.stop.x, l.stop.y, 16, 0.3, Math.max(2, 4 * px), colour, 1, 28);
     for (const v of w.transport.vehicles) {
       if (v.dead || v.line !== id) continue;
       const ahead: Pt[] = [[v.x, v.y], ...v.route.slice(v.at).map((p) => [p.x, p.y] as Pt)];

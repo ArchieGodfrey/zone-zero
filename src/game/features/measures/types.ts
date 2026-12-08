@@ -27,6 +27,8 @@ export interface DistrictMeasures {
    * or so. Null when none is under way.
    */
   evacuatingAt: number | null;
+  /** Evacuation has been ordered here: it is never ordered twice. */
+  evacuated: boolean;
   /** When its perimeter was barricaded: from then on nothing gets in or out, the dead included. */
   fortifiedAt: number | null;
   /** When something will next come up under a curfew or quarantine here. */

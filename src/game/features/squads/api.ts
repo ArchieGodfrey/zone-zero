@@ -35,6 +35,10 @@ export function createSquad(w: World, post: Point, hunt: number | null = null, t
     returning: false,
     route: null,
     at: 1,
+    parked: null,
+    walk: false,
+    siren: false,
+    roam: null,
   };
   w.squads.list.push(s);
   w.note('squad', `A team is on its way ${MEASURES.teams[team].name.toLowerCase()} ${hunt !== null ? `to ${w.city.districts[hunt].name}` : w.places.describe(post.x, post.y)}`, post, hunt ?? undefined);
@@ -44,7 +48,7 @@ export function createSquad(w: World, post: Point, hunt: number | null = null, t
 /** A squad for a job: one already out, re-routed, or a new one from the command post. */
 export function deploy(w: World, post: Point, hunt: number | null, team: TeamId, using?: Squad): Squad {
   if (!using) return createSquad(w, post, hunt, team);
-  Object.assign(using, { post: { ...post }, hunt, patrol: null, clear: null, collect: null, path: null, pathAt: 0, route: null, at: 1, transit: true, returning: false, sentAt: w.t });
+  Object.assign(using, { post: { ...post }, hunt, patrol: null, clear: null, collect: null, path: null, pathAt: 0, route: null, at: 1, transit: true, returning: false, walk: false, siren: false, roam: null, sentAt: w.t });
   w.note('squad', `A squad has been re-routed ${hunt !== null ? `to ${w.city.districts[hunt].name}` : w.places.describe(post.x, post.y)}`, post, hunt ?? undefined);
   return using;
 }

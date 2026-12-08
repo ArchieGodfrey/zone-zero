@@ -7,10 +7,11 @@ import { barricadeCost, fortifyTrust, isCutOff } from '../../game/features/measu
 import type { TeamId } from '../../game/features/measures/types.ts';
 import { esc } from '../dom.ts';
 
-/** An order waiting for a place: a district for most, a spot on the map for a siren. */
-export type Order = { kind: 'team'; team: TeamId } | { kind: 'strike' } | { kind: 'evacuate' } | { kind: 'fortify' } | { kind: 'siren' };
+/** An order waiting for a place: a district for most, a spot on the map for squads directed there. */
+export type Order = { kind: 'team'; team: TeamId } | { kind: 'strike' } | { kind: 'evacuate' } | { kind: 'fortify' } | { kind: 'direct'; squads: number[] };
 
-const sameOrder = (a: Order | null, b: Order) => a !== null && a.kind === b.kind && (a.kind !== 'team' || (b.kind === 'team' && a.team === b.team));
+const sameOrder = (a: Order | null, b: Order) =>
+  a !== null && a.kind === b.kind && (a.kind !== 'team' || (b.kind === 'team' && a.team === b.team)) && (a.kind !== 'direct' || (b.kind === 'direct' && a.squads.join() === b.squads.join()));
 
 const percent = (x: number) => `${Math.round(x * 100)}%`;
 
@@ -22,7 +23,7 @@ export class Placement {
   order: Order | null = null;
   /** The district under the cursor while a district order is armed. */
   aim: number | null = null;
-  /** The spot under the cursor while a siren is armed. */
+  /** The spot under the cursor while squads are being directed. */
   spot: Point | null = null;
   private readonly banner: HTMLElement;
   private readonly canvas: HTMLElement;
@@ -57,8 +58,8 @@ export class Placement {
   /** Follows the cursor: the district it is over, and the spot on the ground. */
   aimAt(w: World, district: number | null, spot: Point): void {
     if (!this.order) return;
-    this.spot = this.order.kind === 'siren' ? spot : null;
-    this.aim = this.order.kind === 'siren' ? null : district;
+    this.spot = this.order.kind === 'direct' ? spot : null;
+    this.aim = this.order.kind === 'direct' ? null : district;
     this.show(w);
   }
 
@@ -66,7 +67,7 @@ export class Placement {
   action(): Action | null {
     const o = this.order;
     if (!o) return null;
-    if (o.kind === 'siren') return this.spot ? { kind: 'siren', at: this.spot } : null;
+    if (o.kind === 'direct') return this.spot ? { kind: 'move', squads: o.squads, to: this.spot } : null;
     const district = this.aim;
     if (district === null) return null;
     return o.kind === 'team' ? { kind: 'team', district, team: o.team } : { kind: o.kind, district };
@@ -87,7 +88,7 @@ export class Placement {
   }
 
   private describe(o: Order, w: World | null): string {
-    if (o.kind === 'siren') return 'Click a spot to sound a siren: the dead within earshot go to it';
+    if (o.kind === 'direct') return `Click where the ${o.squads.length === 1 ? 'squad walks' : 'squads walk'} to: ${o.squads.length === 1 ? 'it patrols' : 'they patrol'} the district from there`;
     const d = w && this.aim !== null ? w.city.districts[this.aim] : null;
     const what =
       o.kind === 'team'

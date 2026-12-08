@@ -221,6 +221,19 @@ describe('acting now', () => {
     assert.ok(w.city.shelters.reduce((n, s) => n + s.infected, 0) > 0, 'hidden infection went with them');
     run(sim, 120);
     assert.equal(w.measures.byDistrict[d.id].evacuatingAt, null, 'the order finishes');
+    w.measures.funds = 1000;
+    assert.equal(sim.apply({ kind: 'evacuate', district: d.id }), false, 'never twice');
+  });
+
+  it('stops the standing measures while an evacuation runs, and refuses new ones', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    w.measures.funds = 1000;
+    const d = w.city.districts.find((x) => w.city.shelters.every((s) => s.district !== x.id)) ?? w.city.districts[0];
+    assert.ok(sim.apply({ kind: 'measure', district: d.id, measure: 'testing', on: true }));
+    assert.ok(sim.apply({ kind: 'evacuate', district: d.id }));
+    assert.equal(w.measures.byDistrict[d.id].testing, false, 'testing stopped');
+    assert.equal(sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true }), false, 'nothing new meanwhile');
   });
 
   it('barricades the district’s open perimeter, and trust falls while people are inside', () => {

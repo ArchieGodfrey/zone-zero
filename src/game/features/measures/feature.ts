@@ -29,7 +29,7 @@ export const measures: Feature = {
       funds: MEASURES.startFunds,
       population: 0,
       incidents: [],
-      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, evacuatingAt: null, fortifiedAt: null, incidentAt: 0, lowWarned: false, panicking: false })),
+      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, evacuatingAt: null, evacuated: false, fortifiedAt: null, incidentAt: 0, lowWarned: false, panicking: false })),
       strikes: [],
       struck: 0,
       barricades: 0,
@@ -92,6 +92,10 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean, us
     if (id !== 'testing') releasePatrols(w, d);
     w.note('measure', `${spec.name} lifted in ${d.name}`, d, d.id);
     return true;
+  }
+  if (m.evacuatingAt !== null) {
+    w.note('measure', `${d.name} is being evacuated: standing measures wait until it is done`);
+    return false;
   }
   if (coveredByQuarantine(w, d, id)) {
     w.note('measure', `${d.name} is quarantined: ${spec.name.toLowerCase()} is already part of it`);
@@ -273,7 +277,7 @@ function watchTrust(w: World, d: District): void {
  */
 export function evacuate(w: World, d: District): boolean {
   const m = w.measures.byDistrict[d.id];
-  if (m.evacuatingAt !== null) return false;
+  if (m.evacuated) return false;
   if (isCutOff(w, d)) {
     w.note('measure', `${d.name} is cut off: nobody leaves`);
     return false;
@@ -289,7 +293,10 @@ export function evacuate(w: World, d: District): boolean {
   const spec = MEASURES.actions.evacuate;
   if (!spendFunds(w, spec.cost, spec.name)) return false;
   m.evacuatingAt = w.t;
+  m.evacuated = true;
   m.trust = Math.max(0, m.trust - spec.trust);
+  // Everyone is leaving: the standing measures stop while they do.
+  for (const id of ['quarantine', 'curfew', 'testing'] as const) if (m[id]) setMeasure(w, d, id, false);
   w.note('measure', `Evacuation ordered in ${d.name}: the healthy are heading for shelters elsewhere`, d, d.id);
   return true;
 }

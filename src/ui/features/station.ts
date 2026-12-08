@@ -161,7 +161,7 @@ export class StationPins {
 }
 
 /**
- * Every departure in the city, soonest first, under the district card: folded, the next one and
+ * Every departure in the city, soonest first, over the district card: folded, the next one and
  * how many want a decision; opened, each station's, with what needs attention marked. Picking one
  * opens its station.
  */
@@ -202,7 +202,7 @@ export class Timetable {
       .sort((a, b) => a.order - b.order);
     const attention = rows.filter((r) => r.attention).length;
     const first = rows[0];
-    const head = `<button class="tt-head" data-toggle aria-expanded="${this.open}"><span><b>Departures</b><small>${attention ? `<b class="warn">${attention} to decide</b> · ` : ''}next ${esc(first.line.name)} ${first.when.toLowerCase()}</small></span><em>${this.open ? '▴' : '▾'}</em></button>`;
+    const head = `<button class="tt-head" data-toggle aria-expanded="${this.open}"><span><b>Departures${attention ? ` <i class="tt-flag warn">${attention} to decide</i>` : ''}</b><small>Next: ${esc(first.line.name)} · <b>${first.when.toLowerCase()}</b></small></span><em>${this.open ? '▴' : '▾'}</em></button>`;
     const list = this.open
       ? `<ul class="tt-list">${rows
           .map(
@@ -211,6 +211,7 @@ export class Timetable {
           )
           .join('')}</ul>`
       : '';
+    this.root.classList.toggle('open', this.open);
     render(this.root, head + list);
   }
 }
