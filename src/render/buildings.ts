@@ -92,7 +92,7 @@ export class Buildings {
     this.rubble = new Rubble(parent);
   }
 
-  sync(w: World, now: number, selected: { kind: Kind; id: number } | null, hospitals = false): void {
+  sync(w: World, now: number, selected: { kind: Kind; id: number } | null): void {
     if (now - this.refreshedAt < REFRESH_MS) return;
     this.refreshedAt = now;
     let changed = false;
@@ -103,7 +103,7 @@ export class Buildings {
         this.knockDown(e);
         moved = true;
       }
-      const tint = isTestCentre(w, e.kind, e.id) ? HOME_TINT.testCentre : e.kind === 'home' ? homeTint(w.city.homes[e.id]) : shelterTint(w, w.city.shelters[e.id], hospitals);
+      const tint = isTestCentre(w, e.kind, e.id) ? HOME_TINT.testCentre : e.kind === 'home' ? homeTint(w.city.homes[e.id]) : shelterTint(w.city.shelters[e.id]);
       const boost = selected && selected.kind === e.kind && selected.id === e.id ? 1.3 : 1;
       if (tint === e.tint && boost === e.boost) continue;
       e.tint = tint;
@@ -254,9 +254,9 @@ function homeTint(h: Home): number {
   return HOME_TINT.occupied;
 }
 
-function shelterTint(w: World, s: Shelter, hospitals: boolean): number {
+function shelterTint(s: Shelter): number {
   if (s.overrun) return 0x777777;
-  if (hospitals && s.kind === 'hospital' && !w.cure.labs.includes(s.id)) return HOME_TINT.hospital;
+  if (s.kind === 'hospital') return HOME_TINT.hospital;
   return s.occupants + s.infected > 0 ? 0xffffff : 0xd0d0d0;
 }
 

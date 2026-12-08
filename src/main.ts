@@ -19,7 +19,7 @@ import { CommandPanel } from './ui/features/command.ts';
 import { HomePanel } from './ui/features/home.ts';
 import { HospitalCard } from './ui/features/hospital.ts';
 import { SquadsPanel } from './ui/features/squads.ts';
-import { StationCard, StationPins } from './ui/features/station.ts';
+import { StationCard, StationPins, Timetable } from './ui/features/station.ts';
 import { navigate, showMenu } from './ui/menu.ts';
 import { Controls } from './ui/shell/controls.ts';
 import { Overlays } from './ui/shell/overlays.ts';
@@ -84,6 +84,21 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const stationCard = new StationCard(el('station-card'), sim, selection);
   const stationPins = new StationPins(el('station-pins'));
   stationPins.onPick = (id) => selection.selectLine(id);
+  // The district card and the timetable share a column down the right.
+  const rightCol = document.createElement('div');
+  rightCol.className = 'right-col';
+  el('district-panel').before(rightCol);
+  rightCol.append(el('district-panel'));
+  const timetableRoot = document.createElement('aside');
+  timetableRoot.className = 'game-ui panel timetable';
+  timetableRoot.hidden = true;
+  rightCol.append(timetableRoot);
+  const timetable = new Timetable(timetableRoot);
+  timetable.onPick = (id) => {
+    selection.selectLine(id);
+    const stop = w.transport.lines[id].stop;
+    renderer.flyTo(stop.x, stop.y);
+  };
   const toasts = new Toasts(el('toasts'));
   const pointers = new Pointers(el('pointers'));
   const sampling = new SamplingBars(el('sampling'));
@@ -92,6 +107,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     selection.selectHome(id);
   };
   topBar.onCure = () => command.open('cure');
+  hospitalCard.onCure = () => command.open('cure');
   topBar.onVirus = () => command.open('virus');
   command.onFly = (x, y) => renderer.flyTo(x, y);
   command.onDistrict = (id) => renderer.flyTo(w.city.districts[id].x, w.city.districts[id].y);
@@ -131,6 +147,14 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   toasts.onHold = (x, y) => stationAt(x, y) >= 0 && sim.apply({ kind: 'hold', line: stationAt(x, y) });
   toasts.onIncident = (id, act) => sim.apply({ kind: 'incident', id, answer: act ? 'act' : 'leave' });
   toasts.onScreen = (x, y) => stationAt(x, y) >= 0 && sim.apply({ kind: 'screen', line: stationAt(x, y) });
+
+  // Turned or tilted off the starting view, a button in the corner brings it back.
+  const recentre = document.createElement('button');
+  recentre.className = 'game-ui recentre';
+  recentre.innerHTML = '<svg viewBox="0 0 16 16"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2v2.6h2.6"/></svg><span>Recentre</span>';
+  recentre.hidden = true;
+  recentre.addEventListener('click', () => renderer.recentre());
+  document.body.append(recentre);
 
   if (import.meta.env.DEV) Object.assign(window, { __zoneZero: { sim, renderer, selection } });
 
@@ -219,7 +243,8 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     home.update(toScreen);
     hospitalCard.update(toScreen);
     stationCard.update(toScreen);
-    stationPins.update(w, selection.line, toScreen);
+    timetable.update(w, selection.line);
+    stationPins.update(w, selection.line, toScreen, renderer.zoomedOut);
     squads.update();
     toasts.update(w);
     if (w.cure.announced && !labsShown) {
@@ -230,6 +255,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     pointers.update(w, (x, y) => renderer.groundToScreen(x, y));
     sampling.update(w, (x, y, z) => renderer.groundToScreen(x, y, z));
     overlays.update();
+    recentre.hidden = !renderer.turned;
   };
   requestAnimationFrame(tick);
 }

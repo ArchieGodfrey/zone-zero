@@ -1152,6 +1152,16 @@ body:not(.playing) .district-labels {
   white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
+  /* Moved every frame to follow the map: easing would leave it trailing behind. */
+  transition: none;
+}
+/* Zoomed right out: the badge alone. */
+.station-pin.far span,
+.station-pin.far b {
+  display: none;
+}
+.game-ui button.station-pin.far {
+  padding: 3px;
 }
 .station-pin[hidden] {
   display: none;
@@ -1721,4 +1731,194 @@ body:not(.playing) .district-labels {
 }
 .stat b.funds {
   color: var(--good);
+}
+.game-ui .link-button {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 7px 10px;
+  text-align: left;
+  color: var(--accent);
+}
+
+/* Bottom right, once the view is turned or tilted: back to the starting view. */
+.game-ui.recentre {
+  position: fixed;
+  right: 10px;
+  bottom: 10px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--panel-solid);
+  box-shadow: var(--shadow);
+}
+.game-ui.recentre[hidden] {
+  display: none;
+}
+.game-ui.recentre svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (max-width: 760px) {
+  .game-ui.recentre span {
+    display: none;
+  }
+}
+
+/* A wide button's price sits on its right, chips stacked. */
+.game-ui .measure.wide > .costs {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  align-self: center;
+  margin-top: 0;
+}
+.game-ui .costs small {
+  font: 500 10px var(--font);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.game-ui .cost.funds.short {
+  color: #fff;
+  background: var(--danger);
+}
+.game-ui .costs small.need {
+  color: var(--danger);
+  font-weight: 700;
+}
+/* Disabled for want of funds or units: the price stays bright so the reason reads at a glance. */
+.game-ui button.measure:disabled:has(.cost.short) {
+  opacity: 1;
+}
+.game-ui button.measure:disabled:has(.cost.short) > b,
+.game-ui button.measure:disabled:has(.cost.short) > span:not(.costs),
+.game-ui button.measure:disabled:has(.cost.short) > em {
+  opacity: 0.45;
+}
+
+/* Down the right: the district card, and under it the timetable. */
+.right-col {
+  position: fixed;
+  top: 76px;
+  right: 10px;
+  width: 320px;
+  max-height: calc(100vh - 96px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  z-index: 15;
+  pointer-events: none;
+}
+.right-col > .panel {
+  position: static;
+  max-height: none;
+  min-height: 0;
+  pointer-events: auto;
+}
+.right-col > #district-panel {
+  flex: 0 1 auto;
+  width: 100%;
+}
+.right-col > #district-panel.minimised {
+  width: 44px;
+}
+.right-col > .panel.timetable {
+  flex: 0 0 auto;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+.game-ui .tt-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.tt-head span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.tt-head small {
+  font: 500 11px var(--font);
+  color: var(--muted);
+}
+.tt-head em {
+  font-style: normal;
+  color: var(--accent);
+}
+.tt-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px 6px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.game-ui .tt-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 5px 8px 5px 5px;
+  text-align: left;
+  font-size: 12px;
+}
+.tt-row > i {
+  font: 700 10px var(--font-display);
+  font-style: normal;
+  padding: 2px 5px;
+  border-radius: 9px;
+  background: var(--info);
+  color: #0e100f;
+}
+.tt-row b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.game-ui .tt-row.attention {
+  border-color: var(--warn);
+}
+.game-ui .tt-row.picked {
+  outline: 2px solid var(--accent);
+}
+.tt-flag {
+  font: 700 10px var(--font);
+  font-style: normal;
+  padding: 1px 6px;
+  border-radius: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.tt-flag.danger {
+  background: var(--danger);
+  color: #fff;
+}
+.tt-flag.warn {
+  background: var(--warn);
+  color: #0e100f;
+}
+.tt-flag.good {
+  background: var(--good);
+  color: #0e100f;
+}
+/* A home's action keeps its size as it changes from an offer to what is under way, so the card does not jump. */
+#home-panel .measures .measure.wide {
+  min-height: 58px;
+  box-sizing: border-box;
 }

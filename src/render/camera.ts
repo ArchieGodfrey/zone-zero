@@ -56,6 +56,13 @@ export class CameraRig {
     this.iso = this.elevation < TOP_ELEVATION - TOP_SNAP_RAD;
   }
 
+  /** Eases back to the starting 3D tilt. */
+  resetTilt(): void {
+    this.iso = true;
+    this.elevationFrom = this.elevation;
+    this.elevationElapsed = 0;
+  }
+
   /** Animates the tilt between the two views; returns true while it is still moving. */
   advance(dtMs: number): boolean {
     if (this.elevationElapsed >= ELEVATION_MS) return false;

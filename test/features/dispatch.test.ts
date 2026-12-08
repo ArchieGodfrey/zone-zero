@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { fallSick } from '../../src/game/features/infection/api.ts';
 import { queueOf } from '../../src/game/features/dispatch/queries.ts';
 import { patrolsIn, squadsFor } from '../../src/game/features/measures/queries.ts';
-import { scientistsReady } from '../../src/game/features/scientists/queries.ts';
+import { awaitingAction, scientistsReady } from '../../src/game/features/scientists/queries.ts';
 import { maxSquads, squadsReady } from '../../src/game/features/squads/queries.ts';
 import { WARDS } from '../../src/game/features/wards/config.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
@@ -27,6 +27,7 @@ describe('the queue', () => {
     assert.ok(sim.apply({ kind: 'queue', job: { kind: 'scientist', home: a.id } }));
     assert.ok(sim.apply({ kind: 'queue', job: { kind: 'scientist', home: b.id } }));
     assert.equal(sim.apply({ kind: 'queue', job: { kind: 'scientist', home: b.id } }), false, 'not twice');
+    assert.ok(!awaitingAction(w, a), 'a queued home no longer asks for anything');
     for (let t = 0; t < 600 && queueOf(w, 'scientist').length === 2; t++) run(sim, 1);
     assert.equal(queueOf(w, 'scientist').length, 1, 'one went');
     assert.ok(w.scientists.list.some((s) => s.stops.includes(a.id)), 'the first queued went first');

@@ -5,7 +5,7 @@ import { virusIdentified, workingLabs } from '../../game/features/cure/queries.t
 import { VIRUS } from '../../game/features/virus/config.ts';
 import { mutationProgress } from '../../game/features/virus/queries.ts';
 import { cityIncome } from '../../game/features/measures/queries.ts';
-import { el, esc, percent, render } from '../dom.ts';
+import { el, esc, percent, render, wallet } from '../dom.ts';
 
 /** How long a new mutation stays called out. */
 const CALLOUT_MS = 9000;
@@ -71,6 +71,7 @@ export class TopBar {
     const w = this.sim.world;
     for (const b of document.querySelectorAll<HTMLElement>('[data-speed]')) b.classList.toggle('active', Number(b.dataset.speed) === this.speed);
     const lost = lostShare(w);
+    wallet.funds = w.measures.funds;
     const stats = [
       lost >= 0.005
         ? `<div class="stat ${lost > CAMPAIGN.loseShare * 0.7 ? 'danger' : ''}" data-tip="People infected, turned or dead. At ${percent(CAMPAIGN.loseShare)} the city falls."><b>${percent(lost)}</b><span>lost</span></div>`

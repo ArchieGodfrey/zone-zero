@@ -20,7 +20,7 @@ export const CURE = {
   } satisfies Record<BreakthroughId, { name: string; effect: string; mods: Partial<Record<CureModId, number>> }>,
   /** Once research reaches this, scientists go out to new reports by themselves (Field protocol). */
   fieldProtocolAt: 0.1,
-  /** The first lab is free; each one after costs this, and this much more than the last. More labs are how research goes faster. */
+  /** The first lab costs this, and each one after this much more than the last. More labs are how research goes faster. */
   openLab: { cost: 60, step: 40 },
   /** Samples a lab studies a second, and research each one is worth. */
   samplesPerSecond: 0.25,

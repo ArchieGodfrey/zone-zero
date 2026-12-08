@@ -1,7 +1,7 @@
 import type { PoiKind } from '../map/types.ts';
 
 export const POI_COLOR: Record<PoiKind, number> = {
-  hospital: 0xe05570,
+  hospital: 0xff2d55,
   police: 0x4f7cff,
   fire: 0xff7a3d,
   school: 0xc9a227,
@@ -45,8 +45,8 @@ export const HOME_TINT = {
   sick: 0xff2a22,
   unwell: 0x3dff4a,
   testCentre: 0x5fc8ff,
-  /** A hospital that could take a lab, picked out once its marker has shrunk. */
-  hospital: 0xff5c86,
+  /** Every hospital, picked out from the start. */
+  hospital: 0xff2d55,
 };
 
 /** States painted over a building's own materials rather than tinting them, so they stand out from any street. */

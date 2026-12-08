@@ -150,7 +150,7 @@ export class DistrictPanel {
       const job = id === 'testing' ? null : { kind: 'measure' as const, district: d.id, measure: id };
       const queue = job && !on && (short || isQueued(w, job)) ? jobButtons(w, job) : '';
       return `<button class="measure wide ${on ? 'on' : ''}" data-measure="${id}" data-on="${on ? 0 : 1}" ${!on && (w.measures.funds < start || short) ? 'disabled' : ''}>
-        <b>${spec.name}</b><span>${esc(spec.blurb)}${price}</span>${status}</button>${queue}${all}`;
+        <b>${spec.name}</b><span>${esc(spec.blurb)}${on ? price : ''}</span>${on ? status : price}</button>${queue}${all}`;
     }).join('');
     return `${this.advice(d)}<div class="measures one">${buttons}</div>
       <p class="hint">Lift a measure to free its team or squads for somewhere worse.</p>`;

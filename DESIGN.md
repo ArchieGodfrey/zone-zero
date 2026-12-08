@@ -287,12 +287,13 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      inside dies, sick or not, and authority in the district falls 25%.
 7. **Research the cure at a hospital.** When the first samples come in, the camera flies right
    out over the whole city, the cure readout appears on the top bar with a note under it saying the
-   virus is identified, and testing opens up; every hospital has
-   a large marker. Once you have picked one (or
-   opened a lab), the hospitals without a lab shrink to a small ✚ sign over a highlighted
-   building. Clicking a hospital (or its ✚) opens a small card pinned over it asking whether to
-   **open a lab** there, with the price: the first is free, each one after costs more, and more
-   labs are how research goes faster. With a lab, the card shows its status. Labs study
+   virus is identified, and testing opens up. Every hospital is painted a vivid red and carries
+   a red badge with a white cross from the start; with the first samples the badges grow into
+   large markers, and once you have picked one (or opened a lab), the hospitals without a lab
+   shrink back to the badge. Clicking a hospital (or its badge) opens a small card pinned over
+   it asking whether to **open a lab** there, with the price ($60, each one after $40 more), and
+   more labs are how research goes faster. With a lab, the card shows its status. Either way
+   the card links through to the cure's progress. Labs study
    **samples**: mainly those scientists bring back, plus the cases testing isolates and the dead
    your squads put down. A lab stops while its district is out of control. Studying enough samples
    also tells you when the sick will turn. At 100% the cure rolls out to the worst-hit districts
@@ -301,8 +302,23 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
 **Costs** show as chips on each button rather than sentences: funds in green (*−$15*, or
 *−$12/min* for what a measure stops a district earning), a flask for scientists, a shield for
 squads and a test tube for test teams with how many it takes (red when not enough are free), and
-a flag in amber for the authority it takes at once. Funds read *$* everywhere: the top bar,
-signs and earnings.
+a flag in amber for the authority it takes at once. On a wide button they stack down its right
+edge. Funds read *$* everywhere: the top bar, signs and earnings. Something you cannot afford
+keeps its price bright while the rest of the button dims: the funds chip turns solid red with
+*Need $N more* under it.
+
+**Departures** sit under the district card down the right: folded, the next departure and how
+many want a decision; opened, every station's next departure soonest first, flagged *Sick
+aboard*, *Decide*, *Screening* or *Closure ignored*. Picking one opens its station. Station
+pins follow the map exactly, and zoomed right out show only their badge.
+
+**Recentre** appears in the bottom right once the view is turned or tilted, and brings it back
+to north up at the starting tilt.
+
+A home with a job waiting for it in the queue loses its `?` or `!`: it has been asked for.
+
+The edge fog has drifts in it: the line where the city fades wanders in and out, and the haze
+is thicker in places, settling to plain sky at the very edge.
 
 **Funds and authority.** Funds are what you spend, once, on everything: measures, teams,
 supplies, labs and the army's unlocks; they come from the districts' earnings. Authority is each

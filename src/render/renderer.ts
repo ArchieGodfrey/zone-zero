@@ -12,7 +12,7 @@ import { LabMarkers } from './labs.ts';
 import { Bubbles } from './bubbles.ts';
 import { Barricades } from './barricades.ts';
 import { Buildings, type Kind } from './buildings.ts';
-import { CameraRig } from './camera.ts';
+import { CameraRig, ISO_ELEVATION } from './camera.ts';
 import { Ground, type Rgba } from './ground.ts';
 import { COLOR } from './palette.ts';
 import { fogEdges } from './edgefog.ts';
@@ -194,10 +194,10 @@ export class Renderer {
     }
     this.drawBorders(w, view.district, view.aim);
     this.names.layout(this.zoom, this.hovered, (x, y) => this.groundToScreen(x, y));
-    const labs = this.labs.sync(w, this.zoom, view.hospital);
+    this.labs.sync(w, this.zoom, view.hospital);
     this.bubbles.sync(w, this.zoom);
     const picked = view.hospital !== null ? { kind: 'shelter' as const, id: view.hospital } : view.home !== null ? { kind: 'home' as const, id: view.home } : null;
-    this.buildings.sync(w, now, picked, labs.small);
+    this.buildings.sync(w, now, picked);
     this.agents.sync(w, this.zoom, this.animMs / 1000, view.squads);
     this.barricades.sync(w);
     this.swarm.sync(w, now, Math.min(1, Math.max(SWARM_MIN, SWARM_FULL_BELOW / this.zoom)));
@@ -520,6 +520,19 @@ export class Renderer {
     this.turn = { from: this.rig.angle, to, elapsed: 0 };
   }
 
+  /** Back to the starting view's heading and tilt. */
+  recentre(): void {
+    this.resetNorth();
+    this.rig.resetTilt();
+  }
+
+  /** Whether the heading or tilt has moved off the starting view's. */
+  get turned(): boolean {
+    const full = Math.PI * 2;
+    const off = this.rig.angle - Math.round(this.rig.angle / full) * full;
+    return Math.abs(off) > 0.01 || Math.abs(this.rig.elevation - ISO_ELEVATION) > 0.01;
+  }
+
   /** Turns the camera 45° per step, animated, around the centre of the screen. */
   rotate(step: number): void {
     const from = this.rig.angle;
@@ -550,7 +563,16 @@ export class Renderer {
     const ys = corners.map((c) => c.y);
     const zoom = Math.min(this.rig.width / (Math.max(...xs) - Math.min(...xs)), this.rig.height / (Math.max(...ys) - Math.min(...ys))) * 0.92;
     this.focus(size / 2, size / 2, zoom);
+    this.fitZoom = this.zoom;
     this.flight = null;
+  }
+
+  /** The zoom that frames the whole city. */
+  private fitZoom = 1;
+
+  /** Whether the view is out at, or near, the whole city. */
+  get zoomedOut(): boolean {
+    return this.zoom <= this.fitZoom * 1.15;
   }
 
   /** Flies out to the whole city, as `fit` frames it. */

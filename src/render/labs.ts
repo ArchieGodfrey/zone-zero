@@ -8,19 +8,15 @@ const LIFT_M = 20;
 /** On screen, a marker keeps to this many pixels wide; a hospital passed over keeps to a small sign. */
 const SCREEN_PX = 170;
 const SMALL_PX = 44;
+/** Hospital red: vivid, apart from the orange-red of sick homes. */
+const RED = '#ff2d55';
 const TONE = { none: '#e8de34', working: '#7fd39a', stalled: '#ff4b55', overrun: '#ff4b55' } as const;
 type Status = keyof typeof TONE;
 
-/** Whether markers are showing, and whether hospitals without a lab have shrunk to small signs. */
-export interface LabView {
-  shown: boolean;
-  small: boolean;
-}
-
 /**
  * A marker over every hospital, standing in the world so it stays put as the map moves: where the
- * cure can be made, and how its lab is doing. Hidden until the first sample comes in. Once a
- * hospital has been chosen, those without a lab shrink to a small sign.
+ * cure can be made, and how its lab is doing. A small red-cross sign until the first samples come
+ * in; then the full marker, until a hospital has been chosen, when those without a lab shrink back.
  */
 export class LabMarkers {
   private readonly sprites: Sprite[] = [];
@@ -42,7 +38,6 @@ export class LabMarkers {
       sprite.center.set(0.5, 0);
       sprite.position.set(s.x, LIFT_M, s.y);
       sprite.renderOrder = 955;
-      sprite.visible = false;
       sprite.userData.shelter = s.id;
       parent.add(sprite);
       this.sprites.push(sprite);
@@ -51,18 +46,17 @@ export class LabMarkers {
     }
   }
 
-  sync(w: World, zoom: number, picked: number | null): LabView {
-    // Labs matter once there is something to study.
-    const show = w.cure.samples > 0 || w.cure.foundSeen + w.cure.killedSeen > 0 || w.cure.labs.length > 0;
+  sync(w: World, zoom: number, picked: number | null): void {
+    // Every hospital shows its sign from the start; the full marker comes with the first samples.
+    const studying = w.cure.announced || w.cure.labs.length > 0;
     if (picked !== null || w.cure.labs.length > 0) this.chosen = true;
     const resize = zoom !== this.zoom;
     this.zoom = zoom;
     this.sprites.forEach((sprite, k) => {
-      sprite.visible = show;
-      if (!show) return;
+      sprite.visible = true;
       const s = w.city.shelters[this.ids[k]];
       const status: Status = s.overrun ? 'overrun' : isLab(w, s) ? (labStatus(w, s) ? 'stalled' : 'working') : 'none';
-      const small = this.chosen && status === 'none';
+      const small = !studying || (this.chosen && status === 'none');
       const key = `${s.name}|${status}|${small}`;
       if (key !== this.keys[k] || resize) {
         // The small sign is a square in the middle of the same canvas.
@@ -74,7 +68,6 @@ export class LabMarkers {
       if (small) drawSmall(sprite.material.map as CanvasTexture);
       else draw(sprite.material.map as CanvasTexture, s.name, status);
     });
-    return { shown: show, small: show && this.chosen };
   }
 
   pick(ray: Raycaster): number | undefined {
@@ -88,18 +81,17 @@ function draw(texture: CanvasTexture, name: string, status: Status): void {
   const g = canvas.getContext('2d') as CanvasRenderingContext2D;
   g.clearRect(0, 0, CANVAS_W, CANVAS_H);
   g.fillStyle = 'rgba(14,16,15,0.88)';
-  g.strokeStyle = '#e05570';
+  g.strokeStyle = RED;
   g.lineWidth = 4;
   g.beginPath();
   g.roundRect(4, 4, CANVAS_W - 8, CANVAS_H - 24, 10);
   g.fill();
   g.stroke();
   // A little stalk down to the roof.
-  g.fillStyle = '#e05570';
+  g.fillStyle = RED;
   g.fillRect(CANVAS_W / 2 - 3, CANVAS_H - 22, 6, 20);
-  g.font = '700 44px sans-serif';
+  badge(g, 12, 16, 52);
   g.textBaseline = 'middle';
-  g.fillText('✚', 18, 46);
   g.fillStyle = '#ecebe1';
   g.font = '600 30px Barlow, sans-serif';
   g.fillText(name, 70, 32, CANVAS_W - 84);
@@ -109,25 +101,29 @@ function draw(texture: CanvasTexture, name: string, status: Status): void {
   texture.needsUpdate = true;
 }
 
-/** A hospital passed over: just its cross, in a square, over its highlighted building. */
+/** A hospital's sign on its own: the red badge with its white cross. */
 function drawSmall(texture: CanvasTexture): void {
   const canvas = texture.image as HTMLCanvasElement;
   const g = canvas.getContext('2d') as CanvasRenderingContext2D;
   g.clearRect(0, 0, CANVAS_W, CANVAS_H);
   const size = CANVAS_H - 8;
-  const x = (CANVAS_W - size) / 2;
-  g.fillStyle = 'rgba(14,16,15,0.88)';
-  g.strokeStyle = '#e05570';
-  g.lineWidth = 6;
+  g.fillStyle = 'rgba(255,255,255,0.95)';
   g.beginPath();
-  g.roundRect(x, 4, size, size, 14);
+  g.roundRect((CANVAS_W - size) / 2 - 4, 0, size + 8, size + 8, 18);
   g.fill();
-  g.stroke();
-  g.fillStyle = '#e05570';
-  g.font = '700 64px sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText('✚', CANVAS_W / 2, 4 + size / 2 + 2);
-  g.textAlign = 'start';
+  badge(g, (CANVAS_W - size) / 2, 4, size);
   texture.needsUpdate = true;
+}
+
+/** A red rounded square with a white cross. */
+function badge(g: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+  g.fillStyle = RED;
+  g.beginPath();
+  g.roundRect(x, y, size, size, size * 0.18);
+  g.fill();
+  const arm = size * 0.2;
+  const len = size * 0.64;
+  g.fillStyle = '#ffffff';
+  g.fillRect(x + (size - arm) / 2, y + (size - len) / 2, arm, len);
+  g.fillRect(x + (size - len) / 2, y + (size - arm) / 2, len, arm);
 }

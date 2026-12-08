@@ -21,6 +21,8 @@ export const wasSampled = (w: World, h: Home): boolean => w.scientists.sampled.h
 export function awaitingAction(w: World, h: Home): boolean {
   if (h.breached) return false;
   if (wardTeamFor(w, h) || w.squads.list.some((s) => !s.dead && s.clear === h.id)) return false;
+  // A job for it waiting in the queue has been asked for already.
+  if (w.dispatch?.queue.some((q) => 'home' in q.job && q.job.home === h.id)) return false;
   if (isKnownCase(h)) return true;
   if (h.ill.length === 0 && h.suspect === 0) return false;
   return !wasSampled(w, h) && !scientistFor(w, h);

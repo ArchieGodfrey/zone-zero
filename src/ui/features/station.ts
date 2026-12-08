@@ -78,10 +78,10 @@ export class StationCard {
         ? `<button class="measure wide covered" disabled><b>Screen this departure 🔒</b><span>Nothing to test for yet: the first samples back from a sick home identify the virus.</span><em>Locked</em></button>`
         : s.screened
         ? `<button class="measure wide pressed" disabled><b>Being screened</b><span>A test team is checking everyone aboard; it is busy until the ${vehicle(line.kind)} leaves.</span><em>✓</em></button>`
-        : `<button class="measure wide ${s.risky ? 'primary-measure' : ''}" data-screen ${free === 0 ? 'disabled' : ''}><b>Screen this departure</b><span>Stops everyone visibly sick and about ${hidden}% of hidden carriers; holds it ${spec.screenSeconds}s.${costs({ team: 1, short: free === 0 })}</span><em class="muted">${free} of ${testTeams(w)} free</em></button>`
+        : `<button class="measure wide ${s.risky ? 'primary-measure' : ''}" data-screen ${free === 0 ? 'disabled' : ''}><b>Screen this departure</b><span>Stops everyone visibly sick and about ${hidden}% of hidden carriers; holds it ${spec.screenSeconds}s.</span>${costs({ team: 1, short: free === 0, note: `${free} of ${testTeams(w)} free` })}</button>`
       : '';
     const hold = sick && !s.screened
-      ? `<button class="measure wide danger-measure" data-hold><b>Hold the sick</b><span>Take the ${sick === 1 ? 'sick passenger' : `${sick} sick`} off and home, confirmed.${costs({ authority: spec.holdTrust, where: d.name })}</span></button>`
+      ? `<button class="measure wide danger-measure" data-hold><b>Hold the sick</b><span>Take the ${sick === 1 ? 'sick passenger' : `${sick} sick`} off and home, confirmed.</span>${costs({ authority: spec.holdTrust, where: d.name })}</button>`
       : '';
     const decide = s.boarding ? `<div class="measures one">${screen}${hold}</div>` : '';
     const around = catchment(w, id)
@@ -94,10 +94,10 @@ export class StationCard {
       .join('');
     const lost = Math.round(districtIncome(w, d) * 60) - Math.round(districtIncome(w, d) * 60 * (s.mode === 'closed' || closedByQuarantine(w, id) ? 1 / (1 - MEASURES.stationCut) : 1 - MEASURES.stationCut));
     const mode = (k: StationMode, name: string, blurb: string, cost: string) =>
-      `<button class="measure wide ${s.mode === k ? 'pressed' : ''}" data-mode="${k}"><b>${name}</b><span>${blurb}</span><em>${cost}</em></button>`;
+      `<button class="measure wide ${s.mode === k ? 'pressed' : ''}" data-mode="${k}"><b>${name}</b><span>${blurb}</span>${cost.startsWith('<') ? cost : `<em>${cost}</em>`}</button>`;
     const modes =
       mode('open', 'Open', `+$${spec.departureFunds} a departure. Screen the ones that worry you.`, s.mode === 'open' ? 'On' : '') +
-      mode('closed', 'Close', `No services, but travellers still come and wait on the platform, passing it among themselves, and all board when it opens. Below ${percent(spec.ignoreBelow)} authority, people ignore it.${s.mode === 'closed' ? '' : costs({ perMinute: Math.abs(lost), authority: spec.closeTrustAtOnce, where: d.name })}`, s.mode === 'closed' ? 'On' : '');
+      mode('closed', 'Close', `No services, but travellers still come and wait on the platform, passing it among themselves, and all board when it opens. Below ${percent(spec.ignoreBelow)} authority, people ignore it.`, s.mode === 'closed' ? 'On' : costs({ perMinute: Math.abs(lost), authority: spec.closeTrustAtOnce, where: d.name }));
     const quarantined = closedByQuarantine(w, id)
       ? `<p class="advice"><b>Closed by the quarantine.</b> No services run while ${esc(d.name)} is quarantined; travellers stay home.</p>`
       : '';
@@ -131,7 +131,7 @@ export class StationPins {
     });
   }
 
-  update(w: Sim['world'], picked: number | null, toScreen: (x: number, y: number) => { x: number; y: number }): void {
+  update(w: Sim['world'], picked: number | null, toScreen: (x: number, y: number) => { x: number; y: number }, far = false): void {
     w.transport.lines.forEach((line, id) => {
       let pin = this.pins[id];
       if (!pin) {
@@ -151,11 +151,66 @@ export class StationPins {
       const how = s.screened ? ' · screening' : ask ? ' · decide' : s.ignored ? ' · closure ignored' : s.waiting.length ? ` · ${s.waiting.length} waiting` : '';
       const html = `<i>${icon}</i><span>${esc(line.name)}</span><b>${status}${how}</b>`;
       if (pin.innerHTML !== html) pin.innerHTML = html;
-      pin.className = `station-pin ${s.mode} ${ask ? 'ask' : ''} ${shut ? 'shut' : ''} ${sick ? 'alarm' : ''} ${s.ignored ? 'ignored' : ''} ${picked === id ? 'picked' : ''}`;
+      pin.className = `station-pin ${s.mode} ${ask ? 'ask' : ''} ${shut ? 'shut' : ''} ${sick ? 'alarm' : ''} ${s.ignored ? 'ignored' : ''} ${picked === id ? 'picked' : ''} ${far && picked !== id ? 'far' : ''}`;
       const p = toScreen(line.stop.x, line.stop.y);
       const off = p.x < -50 || p.y < -50 || p.x > window.innerWidth + 50 || p.y > window.innerHeight + 50;
       pin.hidden = off;
       if (!off) pin.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -100%)`;
     });
+  }
+}
+
+/**
+ * Every departure in the city, soonest first, under the district card: folded, the next one and
+ * how many want a decision; opened, each station's, with what needs attention marked. Picking one
+ * opens its station.
+ */
+export class Timetable {
+  private readonly root: HTMLElement;
+  private open = false;
+  private refreshedAt = 0;
+  onPick: (id: number) => void = () => {};
+
+  constructor(root: HTMLElement) {
+    this.root = root;
+    root.addEventListener('click', (e) => {
+      const t = e.target as HTMLElement;
+      const row = t.closest<HTMLElement>('[data-line]');
+      if (row) this.onPick(Number(row.dataset.line));
+      else if (t.closest('[data-toggle]')) this.open = !this.open;
+      this.refreshedAt = 0;
+    });
+  }
+
+  update(w: Sim['world'], picked: number | null): void {
+    const now = performance.now();
+    if (now - this.refreshedAt < REFRESH_MS) return;
+    this.refreshedAt = now;
+    this.root.hidden = w.transport.lines.length === 0 || w.status === 'briefing';
+    if (this.root.hidden) return;
+    const rows = w.transport.lines
+      .map((line, id) => {
+        const s = w.transport.stations[id];
+        const next = nextDeparture(w, id, isStationShut(w, id));
+        const sick = s.boarding?.some((p) => p.ill !== null) ?? false;
+        const ask = s.risky && !s.screened;
+        const flag = sick ? '<i class="tt-flag danger">Sick aboard</i>' : ask ? '<i class="tt-flag warn">Decide</i>' : s.screened ? '<i class="tt-flag good">Screening</i>' : s.ignored ? '<i class="tt-flag warn">Closure ignored</i>' : '';
+        const when = next.state === 'boarding' ? `Leaves ${Math.ceil(next.seconds)}s` : next.state === 'shut' ? (s.mode === 'closed' ? 'Closed' : 'Quarantined') : clock(next.seconds);
+        const order = next.state === 'shut' ? Infinity : next.seconds;
+        return { id, line, flag, when, order, attention: sick || ask, boarding: next.state === 'boarding' };
+      })
+      .sort((a, b) => a.order - b.order);
+    const attention = rows.filter((r) => r.attention).length;
+    const first = rows[0];
+    const head = `<button class="tt-head" data-toggle aria-expanded="${this.open}"><span><b>Departures</b><small>${attention ? `<b class="warn">${attention} to decide</b> · ` : ''}next ${esc(first.line.name)} ${first.when.toLowerCase()}</small></span><em>${this.open ? '▴' : '▾'}</em></button>`;
+    const list = this.open
+      ? `<ul class="tt-list">${rows
+          .map(
+            (r) =>
+              `<li><button class="tt-row ${r.attention ? 'attention' : ''} ${picked === r.id ? 'picked' : ''}" data-line="${r.id}"><i>${r.line.kind === 'bus' ? 'BUS' : r.line.kind === 'tube' ? 'U' : 'RAIL'}</i><span>${esc(r.line.name)}</span>${r.flag}<b class="${r.boarding ? 'warn' : ''}">${r.when}</b></button></li>`,
+          )
+          .join('')}</ul>`
+      : '';
+    render(this.root, head + list);
   }
 }

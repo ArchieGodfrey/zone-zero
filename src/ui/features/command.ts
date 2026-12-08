@@ -252,7 +252,7 @@ export class CommandPanel {
     const teams = TEAMS.map((t) => {
       const spec = MEASURES.teams[t];
       const locked = t === 'heli' && !isUnlocked(w, 'heli');
-      return `<button class="measure" data-order="team:${t}" ${locked || (!full && auth < spec.cost) ? 'disabled' : ''} data-tip="${esc(spec.blurb)}"><b>${spec.name}</b><span>${locked ? 'Locked' : full ? 'Queued till a squad is free' : esc(spec.blurb)}${locked ? '' : costs({ funds: spec.cost, squad: 1, short: full })}</span></button>`;
+      return `<button class="measure wide" data-order="team:${t}" ${locked || (!full && auth < spec.cost) ? 'disabled' : ''}><b>${spec.name}${locked ? ' 🔒' : ''}</b><span>${full ? 'Queued till a squad is free' : esc(spec.blurb)}</span>${locked ? '' : costs({ funds: spec.cost, squad: 1, short: full })}</button>`;
     }).join('');
     const walls = barricadeCost(w, here);
     const walled = walls.cells === 0 || isCutOff(w, here);
@@ -261,12 +261,12 @@ export class CommandPanel {
     const orders = `${full ? '<p class="hint"><b class="warn">All squads are in the field: a squad ordered now is queued.</b></p>' : ''}
       <h4>Station a squad</h4>
       <p class="hint">It hunts the dead in ${esc(here.name)}, or waits for them.</p>
-      <div class="measures three">${teams}</div>
+      <div class="measures one">${teams}</div>
       <div class="measures one">
-        <button class="measure wide" data-order="strike" ${!isUnlocked(w, 'strike') || auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}${isUnlocked(w, 'strike') ? '' : ' 🔒'}</b><span>${esc(a.strike.blurb)}${costs({ funds: a.strike.cost, authority: a.strike.trust, where: `${here.name}, if people die` })}</span></button>
-        <button class="measure wide" data-order="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}${costs({ funds: a.evacuate.cost, authority: a.evacuate.trust, where: here.name })}</span></button>
-        <button class="measure wide ${armed({ kind: 'siren' })}" data-arm="siren" ${auth < a.siren.cost ? 'disabled' : ''}><b>${a.siren.name}</b><span>${esc(a.siren.blurb)}. Aim it on the map.${costs({ funds: a.siren.cost })}</span></button>
-        <button class="measure wide harsh" data-order="fortify" ${walled || auth < walls.cost ? 'disabled' : ''}><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)}${walled ? '' : costs({ funds: walls.cost, authority: shut.here, where: here.name })}${fortifyNote}</span></button>
+        <button class="measure wide" data-order="strike" ${!isUnlocked(w, 'strike') || auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}${isUnlocked(w, 'strike') ? '' : ' 🔒'}</b><span>${esc(a.strike.blurb)}</span>${costs({ funds: a.strike.cost, authority: a.strike.trust, where: `${here.name}, if people die` })}</button>
+        <button class="measure wide" data-order="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}</span>${costs({ funds: a.evacuate.cost, authority: a.evacuate.trust, where: here.name })}</button>
+        <button class="measure wide ${armed({ kind: 'siren' })}" data-arm="siren" ${auth < a.siren.cost ? 'disabled' : ''}><b>${a.siren.name}</b><span>${esc(a.siren.blurb)}. Aim it on the map.</span>${costs({ funds: a.siren.cost })}</button>
+        <button class="measure wide harsh" data-order="fortify" ${walled || auth < walls.cost ? 'disabled' : ''}><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)}${fortifyNote}</span>${walled ? '' : costs({ funds: walls.cost, authority: shut.here, where: here.name })}</button>
       </div>`;
     return this.armyFrame(`<button class="back" data-all-districts>← All districts</button><h3>Orders in ${esc(here.name)}</h3>${orders}`);
   }

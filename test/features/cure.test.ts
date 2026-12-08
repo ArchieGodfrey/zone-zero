@@ -33,13 +33,15 @@ describe('cure', () => {
     assert.equal(workingLabs(w).length, 0);
   });
 
-  it('opens the first lab for free, and each one after for more', () => {
+  it('opens a lab for funds, each one after for more', () => {
     const sim = newSim({ quiet: true, outskirts: true });
     const w = sim.world;
-    assert.equal(labCost(w), 0);
-    w.measures.funds = 0;
-    assert.ok(sim.apply({ kind: 'open-lab', shelter: hospitalOf(w).id }), 'the first is free');
     assert.equal(labCost(w), CURE.openLab.cost);
+    w.measures.funds = CURE.openLab.cost - 1;
+    assert.equal(sim.apply({ kind: 'open-lab', shelter: hospitalOf(w).id }), false, 'not enough funds');
+    w.measures.funds = CURE.openLab.cost;
+    assert.ok(sim.apply({ kind: 'open-lab', shelter: hospitalOf(w).id }));
+    assert.equal(labCost(w), CURE.openLab.cost + CURE.openLab.step);
   });
 
   it('rolls out worst-hit first; there the infected recover, and the run is won', () => {
