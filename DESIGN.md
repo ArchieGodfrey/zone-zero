@@ -251,7 +251,9 @@ alert warns; at none, people **panic**: carloads flee into the districts around 
 carrying whatever they have, past any border but barricades. Only **fortifying** the district
 holds them; the panic passes once trust is back above 10%.
 
-**At the start** the left menu is folded away, so the city is in view. The picked district's sign is outlined in
+**At the start** the left menu is folded away, so the city is in view.
+
+**A mutation** is called out just under the mutations readout in the top bar (its name and what it does) for nine seconds, not as an alert; clicking it, or the readout, opens the Virus tab. The picked district's sign is outlined in
 the accent yellow.
 
 **The map.** Every map has at least one hospital (where none is mapped, the largest public

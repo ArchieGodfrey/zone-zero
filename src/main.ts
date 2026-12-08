@@ -91,6 +91,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     selection.selectHome(id);
   };
   topBar.onCure = () => command.open('cure');
+  topBar.onVirus = () => command.open('virus');
   command.onFly = (x, y) => renderer.flyTo(x, y);
   command.onSquad = (id) => {
     selection.selectSquads([id]);

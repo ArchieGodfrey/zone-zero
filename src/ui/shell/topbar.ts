@@ -4,8 +4,10 @@ import { CAMPAIGN } from '../../game/features/campaign/config.ts';
 import { workingLabs } from '../../game/features/cure/queries.ts';
 import { VIRUS } from '../../game/features/virus/config.ts';
 import { mutationProgress } from '../../game/features/virus/queries.ts';
-import { el, percent, render } from '../dom.ts';
+import { el, esc, percent, render } from '../dom.ts';
 
+/** How long a new mutation stays called out. */
+const CALLOUT_MS = 9000;
 const REFRESH_MS = 250;
 export const SPEEDS = [0, 1, 2, 4] as const;
 
@@ -21,6 +23,11 @@ export class TopBar {
   onSpeed: (speed: number) => void = () => {};
   /** Clicking the cure readout opens the Cure tab. */
   onCure: () => void = () => {};
+  /** Clicking a mutation's callout opens the Virus tab. */
+  onVirus: () => void = () => {};
+  private mutationsSeen = 0;
+  private calloutUntil = 0;
+  private readonly callout: HTMLElement;
 
   constructor(sim: Sim) {
     this.sim = sim;
@@ -30,7 +37,39 @@ export class TopBar {
     });
     el('stats').addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('.stat.cure')) this.onCure();
+      if ((e.target as HTMLElement).closest('.stat.virus')) this.onVirus();
     });
+    this.callout = document.createElement('button');
+    this.callout.className = 'game-ui mutation-callout';
+    this.callout.hidden = true;
+    this.callout.addEventListener('click', () => {
+      this.callout.hidden = true;
+      this.onVirus();
+    });
+    document.body.append(this.callout);
+  }
+
+  /** A new mutation is called out just under the mutations readout, for a while. */
+  private showMutation(): void {
+    const w = this.sim.world;
+    const traits = w.virus.traits;
+    if (traits.length === this.mutationsSeen) {
+      if (!this.callout.hidden && performance.now() > this.calloutUntil) this.callout.hidden = true;
+    } else {
+      this.mutationsSeen = traits.length;
+      const spec = VIRUS.traits[traits[traits.length - 1]];
+      this.callout.innerHTML = `<span class="kicker">The virus has mutated</span><b>${esc(spec.name)}</b><span>${esc(spec.effect)}</span>`;
+      this.callout.hidden = false;
+      this.calloutUntil = performance.now() + CALLOUT_MS;
+    }
+    if (this.callout.hidden) return;
+    const stat = el('stats').querySelector<HTMLElement>('.stat.virus');
+    if (!stat) return;
+    const r = stat.getBoundingClientRect();
+    const width = this.callout.offsetWidth;
+    this.callout.style.left = `${Math.max(10, Math.min(window.innerWidth - width - 10, r.left + r.width / 2 - width / 2))}px`;
+    this.callout.style.top = `${r.bottom + 10}px`;
+    this.callout.style.setProperty('--arrow-x', `${r.left + r.width / 2 - Math.max(10, Math.min(window.innerWidth - width - 10, r.left + r.width / 2 - width / 2))}px`);
   }
 
   update(): void {
@@ -40,6 +79,7 @@ export class TopBar {
     const w = this.sim.world;
     for (const b of document.querySelectorAll<HTMLElement>('[data-speed]')) b.classList.toggle('active', Number(b.dataset.speed) === this.speed);
     const lost = lostShare(w);
+    this.showMutation();
     render(
       el('stats'),
       `<div class="stat ${lost > CAMPAIGN.loseShare * 0.7 ? 'danger' : ''}" data-tip="People infected, turned or dead. At ${percent(CAMPAIGN.loseShare)} the city falls.">

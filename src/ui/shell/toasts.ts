@@ -129,6 +129,8 @@ export class Toasts {
 }
 
 function shown(e: GameEvent): boolean {
+  // Mutations are called out under the top bar's mutations readout instead.
+  if (e.kind === 'virus') return false;
   return e.severity === 'danger' || e.severity === 'good' || ['measure', 'breach', 'squad', 'breakout', 'scientist', 'test', 'hospitals', 'station'].includes(e.kind);
 }
 
