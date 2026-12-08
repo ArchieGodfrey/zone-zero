@@ -1,8 +1,9 @@
 import type { World } from '../../core/world.ts';
 import type { District } from '../city/types.ts';
 import { TESTING } from './config.ts';
+import { isTesting } from '../measures/queries.ts';
 
-const testing = (w: World, id: number) => w.measures.byDistrict[id].testing;
+const testing = isTesting;
 
 /** How much of the spread between two neighbouring districts gets past their border booths. */
 export function borderFactor(w: World, a: District, b: District): number {

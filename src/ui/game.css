@@ -1351,3 +1351,53 @@ body:not(.playing) .district-labels {
     transform: translateY(-6px);
   }
 }
+
+/* Testing and curfew while a quarantine runs: part of it, not switchable. */
+.game-ui .measure.covered:disabled {
+  opacity: 1;
+  border-style: dashed;
+  border-color: var(--accent);
+}
+.game-ui .measure.covered em {
+  color: var(--muted);
+}
+
+/* Scientists: N, Squads: N: opens the list of what each is doing beside the menu. */
+.game-ui .unit-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  margin: 8px 0;
+  padding: 8px 10px;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  text-align: left;
+  cursor: pointer;
+}
+.game-ui .unit-toggle:hover,
+.game-ui .unit-toggle.open {
+  border-color: var(--accent);
+}
+.game-ui .unit-toggle span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.game-ui .unit-toggle b {
+  font: 600 14px var(--font);
+  color: var(--text);
+}
+.game-ui .unit-toggle small {
+  font: 500 11px var(--font);
+  color: var(--muted);
+}
+.game-ui .unit-toggle em {
+  font: 600 12px var(--font);
+  font-style: normal;
+  color: var(--accent);
+}
+.idle-card {
+  opacity: 0.75;
+}

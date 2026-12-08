@@ -6,7 +6,7 @@ import { findPath } from '../../core/pathfind.ts';
 import type { World } from '../../core/world.ts';
 import { confirmedIn, headcount } from '../city/queries.ts';
 import type { District, Home } from '../city/types.ts';
-import { contactFactor } from '../measures/queries.ts';
+import { contactFactor, isTesting } from '../measures/queries.ts';
 import { cureMod } from '../cure/queries.ts';
 import { driveTo, roadBetween } from '../transport/api.ts';
 import type { Vehicle } from '../transport/types.ts';
@@ -36,13 +36,13 @@ export const testing: Feature = {
     st.positivesAt = st.positivesAt.filter((p) => w.t - p.t < TESTING.markSeconds);
     for (const d of w.city.districts) {
       const t = st.byDistrict[d.id];
-      if (!w.measures.byDistrict[d.id].testing) continue;
+      if (!isTesting(w, d.id)) continue;
       if (!t.centre) open(w, d, t);
       sendVisitors(w, d, t, dt);
       report(w, d, t);
     }
     for (const v of st.visitors) {
-      if (!w.measures.byDistrict[v.district].testing) {
+      if (!isTesting(w, v.district)) {
         v.dead = true;
         continue;
       }
@@ -106,7 +106,7 @@ function sendVisitors(w: World, d: District, t: DistrictTesting, dt: number): vo
   const day = 1 - w.dark * (1 - TESTING.nightShare);
   const homes = w.transport.homesBy[d.id].map((id) => w.city.homes[id]).filter((h) => !h.breached && headcount(h) > 0);
   const people = homes.reduce((n, h) => n + headcount(h), 0);
-  t.visitCarry += ((TESTING.visitsPerThousand * people) / 1000) * cureMod(w, 'visits') * trust * day * contactFactor(w, d) * dt;
+  t.visitCarry += ((TESTING.visitsPerThousand * people) / 1000) * cureMod(w, 'visits') * trust * day * (m.quarantine ? 1 : contactFactor(w, d)) * dt;
   while (t.visitCarry >= 1) {
     t.visitCarry -= 1;
     if (w.testing.visitors.length >= TESTING.maxVisitors) continue;
@@ -118,6 +118,11 @@ function sendVisitors(w: World, d: District, t: DistrictTesting, dt: number): vo
     const r = w.rng.next() * weight(home);
     const carries: Carries =
       r < home.residents ? 'healthy' : r < home.residents + hidden(home) ? 'hidden' : r < home.residents + hidden(home) + unwell(home) ? 'unwell' : 'confirmed';
+    // Quarantined, nobody goes out to be tested: the testers go door to door.
+    if (m.quarantine) {
+      test(w, d.id, home, carries);
+      continue;
+    }
     const from = home.doors[0];
     const to = w.grid.cellAt(t.centre.door.x, t.centre.door.y);
     const path = findPath(w.grid, from, to, false);
@@ -178,7 +183,7 @@ function report(w: World, d: District, t: DistrictTesting): void {
 /** A car passing a booth is checked: anyone unwell aboard is confirmed and isolated, and a breakout's hidden cases are found. */
 function checkAtBooth(w: World, car: Vehicle): void {
   for (const id of [car.from, car.to]) {
-    if (id < 0 || !w.measures.byDistrict[id].testing) continue;
+    if (id < 0 || !isTesting(w, id)) continue;
     const booth = w.testing.byDistrict[id].booths.find((b) => distance(b, car) <= TESTING.boothCatchM);
     if (!booth) continue;
     car.checked = true;

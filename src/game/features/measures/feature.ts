@@ -7,7 +7,7 @@ import { outAndAbout } from '../transport/queries.ts';
 import { trueInfection } from '../infection/queries.ts';
 import { createSquad, damageSquad } from '../squads/api.ts';
 import { isUnlocked, squadToSend } from '../squads/queries.ts';
-import { fatigue, startCost, testTeamsFree } from './queries.ts';
+import { coveredByQuarantine, fatigue, isTesting, startCost, testTeamsFree } from './queries.ts';
 import { damageZombie } from '../zombies/api.ts';
 import { spendAuthority } from './api.ts';
 import { MEASURES } from './config.ts';
@@ -62,7 +62,7 @@ export const measures: Feature = {
       if (!m.curfew && !m.quarantine && m.fortifiedAt === null && !stationShut) m.trust += (MEASURES.restingTrust - m.trust) * MEASURES.trustRecovery * dt;
       m.trust = Math.max(0, Math.min(1, m.trust));
       watchTrust(w, d);
-      if (m.testing) measure(w, d);
+      if (isTesting(w, d.id)) measure(w, d);
       if (m.quarantine && m.sealedAt === null) seal(w, d);
       if (m.evacuatingAt !== null) evacuateStep(w, d, dt);
     }
@@ -99,6 +99,10 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): b
   const m = w.measures.byDistrict[d.id];
   if (m[id] === on) return false;
   const spec = MEASURES.standing[id];
+  if (on && coveredByQuarantine(w, d, id)) {
+    w.note('measure', `${d.name} is quarantined: ${spec.name.toLowerCase()} is already part of it`);
+    return false;
+  }
   if (on && id === 'testing' && testTeamsFree(w) === 0) {
     w.note('measure', 'Every test team is busy: lift testing somewhere, or wait for a screening to finish');
     return false;
@@ -109,6 +113,11 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): b
   if (id === 'quarantine') {
     m.sealedAt = null;
     m.orderedAt = w.t;
+    // The quarantine takes over: its own testing and stay-at-home order replace these.
+    if (on) {
+      m.testing = false;
+      m.curfew = false;
+    }
   }
   w.note('measure', id === 'quarantine' && on ? `Quarantine ordered in ${d.name}: everyone is heading home` : `${spec.name} ${on ? 'ordered' : 'lifted'} in ${d.name}`, d, d.id);
   return true;
@@ -168,7 +177,7 @@ function evacuateStep(w: World, d: District, dt: number): void {
   const m = w.measures.byDistrict[d.id];
   // A quarantine means nobody leaves: the order waits for it to lift.
   if (isCutOff(w, d)) return;
-  const tested = m.testing;
+  const tested = isTesting(w, d.id);
   let budget = Math.floor(MEASURES.actions.evacuate.perSecond * dt);
   if (budget <= 0) return;
   for (const h of homesIn(w, d)) {

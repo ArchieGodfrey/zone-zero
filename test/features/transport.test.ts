@@ -157,7 +157,11 @@ describe('transport', () => {
     w.measures.byDistrict.forEach((m) => (m.trust = 1));
     run(sim, MEASURES.sealWithinSeconds + 1);
     const before = w.transport.arrived;
-    run(sim, TRANSPORT.stations.everySeconds[1] + 10);
+    // Trusted throughout, so the quarantine holds rather than leaks.
+    for (let t = 0; t < TRANSPORT.stations.everySeconds[1] + 10; t += 10) {
+      w.measures.byDistrict.forEach((m) => (m.trust = 1));
+      run(sim, 10);
+    }
     assert.equal(w.transport.arrived, before, 'nobody came in once it was sealed');
   });
 

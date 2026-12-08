@@ -8,7 +8,7 @@ import { outAndAbout } from '../../game/features/transport/queries.ts';
 import { clockIn, MINUTES_PER_SECOND } from '../../game/core/clock.ts';
 import { TRANSPORT } from '../../game/features/transport/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
-import { evacueesLeft, fatigue, measuresOf, startCost, testTeams, testTeamsFree, trustDrain } from '../../game/features/measures/queries.ts';
+import { coveredByQuarantine, evacueesLeft, fatigue, measuresOf, startCost, testTeams, testTeamsFree, trustDrain } from '../../game/features/measures/queries.ts';
 import type { MeasureId } from '../../game/features/measures/types.ts';
 import { esc, percent, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
@@ -103,6 +103,10 @@ export class DistrictPanel {
     const buttons = STANDING.map((id) => {
       const spec = MEASURES.standing[id];
       const on = m[id];
+      if (coveredByQuarantine(w, d, id)) {
+        const part = id === 'testing' ? 'Testers go door to door under the quarantine, without a test team' : 'Nobody goes out under the quarantine: contact is cut as a curfew would';
+        return `<button class="measure wide covered" disabled><b>${spec.name}</b><span>${part}.</span><em>In the quarantine</em></button>`;
+      }
       // What it does to trust, alongside whatever else already runs here.
       const drain = trustDrain(w, d, on ? undefined : id);
       const until = drain > 0 ? ` · ${on ? 'trust' : 'with it on, trust'} runs out around ${clockIn(w, m.trust / drain)}` : '';

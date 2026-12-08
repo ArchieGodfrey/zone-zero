@@ -17,7 +17,7 @@ export const MEASURES = {
     /** Starting one costs `start`, and up to `distrust` more the less people trust you there. */
     testing: { name: 'Testing', start: 0, distrust: 30, perSecond: 0.3, trust: 0.0015, blurb: 'A test team opens a test centre people visit, and booths on the roads out: confirms the sick and finds hidden cases' },
     curfew: { name: 'Curfew', start: 0, distrust: 50, perSecond: 0.2, trust: 0.006, blurb: 'Halves contact inside the district, and fewer board its trains: but shut in, households pass it among themselves more' },
-    quarantine: { name: 'Quarantine', start: 0, distrust: 70, perSecond: 0.4, trust: 0.004, blurb: 'Sends everyone home, then seals its borders: no spread, no people and no dead get across' },
+    quarantine: { name: 'Quarantine', start: 0, distrust: 70, perSecond: 0.6, trust: 0.004, blurb: 'Sends everyone home and seals its borders: nothing gets across. Includes testing, door to door, and a curfew' },
   } satisfies Record<MeasureId, { name: string; start: number; distrust: number; perSecond: number; trust: number; blurb: string }>,
   /**
    * With trust nearly gone, a warning; at none, panic: people flee the district, and only

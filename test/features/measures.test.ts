@@ -134,6 +134,31 @@ describe('standing measures', () => {
     const r = reported(w, d);
     assert.ok(r.share !== null && Math.abs(r.share - trueInfection(w, d)) < 0.05);
   });
+
+  it('a quarantine takes over testing and curfew: it tests door to door and cuts contact, and they cannot be ordered alongside it', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    w.measures.authority = 1e6;
+    const home = occupiedHome(w);
+    home.infected = 20;
+    const d = w.city.districts[home.district];
+    const m = w.measures.byDistrict[d.id];
+    assert.ok(sim.apply({ kind: 'measure', district: d.id, measure: 'testing', on: true }));
+    assert.ok(sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true }));
+    const free = testTeamsFree(w);
+    assert.ok(sim.apply({ kind: 'measure', district: d.id, measure: 'quarantine', on: true }));
+    assert.ok(!m.testing && !m.curfew, 'testing and curfew give way to the quarantine');
+    assert.equal(testTeamsFree(w), free + 1, 'its test team is freed');
+    assert.ok(!sim.apply({ kind: 'measure', district: d.id, measure: 'testing', on: true }), 'testing cannot be ordered under it');
+    assert.ok(!sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true }), 'nor a curfew');
+    m.trust = 1;
+    assert.ok(contactFactor(w, d) < 1, 'contact is cut');
+    const tested = w.testing.tested;
+    run(sim, 30);
+    assert.ok(w.testing.tested > tested, 'people are tested');
+    assert.equal(w.testing.visitors.length, 0, 'at home: nobody walks to the test centre');
+    assert.notEqual(reported(w, d).share, null, 'the infection is measured');
+  });
 });
 
 describe('acting now', () => {

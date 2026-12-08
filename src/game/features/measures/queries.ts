@@ -11,8 +11,17 @@ export const trustOf = (w: World, d: District) => w.measures.byDistrict[d.id].tr
 /** How much contact there is inside a district, against normal life: a curfew cuts it, as far as people keep to it. */
 export function contactFactor(w: World, d: District): number {
   const m = w.measures.byDistrict[d.id];
-  return m.curfew ? 1 - MEASURES.curfewCut * m.trust : 1;
+  return m.curfew || m.quarantine ? 1 - MEASURES.curfewCut * m.trust : 1;
 }
+
+/** Testing runs here: ordered on its own, or as part of a quarantine. */
+export function isTesting(w: World, id: number): boolean {
+  const m = w.measures.byDistrict[id];
+  return m.testing || m.quarantine;
+}
+
+/** Testing and curfew are part of a quarantine: while one runs, they cannot be ordered on their own. */
+export const coveredByQuarantine = (w: World, d: District, id: MeasureId): boolean => id !== 'quarantine' && w.measures.byDistrict[d.id].quarantine;
 
 /** A quarantine holds while people trust it; below the unrest line, they slip through. */
 export function isSealed(w: World, d: District): boolean {
@@ -95,7 +104,7 @@ export function barricadeCost(w: World, d: District): { cells: number; cost: num
 
 /** Healthy people, and the hidden infection where no testing sorts it out, still waiting to go. */
 export function evacueesLeft(w: World, d: District): number {
-  const tested = w.measures.byDistrict[d.id].testing;
+  const tested = isTesting(w, d.id);
   let left = 0;
   for (const h of w.city.homes) {
     if (h.district !== d.id || h.breached) continue;

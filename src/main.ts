@@ -201,7 +201,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     followView();
     renderer.frame(
       w,
-      { district: selection.district, squads: selection.squads, hospital: selection.hospital, home: selection.home, line: selection.line, aim: placement.aim, spot: placement.spot, paused: speed === 0 || w.status !== 'running' },
+      { district: selection.district, squads: selection.squads, hospital: selection.hospital, home: selection.home, line: selection.line, scientist: selection.scientist, aim: placement.aim, spot: placement.spot, paused: speed === 0 || w.status !== 'running' },
       dt * 1000,
     );
     labels.update(renderer, selection.district);

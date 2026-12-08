@@ -104,7 +104,7 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      |------------|-----------------------------------------------------|----------------------|
      | Testing    | A test centre and booths on the roads out           | falls slowly         |
      | Curfew     | Halves contact inside the district                  | falls while it runs  |
-     | Quarantine | Everyone home, then borders sealed                  | falls fast           |
+     | Quarantine | Everyone home, borders sealed; testing and curfew in | falls fast           |
 
      - **Test teams are few:** one for every four districts (at least two; four on a 13-district
        map), shown in the top bar. Testing a district takes one for as long as it runs, and
@@ -125,6 +125,10 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
        district card says when people are tiring of it. Short, sharp measures beat ones left on.
      - **Quarantine takes hold.** Ordering it sends everyone home: the district shows
        *Quarantining…* and the border stays open until they are in (at most 40 seconds).
+     - **Quarantine includes testing and a curfew.** Ordering it lifts both (freeing the test
+       team) and they cannot be ordered alongside it: the card shows them as part of the
+       quarantine. Its testers go door to door, so nobody walks to the test centre, and contact
+       inside is cut as a curfew's. It costs more to run than testing and a curfew together.
      - Each one shows *On* or *Off*, what it costs in trust an in-game hour, and the clock time
        trust will run out (or a quarantine start to leak). A row under it lifts it automatically
        when trust falls to 50%, 25%, 10% or 0%; clicking the rest of the row stops that.
@@ -171,11 +175,15 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      **The army is finite.** It starts with three squads and gains one for each tier reached (and
      one for each Another squad). Response teams, quarantine teams and terminate squads all come
      from it; one standing down comes back, but one overrun (or turned in a quarantine car) is
-     lost for good. The Army tab shows how many are in the field, ready and lost. Beside the menu, on any tab, a list of every squad in the field, what it is
-     doing (clicking anywhere on one selects it and flies there), and its behaviour: **hunt** the dead across its district, **hold** where it stands,
-     or **stand down** back to the command post, freeing its place. Under it, every scientist
-     out: where they are going, how far through sampling, and the samples they carry; clicking
-     one flies there and opens the home they are going to. Each list folds to its heading.
+     lost for good. The Army tab's **Squads: N** (with how many are ready, in the field and lost) opens a list
+     beside the menu: every squad in the field, what it is doing (clicking anywhere on one
+     selects it, flies there and picks out the road it is taking), and its behaviour: **hunt**
+     the dead across its district, **hold** where it stands, or **stand down** back to the
+     command post, freeing its place; then how many are ready. The Cure tab's **Scientists: N**
+     does the same for scientists: where each is going and how far through sampling, then how
+     many are ready at each hospital. Clicking one selects them and draws their whole round:
+     the road they are on, the homes still to call at, and the drive back, fainter. Clicking a
+     hospital draws the rounds of every scientist out from it.
      Opening a home shows the way any scientist or team coming to it is taking. Clicking one of
      the dead on the map selects its district and opens this tab.
    - **Virus**: its mutations and what each does, progress to the next, and the ways in from

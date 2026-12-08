@@ -19,6 +19,8 @@ import { fogEdges } from './edgefog.ts';
 import { linesInto } from '../game/features/transport/queries.ts';
 import type { Pt } from '../map/types.ts';
 import type { Point } from '../game/core/types.ts';
+import type { Scientist } from '../game/features/scientists/types.ts';
+import type { Squad } from '../game/features/squads/types.ts';
 import { TESTING } from '../game/features/testing/config.ts';
 import { NOISE } from '../game/features/noise/config.ts';
 import { Sketch } from './sketch.ts';
@@ -32,6 +34,7 @@ export interface View {
   hospital: number | null;
   home: number | null;
   line: number | null;
+  scientist: number | null;
   /** The district an armed order is aimed at. */
   aim: number | null;
   /** Where an armed siren would sound. */
@@ -217,6 +220,7 @@ export class Renderer {
         marks.ring(end[0], end[1], 7, 0.3, 3 * px, COLOR.squad, 0.9, 24);
       }
       if (view.squads.has(s.id)) {
+        this.drawSquadWay(w, s, overhead, marks, px);
         marks.ring(s.x, s.y, 5, 0.3, 2.5 * px, COLOR.selection, 0.95, 24);
         if (s.hunt === null) marks.segment(s.x, s.y, s.post.x, s.post.y, 0.28, 1.5 * px, COLOR.squad, 0.6);
       }
@@ -225,6 +229,10 @@ export class Renderer {
     if (view.district !== null) this.drawRoutes(w, view.district, marks, px);
     if (view.line !== null) this.drawLine(w, view.line, marks, overhead, px);
     if (view.home !== null) this.drawComing(w, view.home, overhead, marks, px);
+    for (const s of w.scientists.list) {
+      if (s.dead) continue;
+      if (s.id === view.scientist || (view.hospital !== null && s.lab === view.hospital)) this.drawScientistWay(w, s, s.id === view.scientist, overhead, marks, px);
+    }
     // A positive test: a green ring spreading from the home, fading as it goes.
     for (const p of w.testing.positivesAt) {
       const age = (w.t - p.t) / TESTING.markSeconds;
@@ -378,6 +386,41 @@ export class Renderer {
       if (ahead.length > 1) overhead.line(ahead, 0.4, Math.max(2, 4 * px), COLOR.selection, 0.9, false, false);
       marks.ring(v.x, v.y, 14, 0.3, Math.max(2, 4 * px), COLOR.selection, 1, 24);
     }
+  }
+
+  /**
+   * A scientist's whole round: the road they are on, the homes still to call at as hops from door
+   * to door, and the drive back to their hospital, fainter.
+   */
+  private drawScientistWay(w: World, s: Scientist, picked: boolean, overhead: Sketch, marks: Sketch, px: number): void {
+    const width = Math.max(2, (picked ? 5 : 3.5) * px);
+    const leg = (s.route ?? []).slice(s.at).map((p) => [p.x, p.y] as Pt);
+    const here: Pt = [s.x, s.y];
+    if (s.phase === 'back') {
+      const pts: Pt[] = [here, ...leg];
+      if (pts.length > 1) overhead.line(pts, 0.45, width, COLOR.scientist, 0.9, false, false);
+    } else {
+      const calls = s.stops.slice(s.stop).map((id) => [w.city.homes[id].x, w.city.homes[id].y] as Pt);
+      const out: Pt[] = [here, ...(s.phase === 'out' ? leg : []), ...calls.slice(s.phase === 'out' && leg.length ? 1 : 0)];
+      if (out.length > 1) overhead.line(out, 0.45, width, COLOR.scientist, 1, false, false);
+      for (const [x, y] of calls) marks.ring(x, y, 7, 0.3, 2.5 * px, COLOR.scientist, 0.95, 20);
+      const last = out[out.length - 1];
+      overhead.line([last, [s.base.x, s.base.y]], 0.45, Math.max(1.5, 2 * px), COLOR.scientist, 0.45, false, false);
+    }
+    marks.ring(s.base.x, s.base.y, 9, 0.3, 2.5 * px, COLOR.scientist, 0.7, 24);
+    marks.ring(s.x, s.y, picked ? 8 : 5, 0.3, 2.5 * px, picked ? COLOR.selection : COLOR.scientist, 0.95, 24);
+  }
+
+  /** A picked squad's road ahead, brighter than the others'. */
+  private drawSquadWay(w: World, s: Squad, overhead: Sketch, marks: Sketch, px: number): void {
+    const pts: Pt[] = [[s.x, s.y]];
+    if (s.transit && s.route) for (let k = s.at; k < s.route.length; k++) pts.push([s.route[k].x, s.route[k].y]);
+    else if (s.transit && s.path) for (let k = s.pathAt; k < s.path.length; k++) pts.push([w.grid.centreX(s.path[k]), w.grid.centreY(s.path[k])]);
+    else if (s.hunt === null && (s.post.x !== s.x || s.post.y !== s.y)) pts.push([s.post.x, s.post.y]);
+    if (pts.length < 2) return;
+    overhead.line(pts, 0.46, Math.max(2.5, 5 * px), COLOR.selection, 0.9, false, false);
+    const end = pts[pts.length - 1];
+    marks.ring(end[0], end[1], 9, 0.3, 3 * px, COLOR.selection, 0.95, 24);
   }
 
   /** Whoever is on their way to the selected home: a scientist's ambulance, a squad's drive. */
