@@ -1,11 +1,11 @@
 import type { World } from '../../game/core/world.ts';
 import type { GameEvent, Severity } from '../../game/core/events.ts';
 import { esc } from '../dom.ts';
+import { virusIdentified } from '../../game/features/cure/queries.ts';
 
 const SHOW_MS = 5000;
 /** With more waiting behind it, an alert makes way sooner. */
 const BUSY_MS = 3200;
-const NEWS_MS = 10000;
 /** An incident stays up a good while for its answer, or until it settles; the log keeps it. */
 const INCIDENT_MS = 15000;
 /** A digest lists this many of its alerts; the rest are in the log. */
@@ -21,7 +21,6 @@ interface Alert {
   x?: number;
   y?: number;
   district?: number;
-  news: boolean;
   /** It carries a button to act on: such alerts are never folded together. */
   action: boolean;
   /** The incident it asks about. */
@@ -29,7 +28,7 @@ interface Alert {
 }
 
 /**
- * Danger and good news as one card at a time at the top of the screen; everything else stays in
+ * Danger and good tidings as one card at a time at the top of the screen; everything else stays in
  * the log. The rest wait their turn, danger first, and alerts alike that ask nothing of you fold
  * into one digest while they wait.
  */
@@ -83,9 +82,12 @@ export class Toasts {
 
   /** Whether an incident still waits for an answer; set by the game each frame. */
   open: (id: number) => boolean = () => true;
+  /** Whether there is a test to screen with yet. */
+  private canScreen = false;
 
   update(w: World): void {
     this.open = (id) => w.measures.incidents.some((i) => i.id === id);
+    this.canScreen = virusIdentified(w);
     // Before the run begins, the briefing over the first cases says it all.
     if (w.status === 'briefing') {
       this.seen = w.events.latestSeq;
@@ -110,10 +112,9 @@ export class Toasts {
       this.districtAt.set(district, performance.now());
       if (district >= 0) text = `The dead are breaking into homes in ${w.city.districts[district].name}`;
     }
-    const news = e.kind === 'hospitals' && e.severity === 'good';
     const action = (e.kind === 'breach' && e.district !== undefined) || e.kind === 'boarding' || e.kind === 'incident';
-    if (!news && !action) {
-      const alike = this.queue.find((a) => !a.news && !a.action && a.kind === e.kind && a.severity === e.severity);
+    if (!action) {
+      const alike = this.queue.find((a) => !a.action && a.kind === e.kind && a.severity === e.severity);
       if (alike) {
         alike.texts.push(text);
         // The digest takes you to the latest of them.
@@ -121,9 +122,9 @@ export class Toasts {
         return;
       }
     }
-    const alert: Alert = { kind: e.kind, severity: e.severity, texts: [text], x: e.x, y: e.y, district: e.district, news, action, ref: e.ref };
+    const alert: Alert = { kind: e.kind, severity: e.severity, texts: [text], x: e.x, y: e.y, district: e.district, action, ref: e.ref };
     // Danger goes ahead of anything less pressing still waiting.
-    const behind = e.severity === 'danger' || news ? this.queue.findIndex((a) => a.severity !== 'danger' && !a.news) : -1;
+    const behind = e.severity === 'danger' ? this.queue.findIndex((a) => a.severity !== 'danger') : -1;
     if (behind >= 0) this.queue.splice(behind, 0, alert);
     else this.queue.push(alert);
   }
@@ -135,16 +136,15 @@ export class Toasts {
     this.root.replaceChildren();
     if (!this.showing) return;
     const a = this.showing;
-    this.until = performance.now() + (a.news ? NEWS_MS : a.kind === 'incident' ? INCIDENT_MS : this.queue.length > 0 ? BUSY_MS : SHOW_MS);
+    this.until = performance.now() + (a.kind === 'incident' ? INCIDENT_MS : this.queue.length > 0 ? BUSY_MS : SHOW_MS);
     const card = document.createElement('div');
-    card.className = `toast ${a.news ? 'news' : a.severity}`;
+    card.className = `toast ${a.severity}`;
     const more = this.queue.length > 0 ? `<em class="queued" data-tip="Alerts waiting">+${this.queue.length}</em>` : '';
     const close = `<button class="dismiss" data-dismiss aria-label="Next alert">×</button>`;
-    if (a.news) card.innerHTML = newspaper(a.texts[0]);
-    else if (a.kind === 'incident') {
+    if (a.kind === 'incident') {
       const supplies = a.texts[0].includes('Send supplies');
       card.innerHTML = `<span>${esc(a.texts[0])}</span><button data-answer="act">${supplies ? 'Send supplies' : 'Break it up'}</button><button data-answer="leave">${supplies ? 'Let them manage' : 'Let it be'}</button>${more}${close}`;
-    } else if (a.texts.length === 1) card.innerHTML = `<span>${esc(a.texts[0])}</span>${a.kind === 'boarding' ? `<button data-screen>Screen it</button>${a.texts[0].includes('visibly sick') ? '<button data-hold>Hold the sick</button>' : ''}` : a.action ? '<button data-send>Send a team by car</button>' : ''}${more}${close}`;
+    } else if (a.texts.length === 1) card.innerHTML = `<span>${esc(a.texts[0])}</span>${a.kind === 'boarding' ? `${this.canScreen ? '<button data-screen>Screen it</button>' : ''}${a.texts[0].includes('visibly sick') ? '<button data-hold>Hold the sick</button>' : ''}` : a.action ? '<button data-send>Send a team by car</button>' : ''}${more}${close}`;
     else {
       const latest = a.texts.slice(-DIGEST_LINES).reverse();
       const rest = a.texts.length - latest.length;
@@ -155,15 +155,8 @@ export class Toasts {
 }
 
 function shown(e: GameEvent): boolean {
-  // Mutations are called out under the top bar's mutations readout instead.
-  if (e.kind === 'virus') return false;
-  return e.severity === 'danger' || e.severity === 'good' || ['incident', 'measure', 'breach', 'squad', 'breakout', 'scientist', 'test', 'hospitals', 'station'].includes(e.kind);
+  // Mutations and the first samples are called out under their readouts on the top bar instead.
+  if (e.kind === 'virus' || e.kind === 'hospitals') return false;
+  return e.severity === 'danger' || e.severity === 'good' || ['incident', 'measure', 'breach', 'squad', 'breakout', 'scientist', 'test', 'station'].includes(e.kind);
 }
 
-/** The first sentence as the headline, the rest beneath it. */
-function newspaper(text: string): string {
-  const cut = text.indexOf('. ');
-  const head = cut < 0 ? text : text.slice(0, cut);
-  const rest = cut < 0 ? '' : text.slice(cut + 2);
-  return `<span class="masthead">The Courier · Special edition</span><b class="headline">${esc(head)}</b>${rest ? `<span class="standfirst">${esc(rest)}</span>` : ''}`;
-}

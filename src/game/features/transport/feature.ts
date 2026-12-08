@@ -13,7 +13,7 @@ import { closedByQuarantine, isStationShut, knownCases } from './queries.ts';
 import { testTeamsFree } from '../measures/queries.ts';
 import type { Line, Load, Passenger, Station, StationMode, Vehicle, VehicleKind } from './types.ts';
 import type { Illness } from '../city/types.ts';
-import { cureMod } from '../cure/queries.ts';
+import { cureMod, virusIdentified } from '../cure/queries.ts';
 
 /**
  * People and traffic, in a plain visual language: on foot within their own district; by car between
@@ -456,7 +456,7 @@ export function screenDeparture(w: World, id: number): boolean {
   const spec = TRANSPORT.stations;
   const s = w.transport.stations[id];
   const line = w.transport.lines[id];
-  if (!s?.boarding || s.screened) return false;
+  if (!s?.boarding || s.screened || !virusIdentified(w)) return false;
   if (testTeamsFree(w) === 0) {
     w.note('station', 'Every test team is busy: lift testing somewhere to free one');
     return false;

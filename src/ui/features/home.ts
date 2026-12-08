@@ -12,7 +12,7 @@ import { scientistFor, scientistNearby, scientistsLeft, scientistsReady, wasSamp
 import { nearestHospital } from '../../game/features/wards/api.ts';
 import { WARDS } from '../../game/features/wards/config.ts';
 import { wardTeamFor } from '../../game/features/wards/queries.ts';
-import { esc, pinAbove, render, scrolling } from '../dom.ts';
+import { esc, fact, pinAbove, render, scrolling } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
 const REFRESH_MS = 200;
@@ -83,11 +83,8 @@ export class HomePanel {
     const longest = sick ? Math.max(...h.ill.map((i) => w.t - i.since)) : h.suspect ? w.t : 0;
     // Nobody turns before the grace period ends, whatever their own clock says.
     const soonest = sick ? Math.max(Math.min(...h.ill.map((i) => i.turnsAt)), INFECTION.graceSeconds) - w.t : 0;
-    const turns = !sick && !h.suspect
-      ? '<span class="muted">Nobody sick now</span>'
-      : sick && knowsTurning(w)
-        ? `<b class="${soonest < 20 ? 'danger' : 'warn'}">First in ~${duration(soonest)}</b>`
-        : `<span class="muted">Unknown: the labs need to study more samples (${Math.floor(w.cure.studied)} of ${CURE.knowTurningAfter})</span>`;
+    const turns = !sick && !h.suspect ? '–' : sick && knowsTurning(w) ? `~${duration(soonest)}` : '?';
+    const turnsTip = turns === '?' ? `Unknown until the labs have studied more samples (${Math.floor(w.cure.studied)} of ${CURE.knowTurningAfter})` : 'When the first of them turns';
     const gone = h.breached || people === 0;
     const trustCost = (share: number) => `<small class="trust-cost">Authority in ${esc(d.name)} −${Math.round(share * 100)}%</small>`;
     const team = wardTeamFor(w, h);
@@ -116,15 +113,15 @@ export class HomePanel {
       actions = this.scientist(h, gone);
     }
     const title = confirmed ? 'A sick household' : isKnownCase(h) ? 'A traced household' : 'An unwell household';
+    const ill = sick || h.suspect ? ` · ill ${duration(longest)}` : '';
     return `<header><h2>${title}</h2><button class="close" data-close aria-label="Close">×</button></header>
-      <p class="muted">${esc(capital(w.places.describe(h.x, h.y)))}, ${esc(d.name)}</p>
-      <dl>
-        <dt>Confirmed sick</dt><dd class="${confirmed ? 'confirmed' : ''}">${confirmed}</dd>
-        <dt>Unwell, untested</dt><dd class="${unwell ? 'unwell' : ''}">${unwell}</dd>
-        <dt>Living here</dt><dd>${people}</dd>
-        <dt>Sick for</dt><dd>${sick || h.suspect ? duration(longest) : '–'}</dd>
-        <dt>Turns</dt><dd>${turns}</dd>
-      </dl>
+      <p class="sub">${esc(capital(w.places.describe(h.x, h.y)))}, ${esc(d.name)}${ill}</p>
+      <div class="facts">
+        ${fact(confirmed, 'Sick', 'confirmed', 'Confirmed cases')}
+        ${fact(unwell, 'Unwell', 'unwell', 'Showing symptoms nobody has confirmed')}
+        ${fact(people, 'Living here', 'plain')}
+        ${fact(turns, 'Turns in', turns === '?' ? 'plain' : soonest < 20 ? 'confirmed' : 'unwell', turnsTip)}
+      </div>
       <div class="measures one">
         ${actions}
       </div>`;

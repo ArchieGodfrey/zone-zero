@@ -2,7 +2,7 @@ import type { Sim } from '../../game/sim.ts';
 import { peopleIn } from '../../game/features/city/queries.ts';
 import type { District } from '../../game/features/city/types.ts';
 import { CURE } from '../../game/features/cure/config.ts';
-import { isCured } from '../../game/features/cure/queries.ts';
+import { isCured, virusIdentified } from '../../game/features/cure/queries.ts';
 import { isClear, reported } from '../../game/features/infection/queries.ts';
 import { knownCases, outAndAbout } from '../../game/features/transport/queries.ts';
 import { TRANSPORT } from '../../game/features/transport/config.ts';
@@ -12,7 +12,7 @@ import { isUnlocked, squadsReady } from '../../game/features/squads/queries.ts';
 import type { MeasureId } from '../../game/features/measures/types.ts';
 import { isQueued } from '../../game/features/dispatch/queries.ts';
 import { jobButtons, onJobClick } from './jobs.ts';
-import { esc, percent, render } from '../dom.ts';
+import { esc, fact, percent, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
 const REFRESH_MS = 200;
@@ -22,7 +22,7 @@ const NARROW_PX = 760;
 /** Authority a second, as a whole number a minute. */
 const perMinute = (perSecond: number) => `${Math.round(perSecond * 60)}`;
 
-const STANDING: MeasureId[] = ['testing', 'curfew', 'quarantine'];
+const STANDING: MeasureId[] = ['curfew', 'testing', 'quarantine'];
 
 /**
  * The district panel: what is known about the selected district and how far its people trust
@@ -35,6 +35,10 @@ export class DistrictPanel {
   private refreshedAt = 0;
   /** Folded to a tab on the right edge: it stays folded as other districts are picked. */
   private minimised = false;
+  /** Whether the command menu is open: on a narrow screen there is room for it or this card. */
+  menuOpen: () => boolean = () => false;
+  /** Opening this card on a narrow screen folds the menu away. */
+  onOpen: () => void = () => {};
 
   constructor(root: HTMLElement, sim: Sim, selection: Selection) {
     this.root = root;
@@ -51,11 +55,13 @@ export class DistrictPanel {
       const d = b.dataset;
       if (d.all) sim.apply({ kind: 'measure-all', measure: d.all as MeasureId, on: d.on === '1' });
       if (d.measure) sim.apply({ kind: 'measure', district, measure: d.measure as MeasureId, on: d.on === '1' });
-      if (d.close !== undefined) selection.clear();
       if (d.minimise !== undefined) {
         // Opening the tab on a narrow screen puts the other card away.
         if (this.minimised || window.innerWidth > NARROW_PX) this.minimised = !this.minimised;
-        if (window.innerWidth <= NARROW_PX && !this.minimised) Object.assign(selection, { home: null, hospital: null, line: null });
+        if (window.innerWidth <= NARROW_PX && !this.minimised) {
+          Object.assign(selection, { home: null, hospital: null, line: null });
+          this.onOpen();
+        }
       }
       this.refreshedAt = 0;
     });
@@ -69,9 +75,9 @@ export class DistrictPanel {
     if (now - this.refreshedAt < REFRESH_MS) return;
     this.refreshedAt = now;
     const d = this.sim.world.city.districts[id];
-    // On a narrow screen a home, hospital or station card takes the room: this one folds to its tab meanwhile.
+    // On a narrow screen the menu, or a home, hospital or station card, takes the room: this one folds to its tab meanwhile.
     const s = this.selection;
-    const folded = this.minimised || (window.innerWidth <= NARROW_PX && (s.home !== null || s.hospital !== null || s.line !== null));
+    const folded = this.minimised || (window.innerWidth <= NARROW_PX && (s.home !== null || s.hospital !== null || s.line !== null || this.menuOpen()));
     this.root.classList.toggle('minimised', folded);
     if (folded) {
       const r = reported(this.sim.world, d);
@@ -90,20 +96,28 @@ export class DistrictPanel {
     const infection = isCured(w, d)
       ? '<b class="good">Cured</b>'
       : r.share === null
-        ? '<span class="muted">Untested: hidden cases unknown</span>'
-        : `<b class="${r.share > CURE.controlBelow ? 'danger' : 'good'}">${percent(r.share)} infected</b> <span class="muted">(tested)</span>`;
-    return `<header><h2>${esc(d.name)}</h2><span class="head-buttons"><button class="close" data-minimise aria-label="Fold away to the right" data-tip="Fold away to the right">▸</button><button class="close" data-close aria-label="Close">×</button></span></header>
-      <dl>
-        <dt>Confirmed sick</dt><dd class="${r.sick ? 'confirmed' : ''}" data-tip="Known cases: testing isolates them when they come in">${r.sick}</dd>
-        <dt>Unwell, untested</dt><dd class="${r.unwell ? 'unwell' : ''}" data-tip="Showing symptoms nobody has confirmed: testing will">${r.unwell}</dd>
-        <dt>Turned so far</dt><dd class="${r.turned ? 'danger' : ''}">${r.turned}</dd>
-        <dt>Infection</dt><dd>${infection}</dd>
-        <dt>People</dt><dd>${(p.healthy + p.infected + p.sick).toLocaleString()}</dd>
-        <dt>Authority</dt><dd><span class="bar ${m.trust < MEASURES.unrestBelow ? 'danger' : ''}"><i style="width:${percent(m.trust)}"></i></span> ${percent(m.trust)}</dd>
-        ${this.earnings(d)}
-      </dl>
+        ? 'Untested: hidden cases unknown'
+        : `<b class="${r.share > CURE.controlBelow ? 'danger' : 'good'}">${percent(r.share)} infected</b> (tested)`;
+    const people = (p.healthy + p.infected + p.sick).toLocaleString();
+    return `<header><h2>${esc(d.name)}</h2><button class="close" data-minimise aria-label="Fold away to the right" data-tip="Fold away to the right">−</button></header>
+      <p class="sub">${people} people · ${infection}</p>
+      <div class="facts">
+        ${fact(r.sick, 'Sick', 'confirmed', 'Confirmed cases: testing isolates them when they come in')}
+        ${fact(r.unwell, 'Unwell', 'unwell', 'Showing symptoms nobody has confirmed: testing will')}
+        ${fact(r.turned, 'Turned', 'confirmed', 'Turned into the dead so far')}
+      </div>
+      ${this.authority(d, m.trust)}
       <h3>Standing measures</h3>
       ${this.standing(d)}`;
+  }
+
+  /** The district's one bar, and what it earns because of it. */
+  private authority(d: District, trust: number): string {
+    const w = this.sim.world;
+    const kept = incomeKept(w, d);
+    const lost = kept < 0.999 ? ` · ${percent(1 - kept)} lost to measures` : '';
+    return `<div class="meter" data-tip="At none, people panic and flee"><span>Authority</span><span class="bar ${trust < MEASURES.unrestBelow ? 'danger' : ''}"><i style="width:${percent(trust)}"></i></span><b>${percent(trust)}</b></div>
+      <p class="sub" data-tip="Funds a minute: by its people, times your authority there, less what its measures cut">Earns +${perMinute(districtIncome(w, d))}/min${lost}</p>`;
   }
 
   private standing(d: District): string {
@@ -117,6 +131,9 @@ export class DistrictPanel {
       if (coveredByQuarantine(w, d, id)) {
         const part = id === 'testing' ? 'Testers go door to door under the quarantine, without a test team' : 'The quarantine\'s squads keep everyone in: contact is cut as a curfew would';
         return `<button class="measure wide covered" disabled><b>${spec.name}</b><span>${part}.</span><em>In the quarantine</em></button>`;
+      }
+      if (id === 'testing' && !virusIdentified(w)) {
+        return `<button class="measure wide covered" disabled><b>${spec.name} 🔒</b><span>Nothing to test for yet: the first samples back from a sick home identify the virus.</span><em>Locked</em></button>`;
       }
       const start = startCost(w, d, id);
       const squads = squadsFor(w, d);
@@ -142,14 +159,6 @@ export class DistrictPanel {
       <p class="hint">Each measure costs authority once when ordered, and cuts what the district earns while it runs. Lift one to free its team or squads for somewhere worse. If authority runs out, people panic and flee.</p>`;
   }
 
-  /** What the district earns now, the city's income being every district's together. */
-  private earnings(d: District): string {
-    const w = this.sim.world;
-    const kept = incomeKept(w, d);
-    const why = kept < 0.999 ? ` <span class="muted">(${percent(1 - kept)} lost to measures)</span>` : '';
-    return `<dt>Earns</dt><dd data-tip="Funds a minute: by its people, times your authority there, less what its measures cut">+${perMinute(districtIncome(w, d))}/min${why}</dd>`;
-  }
-
   /** What the district's state suggests, for the standing measures. */
   private advice(d: District): string {
     const w = this.sim.world;
@@ -165,3 +174,4 @@ export class DistrictPanel {
     return out.join('');
   }
 }
+

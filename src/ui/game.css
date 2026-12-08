@@ -301,40 +301,6 @@ body:not(.playing) .district-labels {
 .toast.warn {
   border-left-color: var(--warn);
 }
-.toast.news {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
-  padding: 6px 14px 10px;
-  background: #ece6d8;
-  color: #1a1a1a;
-  border: none;
-  border-top: 3px double #1a1a1a;
-  border-radius: 2px;
-  font-family: Georgia, 'Times New Roman', serif;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-}
-.toast.news .masthead {
-  padding-bottom: 3px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.35);
-  font-size: 10px;
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
-  text-align: center;
-  color: #555;
-}
-.toast.news .headline {
-  font-size: 19px;
-  line-height: 1.15;
-  text-align: center;
-}
-.toast.news .standfirst {
-  font-size: 13px;
-  font-style: italic;
-  text-align: center;
-  color: #333;
-}
-
 .panel .advice {
   margin: 10px 0 4px;
   padding: 8px 10px;
@@ -832,13 +798,16 @@ body:not(.playing) .district-labels {
   padding-left: 8px;
 }
 
-/* Beside the Army tab: the squads in the field. */
+/* Beside the menu: a tab's units or its tree, clear of the stats along the top. */
 .panel.command-side {
-  top: 10px;
+  top: 76px;
   left: 358px;
   right: auto;
   width: 250px;
   max-height: calc(100vh - 160px);
+}
+.panel.command-side.tree-side {
+  width: 360px;
 }
 .panel.command-side[hidden] {
   display: none;
@@ -1431,4 +1400,267 @@ body:not(.playing) .district-labels {
 }
 .queued-card {
   border-style: dashed;
+}
+
+/* --- Cards at a glance: a line under the title, figures as tiles, the authority bar --- */
+.panel .sub {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.panel .sub + .facts {
+  margin-top: 10px;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.fact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 2px 5px;
+  background: var(--raised);
+  border-top: 2px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+.fact b {
+  font: 700 20px/1.1 var(--font-display);
+}
+.fact span {
+  font: 600 10px var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.fact.confirmed {
+  border-top-color: var(--danger);
+}
+.fact.confirmed b {
+  color: var(--danger);
+}
+.fact.unwell {
+  border-top-color: var(--warn);
+}
+.fact.unwell b {
+  color: var(--warn);
+}
+.fact.none b {
+  color: var(--faint);
+}
+.meter {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.meter .bar {
+  width: auto;
+  height: 8px;
+}
+.meter b {
+  color: var(--text);
+}
+.meter + .sub {
+  margin-top: 2px;
+}
+.mutation-callout.good {
+  border-color: var(--good);
+}
+.mutation-callout.good::before {
+  border-bottom-color: var(--good);
+}
+.mutation-callout.good .kicker {
+  color: var(--good);
+}
+
+/* A tab's tree beside the menu: tiers down a line, options side by side, the cost along each foot. */
+.tree {
+  display: flex;
+  flex-direction: column;
+}
+.tree .tier {
+  position: relative;
+  padding: 0 0 14px 14px;
+  border-left: 2px solid var(--border-strong);
+  margin-left: 8px;
+}
+.tree .tier:last-child {
+  padding-bottom: 0;
+}
+.tree .tier.done {
+  border-left-color: var(--good);
+}
+.tree .tier.now {
+  border-left-color: var(--accent);
+}
+.tree .tier header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px -25px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.tree .tier header em {
+  min-width: 20px;
+  padding: 2px 4px;
+  font: 700 12px var(--font);
+  font-style: normal;
+  text-align: center;
+  color: var(--faint);
+  background: var(--panel-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+}
+.tree .tier.done header em {
+  color: var(--good);
+  border-color: var(--good);
+}
+.tree .tier.now header em {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.tree-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.tree-row.choice {
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+.tree-row .or {
+  font: 700 11px var(--font);
+  font-style: normal;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.game-ui .node {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 3px;
+  padding: 8px 8px 0;
+  text-align: left;
+  overflow: hidden;
+}
+.node b {
+  font: 600 13px var(--font);
+}
+.node span {
+  flex: 1;
+  font: 500 11px var(--font);
+  color: var(--muted);
+}
+.node em {
+  margin: 4px -8px 0;
+  padding: 4px 0;
+  font: 700 12px var(--font);
+  font-style: normal;
+  text-align: center;
+  color: var(--accent);
+  border-top: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+}
+.game-ui .node.open {
+  border-color: var(--accent);
+}
+.game-ui .node.taken,
+.game-ui .node.owned {
+  border-color: var(--good);
+  background: rgba(127, 211, 154, 0.08);
+  opacity: 1;
+}
+.node.taken em,
+.node.owned em {
+  color: var(--good);
+}
+.game-ui .node.lost {
+  opacity: 0.4;
+}
+.node.lost em,
+.node.locked em {
+  color: var(--faint);
+}
+.node.short em {
+  color: var(--danger);
+}
+
+/* The Army tab with no district picked: every district, to pick one. */
+.district-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.game-ui .district-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 10px;
+  text-align: left;
+}
+.district-row > span:first-child {
+  font: 600 13px var(--font);
+}
+.district-row .bar {
+  width: 56px;
+}
+.district-row .flag,
+.facts .flag {
+  font: 700 11px var(--font);
+  font-style: normal;
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 9px;
+  text-align: center;
+  color: #0e100f;
+}
+.district-row .flag.unwell {
+  background: #6cff5a;
+}
+.district-row .flag.confirmed {
+  background: #ff4a3a;
+}
+.game-ui .back {
+  margin: 10px 0 0;
+  padding: 5px 10px;
+  font: 600 12px var(--font);
+}
+.district-row .flags {
+  display: flex;
+  gap: 3px;
+}
+@media (max-width: 760px) {
+  .panel.command-side.tree-side {
+    width: auto;
+  }
+}
+.tree .tier header {
+  justify-content: flex-start;
+}
+.game-ui .node:disabled {
+  opacity: 0.8;
+}
+.game-ui .node.locked:disabled {
+  opacity: 0.55;
+}
+.game-ui .node.lost:disabled {
+  opacity: 0.35;
+}
+.game-ui .node.taken:disabled,
+.game-ui .node.owned:disabled {
+  opacity: 1;
 }

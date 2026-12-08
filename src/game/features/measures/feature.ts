@@ -14,6 +14,7 @@ import { spendFunds } from './api.ts';
 import { MEASURES } from './config.ts';
 import { barricadeCells, barricadeCost, evacueesLeft, fortifyTrust, isCutOff } from './queries.ts';
 import { makeNoise } from '../noise/api.ts';
+import { virusIdentified } from '../cure/queries.ts';
 import type { Incident, IncidentAnswer, MeasureId, Strike, TeamId } from './types.ts';
 
 /**
@@ -94,6 +95,10 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean, us
   }
   if (coveredByQuarantine(w, d, id)) {
     w.note('measure', `${d.name} is quarantined: ${spec.name.toLowerCase()} is already part of it`);
+    return false;
+  }
+  if (id === 'testing' && !virusIdentified(w)) {
+    w.note('measure', 'Nothing to test for yet: the first samples will identify the virus');
     return false;
   }
   if (id === 'testing' && testTeamsFree(w) === 0) {

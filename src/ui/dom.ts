@@ -62,3 +62,9 @@ export function pinAbove(card: HTMLElement, x: number, y: number): void {
   card.style.setProperty('--pointer-x', `${Math.max(16, Math.min(w - 16, x - left))}px`);
   card.classList.toggle('below', top > y - h - PIN_GAP_PX + 1);
 }
+
+/** One figure as a tile: coloured when there is any of it. */
+export function fact(value: number | string, label: string, tone: string, tip = ''): string {
+  const none = value === 0 || value === '–';
+  return `<div class="fact ${none ? 'none' : tone}" ${tip ? `data-tip="${esc(tip)}"` : ''}><b>${value}</b><span>${label}</span></div>`;
+}

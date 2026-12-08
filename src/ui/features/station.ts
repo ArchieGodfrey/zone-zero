@@ -1,5 +1,5 @@
 import type { Sim } from '../../game/sim.ts';
-import { cureMod } from '../../game/features/cure/queries.ts';
+import { cureMod, virusIdentified } from '../../game/features/cure/queries.ts';
 import { reported } from '../../game/features/infection/queries.ts';
 import { TRANSPORT } from '../../game/features/transport/config.ts';
 import { catchment, closedByQuarantine, isStationShut, nextDeparture } from '../../game/features/transport/queries.ts';
@@ -75,7 +75,9 @@ export class StationCard {
     const free = testTeamsFree(w);
     const hidden = Math.round(Math.min(1, spec.screenHidden * cureMod(w, 'screening')) * 100);
     const screen = s.boarding
-      ? s.screened
+      ? !virusIdentified(w)
+        ? `<button class="measure wide covered" disabled><b>Screen this departure 🔒</b><span>Nothing to test for yet: the first samples back from a sick home identify the virus.</span><em>Locked</em></button>`
+        : s.screened
         ? `<button class="measure wide pressed" disabled><b>Being screened</b><span>A test team is checking everyone aboard; it is busy until the ${vehicle(line.kind)} leaves.</span><em>✓</em></button>`
         : `<button class="measure wide ${s.risky ? 'primary-measure' : ''}" data-screen ${free === 0 ? 'disabled' : ''}><b>Screen this departure</b><span>Stops everyone visibly sick and about ${hidden}% of hidden carriers; holds it ${spec.screenSeconds}s.<small class="trust-cost">${free ? `${free} of ${testTeams(w)} test teams free` : 'Every test team is busy'}</small></span><em>1 team</em></button>`
       : '';

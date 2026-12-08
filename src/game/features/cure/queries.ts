@@ -38,3 +38,8 @@ export function cureMod(w: World, id: CureModId): number {
   for (const p of w.cure.picks) if (p) m *= (CURE.breakthroughs[p].mods as Partial<Record<CureModId, number>>)[id] ?? 1;
   return m;
 }
+
+/** The first samples identify the virus: until then there is nothing to test for. */
+export function virusIdentified(w: World): boolean {
+  return w.cure.announced;
+}

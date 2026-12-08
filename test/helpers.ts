@@ -3,11 +3,15 @@ import { Sim, TICK } from '../src/game/sim.ts';
 import type { World } from '../src/game/core/world.ts';
 import { gridTown } from './fixtures.ts';
 
-/** A running game on the test town. `quiet` cures patient zero, for tests about something else. */
-export function newSim({ seed = 1, quiet = false, outskirts = false, railway = false } = {}): Sim {
+/**
+ * A running game on the test town. `quiet` cures patient zero, for tests about something else;
+ * `identified` starts with the virus known, as the first samples make it, so testing can be ordered.
+ */
+export function newSim({ seed = 1, quiet = false, outskirts = false, railway = false, identified = true } = {}): Sim {
   const map = gridTown(600, outskirts, railway);
   const sim = new Sim(map, buildGrid(map), seed);
   sim.apply({ kind: 'begin' });
+  sim.world.cure.announced = identified;
   if (quiet) {
     for (const h of sim.world.city.homes) {
       h.infected = 0;

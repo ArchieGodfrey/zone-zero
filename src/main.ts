@@ -94,6 +94,10 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   topBar.onCure = () => command.open('cure');
   topBar.onVirus = () => command.open('virus');
   command.onFly = (x, y) => renderer.flyTo(x, y);
+  command.onDistrict = (id) => renderer.flyTo(w.city.districts[id].x, w.city.districts[id].y);
+  command.onAllDistricts = () => renderer.fit();
+  district.menuOpen = () => command.isOpen;
+  district.onOpen = () => command.fold();
   command.onSquad = (id) => {
     selection.selectSquads([id]);
     const s = w.squads.list.find((q) => q.id === id);

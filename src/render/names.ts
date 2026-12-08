@@ -14,7 +14,7 @@ const CHIP_PX = [64, 150] as const;
 /** On screen, a district with something going on gets its full sign once it is this wide; a quiet one shows its name once it is this wide. */
 const FULL_FROM_PX = 200;
 const NAME_FROM_PX = 110;
-/** Smaller than this on screen, a district shows no name at all unless it is sealed, picked or hovered: its bubbles say more. */
+/** Smaller than this on screen, a district shows no name at all unless it is sealed or hovered: its bubbles say more. */
 const ANY_FROM_PX = 80;
 /** Signs overlapping more than this share of the smaller one: the less pressing gives way. */
 const OVERLAP = 0.25;
@@ -42,7 +42,8 @@ type Mode = 'full' | 'chip' | 'hidden';
  * District names as signs standing in the world at each district's middle. How much each shows
  * follows how big its district is on screen: far out, a name chip, and only where something is
  * going on; closer, the full sign with what is known and the district's authority. The selected
- * and hovered district always show in full, and where signs overlap the less pressing gives way.
+ * district's sign gives way to its card; the hovered one always shows, and where signs overlap the
+ * less pressing gives way.
  */
 export class DistrictNames {
   private readonly sprites: Sprite[] = [];
@@ -83,8 +84,8 @@ export class DistrictNames {
       const s = this.signs[k];
       const span = this.spans[k] * zoom;
       const mode: Mode =
-        close || !s ? 'hidden'
-        : s.selected || k === hovered ? 'full'
+        close || !s || s.selected ? 'hidden'
+        : k === hovered ? (span >= FULL_FROM_PX ? 'full' : 'chip')
         : span < ANY_FROM_PX && s.tone !== 'sealed' ? 'hidden'
         : s.active ? (span >= FULL_FROM_PX ? 'full' : 'chip')
         : span >= NAME_FROM_PX ? 'chip' : 'hidden';
@@ -96,7 +97,7 @@ export class DistrictNames {
       const h = (px * (mode === 'full' ? CANVAS_H : CHIP_H)) / CANVAS_W;
       const at = toScreen(sprite.position.x, sprite.position.z);
       const box = { x0: at.x - px / 2, y0: at.y - h / 2, x1: at.x + px / 2, y1: at.y + h / 2 };
-      const pinned = s.selected || k === hovered;
+      const pinned = k === hovered;
       if (!pinned && placed.some((o) => overlap(o, box) > OVERLAP * Math.min(area(o), area(box)))) {
         sprite.visible = false;
         continue;

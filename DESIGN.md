@@ -120,11 +120,12 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
        for measures, teams and the army's unlocks.
      - **Curfews and quarantines take squads**, from the army: one for every 250 people living
        in the district (most take one or two). They drive there and patrol, fighting the dead they
-       meet. Lose one, stand it down or send it elsewhere, and the measure ends. The top bar shows
+       meet. Lose one, stand it down or send it elsewhere, and the measure ends. The Army tab shows
        squads ready of the army's.
 
      - **Test teams are few:** one for every four districts (at least two; four on a 13-district
-       map), shown in the top bar. Testing a district takes one for as long as it runs, and
+       map), shown on the testing button. Nothing can be tested, nor a departure screened, until
+       the first samples identify the virus. Testing a district takes one for as long as it runs, and
        screening a departure takes one until it leaves, so testing everywhere is not an option:
        teams follow the outbreak.
      - **Testing you can watch.** A test team turns a school, community centre or shop near the middle of
@@ -172,18 +173,22 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    screen the standing spans the top and the menu starts below it. The tabs answer to keys 1, 2, 3; a dot on a tab means something
    there wants you. Each tab has its own currency, earned by doing its job:
    - **Cure** (research, from samples): the cure bar with its milestones. At 10%, 25%, 50% and
-     75% the labs make a **breakthrough** and you pick one of two, shown as a vertical track with
-     the later choices visible ahead: more scientists (twice as many) or rapid diagnosis (hospital
+     75% the labs make a **breakthrough** and you pick one of two, the other gone for good. The
+     tab opens with two lines, **Breakthroughs** and **Scientists: N**, each opening its panel
+     beside the menu; the breakthroughs panel is a tree down a line, each mark's two options side
+     by side with *or* between them and what they wait on along their foot: more scientists (twice as many) or rapid diagnosis (hospital
      tests in half the time); rapid tests or contact tracing; antivirals (the sick take
      longer to turn) or sedation (turning bites fewer housemates); field labs (labs twice as
      fast) or mass production (the cure rolls out twice as fast). Labs are opened from the
      hospitals on the map, not here.
      At 10% research the labs also bring **Field protocol**: free scientists go out to new
      reports by themselves, so the opening's clicking on every `?` gives way as the game goes on.
-   - **Army** (bought with funds): **orders**, aimed like a
-     strategy game's: pick one, the cursor arms and a banner says what a click will do, the
-     district under the cursor lights up, and a click gives the order there (Esc or right-click
-     lets go). **Station a squad** on foot, by car or by helicopter (it hunts the dead there, or
+   - **Army** (bought with funds): two lines, **Unlocks** and **Squads: N**, each opening its
+     panel beside the menu, then **orders**. With no district selected the tab says *Select a
+     district to enforce orders in* over a list of every district, the worst off first; picking
+     one pans to it and selects it, and the tab shows the orders for it, which act on it straight
+     away. *← All districts* goes back to the list and pulls the view right out. The siren alone
+     is aimed: it arms the cursor and a click on the map sounds it (Esc or right-click lets go). **Station a squad** on foot, by car or by helicopter (it hunts the dead there, or
      waits for them); **strike**; **evacuate**, which walks the healthy to shelters elsewhere
      over the next seconds; a **siren**, aimed at a spot rather than a district (see noise,
      below); and **fortify**, the last resort. Fortify barricades the district's whole edge for
@@ -191,9 +196,10 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      stops spreading across it. Whoever is still inside is left to the dead: a break-in there
      has nowhere to flee but the district's own shelters. Authority falls with every person shut
      in, up to 75% at once, never recovers there while the barricades stand, and every other
-     district loses almost a third as much. Aiming it shows the cost, the number trapped and the
+     district loses almost a third as much. Its button shows the cost, the number trapped and the
      authority it will take. Funds buys
-     **unlocks**, in three tiers where taking anything in one opens the next: escorts (every
+     **unlocks**, shown as a tree like the breakthroughs with the price along each foot, in three
+     tiers (take any or all) where taking anything in one opens the next: escorts (every
      scientist goes out with an armed guard that shoots the dead near them and gets them out of
      a break-in alive), body armour, another squad (can be taken again) or **standing orders**
      (known households are taken into quarantine without being asked, while a squad is ready);
@@ -277,7 +283,8 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    - **Or terminate (30), once confirmed:** a squad drives there and clears the house. Everyone
      inside dies, sick or not, and authority in the district falls 25%.
 7. **Research the cure at a hospital.** When the first samples come in, the camera flies right
-   out over the whole city and a newspaper front page (*The Courier*) says so; every hospital has
+   out over the whole city, the cure readout appears on the top bar with a note under it saying the
+   virus is identified, and testing opens up; every hospital has
    a large marker. Once you have picked one (or
    opened a lab), the hospitals without a lab shrink to a small ✚ sign over a highlighted
    building. Clicking a hospital (or its ✚) opens a small card pinned over it asking whether to
@@ -300,7 +307,7 @@ out the district panics. In code, funds are `measures.funds` and a district's au
 out the map stays readable:
   - **Full sign:** the name, what is known there, and its authority as a bar along the foot (green
     from 50%, amber from 30%, red below) with *Authority N%* and what the district earns a minute
-    written across it. The selected district and the one under the mouse always show it; others
+    written across it. The one under the mouse shows it once big enough, a chip before that; others
     with something going on (cases, a measure, a test, authority under 50%) once the district is
     200 px across on screen.
   - **Name chip:** the name, edged amber for cases, red for sealed or green for cured, over a thin
@@ -308,8 +315,9 @@ out the map stays readable:
     are 110 px across.
   - **Nothing**, for a quiet district smaller than that, or any district under 80 px across unless
     it is sealed: on a phone zoomed right out, the bubbles say more.
-  - Where signs overlap, the less pressing gives way: selected, hovered, sealed, cases, then the
-    lowest authority first.
+  - Where signs overlap, the less pressing gives way: hovered, sealed, cases, then the lowest
+    authority first.
+  - The **selected** district shows no sign: its card on the right says it all.
   Authority is district by district: there is no citywide figure.
 
 **The queue.** When a scientist or squads are wanted and none is free, the button gives way to
@@ -332,6 +340,15 @@ carrying whatever they have, past any border but barricades. Only **fortifying**
 holds them; the panic passes once authority is back above 10%.
 
 **At the start** the left menu is folded away, so the city is in view.
+
+**The top bar** shows *lost* once anyone is, funds and income, mutations, and the cure once the
+virus is identified; squads and test teams are on the Army tab and the measure buttons.
+
+**The district card** (right) has only a fold button (−); clicking the district again, or
+empty ground, lets it go. It and the household card read at a glance: a line under the title,
+then the figures as tiles (sick, unwell, turned; on a household, living there and when the
+first turns), then the authority bar with what the district earns. Curfew is the first of its
+measures. On a phone, the district card folds to its tab while the menu is open.
 
 **A mutation** is called out just under the mutations readout in the top bar (its name and what it does) for nine seconds, not as an alert; clicking it, or the readout, opens the Virus tab. The picked district's sign is outlined in
 the accent yellow.

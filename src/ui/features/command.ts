@@ -4,6 +4,7 @@ import { CURE } from '../../game/features/cure/config.ts';
 import { knowsTurning, pendingMilestone, workingLabs } from '../../game/features/cure/queries.ts';
 import type { BreakthroughId } from '../../game/features/cure/types.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
+import { barricadeCost, fortifyTrust, isCutOff } from '../../game/features/measures/queries.ts';
 import type { TeamId } from '../../game/features/measures/types.ts';
 import { ARMY, SQUADS } from '../../game/features/squads/config.ts';
 import { isUnlocked, maxSquads, squadsInField, squadsReady, tierOf, tierOpen, unlockCost } from '../../game/features/squads/queries.ts';
@@ -12,6 +13,7 @@ import type { Behaviour, Squad, UnlockId } from '../../game/features/squads/type
 import { VIRUS } from '../../game/features/virus/config.ts';
 import { mutationProgress } from '../../game/features/virus/queries.ts';
 import { esc, percent, render } from '../dom.ts';
+import { reported } from '../../game/features/infection/queries.ts';
 import { describeJob, jobAt, jobCost, queueOf } from '../../game/features/dispatch/queries.ts';
 import type { Unit } from '../../game/features/dispatch/types.ts';
 import { onJobClick } from './jobs.ts';
@@ -20,6 +22,7 @@ import type { Order, Placement } from '../shell/placement.ts';
 
 const REFRESH_MS = 200;
 export type Tab = 'cure' | 'army' | 'virus';
+type Flyout = 'units' | 'tree';
 const TABS: { id: Tab; name: string; key: string }[] = [
   { id: 'cure', name: 'Cure', key: '1' },
   { id: 'army', name: 'Army', key: '2' },
@@ -44,13 +47,16 @@ export class CommandPanel {
   private tab: Tab = 'cure';
   /** Folded away at the start, so the city is in view; any tab opens it. */
   private collapsed = true;
-  /** Tabs whose units (scientists, squads) are listed beside the menu. */
-  private readonly units = new Set<Tab>();
+  /** What each tab has open beside the menu: its units (scientists, squads), or its tree. */
+  private readonly flyouts = new Map<Tab, Flyout>();
   private refreshedAt = 0;
   private mutationsSeen = 0;
   private mutatedAt = -Infinity;
   onFly: (x: number, y: number) => void = () => {};
   onSquad: (id: number) => void = () => {};
+  /** Picking a district from the Army tab's list; and going back to all of them. */
+  onDistrict: (id: number) => void = () => {};
+  onAllDistricts: () => void = () => {};
 
   private readonly side: HTMLElement;
 
@@ -75,6 +81,15 @@ export class CommandPanel {
     });
   }
 
+  get isOpen(): boolean {
+    return !this.collapsed;
+  }
+
+  fold(): void {
+    this.collapsed = true;
+    this.refreshedAt = 0;
+  }
+
   /** Brings a tab forward, opening the menu if it was folded away. */
   open(tab: Tab): void {
     this.tab = tab;
@@ -87,17 +102,33 @@ export class CommandPanel {
       this.refreshedAt = 0;
       return;
     }
-    const b = (e.target as HTMLElement).closest<HTMLElement>('button, [data-fly], [data-squad], [data-line], [data-scientist]');
+    const b = (e.target as HTMLElement).closest<HTMLElement>('button, [data-fly], [data-squad], [data-line], [data-scientist], [data-district]');
     if (!b || (b as HTMLButtonElement).disabled) return;
     const d = b.dataset;
     const w = this.sim.world;
     if (d.tab) this.tab = d.tab as Tab;
     if (d.open) this.open(d.open as Tab);
     if (d.fold !== undefined) this.collapsed = !this.collapsed;
-    if (d.units) {
-      const t = d.units as Tab;
-      if (this.units.has(t)) this.units.delete(t);
-      else this.units.add(t);
+    if (d.flyout) {
+      const [t, kind] = d.flyout.split(':') as [Tab, Flyout];
+      if (this.flyouts.get(t) === kind) this.flyouts.delete(t);
+      else this.flyouts.set(t, kind);
+    }
+    if (d.order && this.selection.district !== null) {
+      const district = this.selection.district;
+      const [kind, team] = d.order.split(':');
+      if (kind === 'team') {
+        const job = { kind: 'team' as const, district, team: team as TeamId };
+        this.sim.apply(squadsReady(w) === 0 ? { kind: 'queue', job } : job);
+      } else this.sim.apply({ kind: kind as 'strike' | 'evacuate' | 'fortify', district });
+    }
+    if (d.district) {
+      this.selection.selectDistrict(Number(d.district));
+      this.onDistrict(Number(d.district));
+    }
+    if (d.allDistricts !== undefined) {
+      this.selection.clear();
+      this.onAllDistricts();
     }
     if (d.pick) this.sim.apply({ kind: 'breakthrough', id: d.pick as BreakthroughId });
     if (d.unlock) this.sim.apply({ kind: 'unlock', id: d.unlock as UnlockId });
@@ -162,6 +193,7 @@ export class CommandPanel {
     );
     const out = this.flyout();
     this.side.hidden = out === '';
+    this.side.classList.toggle('tree-side', this.flyouts.get(this.tab) === 'tree');
     if (out) render(this.side, out);
   }
 
@@ -170,32 +202,43 @@ export class CommandPanel {
     const st = w.cure;
     const pending = pendingMilestone(w);
     const ticks = CURE.milestones.map((m) => `<i class="tick" style="left:${percent(m.at)}"></i>`).join('');
-    const track = CURE.milestones
+    const taken = st.picks.filter(Boolean).length;
+    const next = CURE.milestones.find((m) => st.research < m.at);
+    const tree = pending >= 0 ? '<b class="warn">A breakthrough to choose</b>' : `${taken} of ${CURE.milestones.length} chosen${next ? ` · next at ${percent(next.at)}` : ''}`;
+    const scientists = `${scientistsReady(w)} ready · ${w.scientists.list.filter((s) => !s.dead).length} out${queueOf(w, 'scientist').length ? ` · <b class="warn">${queueOf(w, 'scientist').length} queued</b>` : ''}${w.scientists.lost ? ` · <b class="danger">${w.scientists.lost} lost</b>` : ''}`;
+    return `${this.toggle('cure', 'tree', 'Breakthroughs', tree)}
+      ${this.toggle('cure', 'units', `Scientists: ${scientistsLeft(w)}`, scientists)}
+      <h3>Research</h3>
+      <div class="cure-bar"><span class="bar"><i style="width:${percent(st.research)}"></i>${ticks}</span><b>${percent(st.research)}</b></div>
+      <p class="muted">${Math.floor(st.samples)} samples waiting · ${workingLabs(w).length} of ${st.labs.length} labs working. Samples come from scientists sent to sick homes, cases testing isolates, and the dead put down.</p>
+      <p class="muted">${st.research >= CURE.fieldProtocolAt ? '<b class="good">Field protocol:</b> free scientists go out to new reports by themselves.' : `At ${percent(CURE.fieldProtocolAt)} research, <b>Field protocol</b>: free scientists go out to new reports by themselves.`}</p>
+      <p class="muted">Turn estimates: ${knowsTurning(w) ? '<b class="good">known</b> (open a sick home to see)' : `${Math.floor(st.studied)} of ${CURE.knowTurningAfter} samples studied`}</p>
+      <p class="hint">More labs study faster: click a hospital on the map to open one.</p>`;
+  }
+
+  /** The breakthroughs: at each mark research reaches, one of two, the other gone for good. */
+  private cureTree(): string {
+    const w = this.sim.world;
+    const st = w.cure;
+    const pending = pendingMilestone(w);
+    const tiers = CURE.milestones
       .map((m, k) => {
         const picked = st.picks[k];
         const reached = st.research >= m.at;
-        const options = m.options as BreakthroughId[];
-        let body: string;
-        if (picked) {
-          const other = options.find((o) => o !== picked) as BreakthroughId;
-          body = `<b>${CURE.breakthroughs[picked].name} ✓</b><span>${esc(CURE.breakthroughs[picked].effect)}</span><span class="faint">Not taken: ${CURE.breakthroughs[other].name}</span>`;
-        } else {
-          const buttons = options
-            .map((o) => `<button class="measure pick" data-pick="${o}" ${reached && k === pending ? '' : 'disabled'}><b>${CURE.breakthroughs[o].name}</b><span>${esc(CURE.breakthroughs[o].effect)}</span></button>`)
-            .join('');
-          body = `${reached ? '<b class="accent">Choose one</b>' : '<span class="faint">Choose one of these when research gets here</span>'}<div class="measures two">${buttons}</div>`;
-        }
-        return `<li class="${picked ? 'done' : reached ? 'now' : ''}"><em>${percent(m.at)}</em><div>${body}</div></li>`;
+        const choosing = reached && k === pending;
+        const [a, b] = (m.options as BreakthroughId[]).map((o) => {
+          const spec = CURE.breakthroughs[o];
+          const state = picked === o ? 'taken' : picked ? 'lost' : choosing ? 'open' : 'locked';
+          const foot = picked === o ? '✓ Chosen' : picked ? 'Not chosen' : choosing ? 'Choose' : `At ${percent(m.at)}`;
+          return `<button class="node ${state}" data-pick="${o}" ${choosing ? '' : 'disabled'}><b>${spec.name}</b><span>${esc(spec.effect)}</span><em>${foot}</em></button>`;
+        });
+        const state = picked ? 'done' : choosing ? 'now' : '';
+        const note = picked ? 'Chosen' : choosing ? '<b class="accent">Reached: choose one</b>' : 'Choose one of the two';
+        return `<section class="tier ${state}"><header><em>${percent(m.at)}</em><span>${note}</span></header><div class="tree-row choice">${a}<i class="or">or</i>${b}</div></section>`;
       })
       .join('');
-    return `<div class="cure-bar"><span class="bar"><i style="width:${percent(st.research)}"></i>${ticks}</span><b>${percent(st.research)}</b></div>
-      <p class="muted">${Math.floor(st.samples)} samples waiting · ${workingLabs(w).length} of ${st.labs.length} labs working. Samples come from scientists sent to sick homes, cases testing isolates, and the dead put down.</p>
-      <p class="muted">${w.cure.research >= CURE.fieldProtocolAt ? '<b class="good">Field protocol:</b> free scientists go out to new reports by themselves.' : `At ${percent(CURE.fieldProtocolAt)} research, <b>Field protocol</b>: free scientists go out to new reports by themselves.`}</p>
-      ${this.unitToggle('cure', 'Scientists', scientistsLeft(w), `${scientistsReady(w)} ready · ${w.scientists.list.filter((s) => !s.dead).length} out${queueOf(w, 'scientist').length ? ` · <b class="warn">${queueOf(w, 'scientist').length} queued</b>` : ''}${w.scientists.lost ? ` · <b class="danger">${w.scientists.lost} lost</b>` : ''}`)}
-      <p class="muted">Turn estimates: ${knowsTurning(w) ? '<b class="good">known</b> (open a sick home to see)' : `${Math.floor(st.studied)} of ${CURE.knowTurningAfter} samples studied`}</p>
-      <h3>Breakthroughs</h3>
-      <ol class="track">${track}<li class="${st.research >= 1 ? 'done' : ''}"><em>100%</em><div><b>The cure</b><span>Rolls out to the worst-hit districts first</span></div></li></ol>
-      <p class="hint">More labs study faster: click a hospital on the map to open one.</p>`;
+    const cured = `<section class="tier ${st.research >= 1 ? 'done' : ''}"><header><em>100%</em><span>The cure</span></header><p class="hint">Rolls out to the worst-hit districts first.</p></section>`;
+    return `${this.heading('cure', 'tree', 'Breakthroughs')}<p class="hint">At each mark research reaches, choose one of two. The other is gone for good.</p><div class="tree">${tiers}${cured}</div>`;
   }
 
   private army(): string {
@@ -203,23 +246,70 @@ export class CommandPanel {
     const auth = w.measures.funds;
     const full = squadsReady(w) === 0;
     const a = MEASURES.actions;
+    const here = this.selection.district === null ? null : w.city.districts[this.selection.district];
+    if (!here) return this.armyFrame(this.districtList());
     const armed = (o: Order) => (this.placement.armed(o) ? 'pressed' : '');
     const teams = TEAMS.map((t) => {
       const spec = MEASURES.teams[t];
       const locked = t === 'heli' && !isUnlocked(w, 'heli');
-      return `<button class="measure ${armed({ kind: 'team', team: t })}" data-arm="team:${t}" ${locked || (!full && auth < spec.cost) ? 'disabled' : ''} data-tip="${esc(spec.blurb)}"><b>${spec.name}</b><span>${locked ? 'Locked' : full ? 'Queue one: sent when a squad is free' : esc(spec.blurb)}</span><em>${locked ? '🔒' : spec.cost}</em></button>`;
+      return `<button class="measure" data-order="team:${t}" ${locked || (!full && auth < spec.cost) ? 'disabled' : ''} data-tip="${esc(spec.blurb)}"><b>${spec.name}</b><span>${locked ? 'Locked' : full ? 'Queue one: sent when a squad is free' : esc(spec.blurb)}</span><em>${locked ? '🔒' : spec.cost}</em></button>`;
     }).join('');
-    const orders = `<h3>Orders</h3>
-      <p class="hint">Pick an order, then click a district on the map (a spot, for a siren).${full ? ' <b class="warn">All squads are in the field: a squad ordered now is queued.</b>' : ''}</p>
+    const walls = barricadeCost(w, here);
+    const walled = walls.cells === 0 || isCutOff(w, here);
+    const shut = fortifyTrust(w, here);
+    const fortifyCost = walled
+      ? 'Already barricaded'
+      : shut.trapped > 0
+        ? `${shut.trapped.toLocaleString()} trapped inside: authority −${percent(shut.here)} here, −${percent(shut.elsewhere)} everywhere else`
+        : 'Nobody inside';
+    const orders = `${full ? '<p class="hint"><b class="warn">All squads are in the field: a squad ordered now is queued.</b></p>' : ''}
       <h4>Station a squad</h4>
-      <p class="hint">It hunts the dead anywhere in the district, and waits for them if there are none yet. You pay for how fast it gets there.</p>
+      <p class="hint">It hunts the dead anywhere in ${esc(here.name)}, and waits for them if there are none yet. You pay for how fast it gets there.</p>
       <div class="measures three">${teams}</div>
       <div class="measures one">
-        <button class="measure wide ${armed({ kind: 'strike' })}" data-arm="strike" ${!isUnlocked(w, 'strike') || auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}${isUnlocked(w, 'strike') ? '' : ' 🔒'}</b><span>${esc(a.strike.blurb)}<small class="trust-cost">Authority −${percent(a.strike.trust)} at once if people die</small></span><em>${a.strike.cost}</em></button>
-        <button class="measure wide ${armed({ kind: 'evacuate' })}" data-arm="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}<small class="trust-cost">Authority −${percent(a.evacuate.trust)} at once</small></span><em>${a.evacuate.cost}</em></button>
-        <button class="measure wide ${armed({ kind: 'siren' })}" data-arm="siren" ${auth < a.siren.cost ? 'disabled' : ''}><b>${a.siren.name}</b><span>${esc(a.siren.blurb)}</span><em>${a.siren.cost}</em></button>
-        <button class="measure wide harsh ${armed({ kind: 'fortify' })}" data-arm="fortify"><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)}<small class="trust-cost">Authority falls hard for everyone shut inside, and a little everywhere</small></span><em>By length</em></button>
+        <button class="measure wide" data-order="strike" ${!isUnlocked(w, 'strike') || auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}${isUnlocked(w, 'strike') ? '' : ' 🔒'}</b><span>${esc(a.strike.blurb)}<small class="trust-cost">Authority −${percent(a.strike.trust)} at once if people die</small></span><em>${a.strike.cost}</em></button>
+        <button class="measure wide" data-order="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}<small class="trust-cost">Authority −${percent(a.evacuate.trust)} at once</small></span><em>${a.evacuate.cost}</em></button>
+        <button class="measure wide ${armed({ kind: 'siren' })}" data-arm="siren" ${auth < a.siren.cost ? 'disabled' : ''}><b>${a.siren.name}</b><span>${esc(a.siren.blurb)}<small class="trust-cost">Then click a spot on the map</small></span><em>${a.siren.cost}</em></button>
+        <button class="measure wide harsh" data-order="fortify" ${walled || auth < walls.cost ? 'disabled' : ''}><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)}<small class="trust-cost">${fortifyCost}</small></span><em>${walled ? '✓' : walls.cost}</em></button>
       </div>`;
+    return this.armyFrame(`<button class="back" data-all-districts>← All districts</button><h3>Orders in ${esc(here.name)}</h3>${orders}`);
+  }
+
+  /** The Army tab around its body: the unlocks and the squads, then orders. */
+  private armyFrame(body: string): string {
+    const w = this.sim.world;
+    const auth = w.measures.funds;
+    const affordable = UNLOCKS.filter((u) => {
+      const c = unlockCost(w, u);
+      return c !== null && tierOpen(w, tierOf(u)) && auth >= c;
+    }).length;
+    const taken = UNLOCKS.filter((u) => isUnlocked(w, u)).length;
+    const tree = `${taken} of ${UNLOCKS.length} taken${affordable ? ` · <b class="accent">${affordable} affordable</b>` : ''}`;
+    const squads = `${squadsReady(w)} ready · ${squadsInField(w)} in the field${queueOf(w, 'squad').length ? ` · <b class="warn">${queueOf(w, 'squad').length} queued</b>` : ''}${w.squads.lost ? ` · <b class="danger">${w.squads.lost} lost</b>` : ''}`;
+    return `${this.toggle('army', 'tree', 'Unlocks', tree)}
+      ${this.toggle('army', 'units', `Squads: ${maxSquads(w)}`, squads)}
+      ${body}`;
+  }
+
+  /** With no district picked: every district, the worst off first, to pick one to give orders in. */
+  private districtList(): string {
+    const w = this.sim.world;
+    const rows = w.city.districts
+      .map((d) => ({ d, r: reported(w, d), m: w.measures.byDistrict[d.id] }))
+      .sort((a, b) => b.r.sick * 3 + b.r.unwell + b.r.turned * 5 - (a.r.sick * 3 + a.r.unwell + a.r.turned * 5) || a.d.name.localeCompare(b.d.name))
+      .map(({ d, r, m }) => {
+        const flags = [r.sick ? `<i class="flag confirmed">${r.sick}</i>` : '', r.unwell ? `<i class="flag unwell">${r.unwell}</i>` : ''].join('');
+        const state = m.quarantine ? 'Quarantined' : m.curfew ? 'Curfew' : m.panicking ? 'Panic' : '';
+        return `<li><button class="district-row" data-district="${d.id}"><span>${esc(d.name)}${state ? ` <small class="muted">· ${state}</small>` : ''}</span><span class="flags">${flags}</span><span class="bar ${m.trust < MEASURES.unrestBelow ? 'danger' : ''}" data-tip="Authority ${percent(m.trust)}"><i style="width:${percent(m.trust)}"></i></span></button></li>`;
+      })
+      .join('');
+    return `<h3>Orders</h3><p class="hint">Select a district to enforce orders in.</p><ul class="district-list">${rows}</ul>`;
+  }
+
+  /** The Army unlocks: bought with funds, as many as you like; anything in a tier opens the next. */
+  private armyTree(): string {
+    const w = this.sim.world;
+    const auth = w.measures.funds;
     const tiers = ARMY.tiers
       .map((tier, k) => {
         const open = tierOpen(w, k);
@@ -229,42 +319,43 @@ export class CommandPanel {
             const cost = unlockCost(w, u);
             const taken = isUnlocked(w, u);
             const repeat = u === 'extraSquad' && taken;
-            const label = cost === null ? '✓ Taken' : !open ? '🔒' : `${cost}${repeat ? ' · again' : ''}`;
-            return `<button class="measure pick ${taken ? 'on' : ''}" data-unlock="${u}" ${cost === null || !open || auth < cost ? 'disabled' : ''}><b>${spec.name}${taken ? ' ✓' : ''}</b><span>${esc(spec.effect)}</span><em>${label}</em></button>`;
+            const state = cost === null ? 'taken' : !open ? 'locked' : auth < cost ? 'short' : 'open';
+            const foot = cost === null ? '✓ Taken' : !open ? `🔒 ${cost}` : `${cost}${repeat ? ' · again' : ''}`;
+            return `<button class="node ${state} ${taken ? 'owned' : ''}" data-unlock="${u}" ${state === 'open' ? '' : 'disabled'}><b>${spec.name}${repeat ? ` ✓` : ''}</b><span>${esc(spec.effect)}</span><em>${foot}</em></button>`;
           })
           .join('');
         const state = (tier as UnlockId[]).some((u) => isUnlocked(w, u)) ? 'done' : open ? 'now' : '';
-        return `<li class="${state}"><em>${['I', 'II', 'III'][k]}</em><div>${open ? '' : '<span class="faint">Take anything in the tier above to open these</span>'}<div class="measures two">${nodes}</div></div></li>`;
+        const note = open ? 'Take any or all' : `Opens when you take anything in tier ${['I', 'II', 'III'][k - 1]}`;
+        return `<section class="tier ${state}"><header><em>${['I', 'II', 'III'][k]}</em><span>${note}</span></header><div class="tree-row">${nodes}</div></section>`;
       })
       .join('');
-    return `${this.unitToggle('army', 'Squads', maxSquads(w), `${squadsReady(w)} ready · ${squadsInField(w)} in the field${queueOf(w, 'squad').length ? ` · <b class="warn">${queueOf(w, 'squad').length} queued</b>` : ''}${w.squads.lost ? ` · <b class="danger">${w.squads.lost} lost</b>` : ''}`)}
-      ${orders}
-      <h3>Unlocks</h3><p class="hint">Bought with funds. Taking anything in a tier opens the next, and brings the army another squad.</p><ol class="track">${tiers}</ol>`;
+    return `${this.heading('army', 'tree', 'Unlocks')}<p class="hint">Bought with funds. Taking anything in a tier opens the next, and brings the army another squad.</p><div class="tree">${tiers}</div>`;
   }
 
-  /** The count of a tab's units, which opens the list of them beside the menu. */
-  private unitToggle(tab: Tab, name: string, count: number, detail: string): string {
-    const open = this.units.has(tab);
-    return `<button class="unit-toggle ${open ? 'open' : ''}" data-units="${tab}" aria-expanded="${open}"><span><b>${name}: ${count}</b><small>${detail}</small></span><em>${open ? '◂ Hide' : 'Show ▸'}</em></button>`;
+  /** A line that opens something beside the menu: the tab's units, or its tree. */
+  private toggle(tab: Tab, kind: Flyout, name: string, detail: string): string {
+    const open = this.flyouts.get(tab) === kind;
+    return `<button class="unit-toggle ${open ? 'open' : ''}" data-flyout="${tab}:${kind}" aria-expanded="${open}"><span><b>${name}</b><small>${detail}</small></span><em>${open ? '◂ Hide' : 'Show ▸'}</em></button>`;
   }
 
-  /** Beside the menu, when asked for: what each of the tab's units is doing. */
+  /** Beside the menu, when asked for: what each of the tab's units is doing, or its tree. */
   private flyout(): string {
-    if (!this.units.has(this.tab)) return '';
-    if (this.tab === 'cure') return this.scientistList();
-    if (this.tab === 'army') return this.squadList();
+    const kind = this.flyouts.get(this.tab);
+    if (!kind) return '';
+    if (this.tab === 'cure') return kind === 'tree' ? this.cureTree() : this.scientistList();
+    if (this.tab === 'army') return kind === 'tree' ? this.armyTree() : this.squadList();
     return '';
   }
 
-  private heading(tab: Tab, title: string): string {
-    return `<button class="list-head open" data-units="${tab}" aria-label="Hide the list"><span>${title}</span><b>×</b></button>`;
+  private heading(tab: Tab, kind: Flyout, title: string): string {
+    return `<button class="list-head open" data-flyout="${tab}:${kind}" aria-label="Hide"><span>${title}</span><b>×</b></button>`;
   }
 
   /** Every scientist: those out, where they are going and how far through sampling; then those ready at each hospital. */
   private scientistList(): string {
     const w = this.sim.world;
     const out = w.scientists.list.filter((s) => !s.dead);
-    const head = this.heading('cure', `Scientists · ${scientistsLeft(w)}`);
+    const head = this.heading('cure', 'units', `Scientists · ${scientistsLeft(w)}`);
     const ready = Object.entries(w.scientists.ready)
       .filter(([, n]) => n > 0)
       .map(([lab, n]) => {
@@ -316,7 +407,7 @@ export class CommandPanel {
     const w = this.sim.world;
     const squads = w.squads.list.filter((s) => !s.dead);
     const max = SQUADS.hp * (isUnlocked(w, 'armour') ? ARMY.armourHp : 1);
-    const head = this.heading('army', `Squads · ${maxSquads(w)}`);
+    const head = this.heading('army', 'units', `Squads · ${maxSquads(w)}`);
     const ready = squadsReady(w) ? `<div class="card squad-card idle-card" data-fly="${w.city.hq.x},${w.city.hq.y}"><div class="card-row"><span class="muted">${squadsReady(w)} ready at the command post</span></div></div>` : '';
     const none = squads.length === 0 ? '<p class="hint">None in the field. Pick an order, then a district.</p>' : '';
     return `${head}${none}${squads

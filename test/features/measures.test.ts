@@ -114,6 +114,16 @@ describe('standing measures', () => {
     assert.ok(w.transport.fled > 0 && people() < before, 'people fled, past the quarantine');
   });
 
+  it('cannot test until the first samples identify the virus', () => {
+    const sim = newSim({ quiet: true, identified: false });
+    const d = sim.world.city.districts[0];
+    assert.equal(sim.apply({ kind: 'measure', district: d.id, measure: 'testing', on: true }), false, 'nothing to test for');
+    sim.world.cure.samples = 1;
+    run(sim, 0.2);
+    assert.ok(sim.world.cure.announced, 'samples identify it');
+    assert.ok(sim.apply({ kind: 'measure', district: d.id, measure: 'testing', on: true }));
+  });
+
   it('test only as many districts as there are test teams', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
