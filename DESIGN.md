@@ -30,8 +30,9 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    bus or train carries it for the first eight minutes); the rest are unwell with something else. Only a scientist's
    samples, tested at the hospital, tell them apart.
 
-   The run opens with the clock stopped, the whole city in view: a briefing is pinned over the
-   middle of the map, and the map can be explored freely until **Begin**, at the bottom in the middle, starts it (the
+   The run opens with the clock stopped, the whole city in view: a short briefing (how many called
+   in sick, then three steps: sample the `?` homes, quarantine confirmed cases, let no carrier
+   leave) is pinned over the middle of the map, and the map can be explored freely until **Begin**, at the bottom in the middle, starts it (the
    speed controls then take its place). It is 8am and the city is already up: people are out
    walking and driving from the first moment, caught partway through their trips. After that, a
    short grace period before anyone can turn gives time to set up.
@@ -50,7 +51,9 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    - **Stations: in and out of the city.** Trains come in along the real railway to a real
      station (out of a tunnel mouth where the track goes underground), or passengers come up out of
      an underground station; cities with too few stations get buses along the main roads from the
-     edge of the map. Each station runs its own timetable (a service every 70–100 s): people get
+     edge of the map. Each station runs its own timetable (a service every 70–100 s), and across the city no more
+     than two services are due within any minute: a third waits its turn (holds and screening
+     can still bunch them). People get
      off (healthy: nobody coming in carries it) and go to the homes near the stop, then 6–12 board
      (fewer under curfew), most from the station's district and the rest from next door. The
      confirmed are isolated and households that called in sick stay home; the visibly sick travel
@@ -118,7 +121,7 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
        shows *+N/min*, the card says how much is lost to measures, each measure's button shows
        the earnings with and without it, and the top bar shows the city's income. Funds pays
        for measures, teams and the army's unlocks.
-     - **Curfews and quarantines take squads**, from the army: one for every 250 people living
+     - **Curfews and quarantines take squads**, from the army: one for every 500 people living
        in the district (most take one or two). They drive there and patrol, fighting the dead they
        meet. Lose one, stand it down or send it elsewhere, and the measure ends. The Army tab shows
        squads ready of the army's.
@@ -295,6 +298,12 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    also tells you when the sick will turn. At 100% the cure rolls out to the worst-hit districts
    first.
 
+**Costs** show as chips on each button rather than sentences: funds in green (*−$15*, or
+*−$12/min* for what a measure stops a district earning), a flask for scientists, a shield for
+squads and a test tube for test teams with how many it takes (red when not enough are free), and
+a flag in amber for the authority it takes at once. Funds read *$* everywhere: the top bar,
+signs and earnings.
+
 **Funds and authority.** Funds are what you spend, once, on everything: measures, teams,
 supplies, labs and the army's unlocks; they come from the districts' earnings. Authority is each
 district's standing with its people, the one bar per district: it wears down, and when it runs
@@ -357,7 +366,9 @@ the accent yellow.
 building that is not a police station becomes a field hospital) and at least one station: real
 stations where the map has them, those out in the haze serving the nearest district, and a bus
 route in from the edge only where there are none. The outer edge of the map, 120 m deep (less on small maps), is haze: its buildings
-are drawn but stand empty, belong to no district and take no part in anything. Districts are
+are drawn but stand empty, belong to no district and take no part in anything. The fog fades
+in over 220 m from the edge, gently at first, with the corners rounded off. There is one district
+for every 0.35 km² of map, six to eight of them. Districts are
 grown from seeds settled into the middle of their areas, then evened out so each holds about the
 same land (within a few percent); any still under half the average is folded into a neighbour.
 

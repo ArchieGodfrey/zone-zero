@@ -26,11 +26,11 @@ export function jobButtons(w: World, job: Job): string {
   const line = queueOf(w, unit);
   const k = line.findIndex((q) => sameJob(q.job, job));
   const cost = jobCost(w, job);
-  const prioritise = `<button class="measure" data-prioritise="${data}" ${canPrioritise ? '' : 'disabled'}><b>Prioritise</b><span>${canPrioritise ? `Re-routes the ${name} busy longest${unit === 'scientist' ? '; their calls left go back in the queue' : ''}` : `No ${name} out can be broken off`}</span><em>${cost ? cost : 'Now'}</em></button>`;
+  const prioritise = `<button class="measure" data-prioritise="${data}" ${canPrioritise ? '' : 'disabled'}><b>Prioritise</b><span>${canPrioritise ? `Re-routes the ${name} busy longest${unit === 'scientist' ? '; their calls left go back in the queue' : ''}` : `No ${name} out can be broken off`}</span><em>${cost ? `$${cost}` : 'Now'}</em></button>`;
   if (k >= 0) {
-    return `<div class="measures two job-queued"><button class="measure pressed" data-unqueue="${line[k].id}"><b>Queued · ${k + 1} of ${line.length}</b><span>Goes to the next ${name} free${cost ? `, paid ${cost} when sent` : ''}. Click to cancel</span><em>✕</em></button>${prioritise}</div>`;
+    return `<div class="measures two job-queued"><button class="measure pressed" data-unqueue="${line[k].id}"><b>Queued · ${k + 1} of ${line.length}</b><span>Goes to the next ${name} free${cost ? `, paid $${cost} when sent` : ''}. Click to cancel</span><em>✕</em></button>${prioritise}</div>`;
   }
-  return `<div class="measures two"><button class="measure" data-queue="${data}"><b>Queue</b><span>Goes to the next ${name} free${cost ? `, paid ${cost} when sent` : ''}${line.length ? ` · ${line.length} ahead` : ''}</span><em>Wait</em></button>${prioritise}</div>`;
+  return `<div class="measures two"><button class="measure" data-queue="${data}"><b>Queue</b><span>Goes to the next ${name} free${cost ? `, paid $${cost} when sent` : ''}${line.length ? ` · ${line.length} ahead` : ''}</span><em>Wait</em></button>${prioritise}</div>`;
 }
 
 /** Handles a click on a queue, prioritise, cancel or to-the-front button; true if it was one. */

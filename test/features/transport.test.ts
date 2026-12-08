@@ -5,6 +5,7 @@ import { MEASURES } from '../../src/game/features/measures/config.ts';
 import { TRANSPORT } from '../../src/game/features/transport/config.ts';
 import { testTeamsFree } from '../../src/game/features/measures/queries.ts';
 import { newSim, run } from '../helpers.ts';
+import { spaced } from '../../src/game/features/transport/feature.ts';
 
 describe('transport', () => {
   it('has people walking within their own district, the sick among them', () => {
@@ -177,5 +178,15 @@ describe('transport', () => {
     assert.ok(w.transport.breakouts >= 1);
     assert.ok(w.transport.vehicles.some((v) => v.breakout && v.from === d.id));
     assert.ok(w.events.entries.some((e) => e.kind === 'breakout'));
+  });
+
+  it('has no more than two services due within a minute: a third waits its turn', () => {
+    const w = newSim({ quiet: true, railway: true }).world;
+    const base = w.transport.stations[0];
+    w.transport.stations = [100, 110, Infinity].map((nextAt) => ({ ...base, nextAt }));
+    const t = spaced(w, 2, 105);
+    assert.ok(t >= 160, `pushed past the minute after the first (${t})`);
+    w.transport.stations = [100, 200, Infinity].map((nextAt) => ({ ...base, nextAt }));
+    assert.equal(spaced(w, 2, 130), 130, 'two in a minute is fine');
   });
 });

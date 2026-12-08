@@ -8,9 +8,9 @@ const CANVAS_H = 204;
 const CHIP_H = 92;
 const LIFT_M = 6;
 /** A full sign is this many pixels wide on screen, within the district's own width. */
-const FULL_PX = [170, 300] as const;
+const FULL_PX = [160, 220] as const;
 /** A name chip is this many pixels wide, within the district's own width. */
-const CHIP_PX = [64, 150] as const;
+const CHIP_PX = [64, 130] as const;
 /** On screen, a district with something going on gets its full sign once it is this wide; a quiet one shows its name once it is this wide. */
 const FULL_FROM_PX = 200;
 const NAME_FROM_PX = 110;

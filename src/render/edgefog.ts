@@ -38,8 +38,12 @@ function patch(mat: Material, size: number, fog: Color, widthM: number): void {
     shader.fragmentShader = `uniform float edgeSize;\nuniform float edgeWidth;\nuniform vec3 edgeColour;\nvarying vec2 vEdgeXZ;\n${shader.fragmentShader}`.replace(
       '#include <dithering_fragment>',
       `#include <dithering_fragment>
-      float edgeD = min(min(vEdgeXZ.x, vEdgeXZ.y), min(edgeSize - vEdgeXZ.x, edgeSize - vEdgeXZ.y));
-      gl_FragColor.rgb = mix(edgeColour, gl_FragColor.rgb, smoothstep(0.0, edgeWidth, edgeD));`,
+      // A soft minimum of the distances to the four sides rounds the corners off.
+      vec4 edgeSides = clamp(vec4(vEdgeXZ, edgeSize - vEdgeXZ), 0.0, edgeWidth * 3.0);
+      float edgeK = edgeWidth * 0.18;
+      vec4 edgeE = exp(-edgeSides / edgeK);
+      float edgeD = max(0.0, -edgeK * log(edgeE.x + edgeE.y + edgeE.z + edgeE.w));
+      gl_FragColor.rgb = mix(edgeColour, gl_FragColor.rgb, pow(smoothstep(0.0, edgeWidth, edgeD), 0.75));`,
     );
   };
   const key = mat.customProgramCacheKey.bind(mat);

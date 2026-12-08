@@ -24,6 +24,8 @@ export const TRANSPORT = {
     /** Each station's first departure comes this long into the run: time to set screening going. */
     firstAt: [90, 150] as [number, number],
     everySeconds: [70, 100] as [number, number],
+    /** Across the city, at most this many services are due within any minute; a later one waits, this many seconds at a time. */
+    spacing: { perMinute: 2, stepSeconds: 5 },
     /** People off, and people on, each service. A curfew thins those boarding. */
     passengers: [6, 12] as [number, number],
     /** Seconds at the platform between boarding and leaving: the time to decide about it. */

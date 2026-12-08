@@ -75,7 +75,7 @@ export class TopBar {
       lost >= 0.005
         ? `<div class="stat ${lost > CAMPAIGN.loseShare * 0.7 ? 'danger' : ''}" data-tip="People infected, turned or dead. At ${percent(CAMPAIGN.loseShare)} the city falls."><b>${percent(lost)}</b><span>lost</span></div>`
         : '',
-      `<div class="stat" data-tip="Spent on measures, units and unlocks. Every district earns by its people times your authority there; measures and closed stations cut what it earns. Departures bring in a little too."><b>${Math.floor(w.measures.funds)}</b><span>funds · +${Math.round(cityIncome(w) * 60)}/min</span></div>`,
+      `<div class="stat" data-tip="Spent on measures, units and unlocks. Every district earns by its people times your authority there; measures and closed stations cut what it earns. Departures bring in a little too."><b class="funds">$${Math.floor(w.measures.funds)}</b><span>funds · +$${Math.round(cityIncome(w) * 60)}/min</span></div>`,
       `<div class="stat virus ${w.virus.traits.length ? 'danger' : ''}" data-tip="${virusTip(w)}"><b>${w.virus.traits.length}</b><span>mutations</span><span class="bar"><i style="width:${percent(mutationProgress(w))}"></i></span></div>`,
       virusIdentified(w) ? `<div class="stat cure" data-tip="${cureTip(w)}"><b>${percent(w.cure.research)}</b><span>cure · ${Math.floor(w.cure.samples)} samples</span></div>` : '',
     ];

@@ -12,7 +12,7 @@ import { scientistFor, scientistNearby, scientistsLeft, scientistsReady, wasSamp
 import { nearestHospital } from '../../game/features/wards/api.ts';
 import { WARDS } from '../../game/features/wards/config.ts';
 import { wardTeamFor } from '../../game/features/wards/queries.ts';
-import { esc, fact, pinAbove, render, scrolling } from '../dom.ts';
+import { costs, esc, fact, pinAbove, render, scrolling } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
 const REFRESH_MS = 200;
@@ -86,7 +86,6 @@ export class HomePanel {
     const turns = !sick && !h.suspect ? '–' : sick && knowsTurning(w) ? `~${duration(soonest)}` : '?';
     const turnsTip = turns === '?' ? `Unknown until the labs have studied more samples (${Math.floor(w.cure.studied)} of ${CURE.knowTurningAfter})` : 'When the first of them turns';
     const gone = h.breached || people === 0;
-    const trustCost = (share: number) => `<small class="trust-cost">Authority in ${esc(d.name)} −${Math.round(share * 100)}%</small>`;
     const team = wardTeamFor(w, h);
     const clearing = w.squads.list.some((s) => !s.dead && s.clear === h.id);
     const killJob = { kind: 'terminate' as const, home: h.id };
@@ -94,7 +93,7 @@ export class HomePanel {
       ? `<button class="measure wide pressed harsh" disabled><b>${MEASURES.terminate.name} ordered</b><span>A squad is on its way to clear it</span><em>✓</em></button>`
       : !gone && (!canSendNow(w, killJob) || isQueued(w, killJob))
         ? `<h4 class="job-head">Or terminate: every squad is out</h4>${jobButtons(w, killJob)}`
-        : `<button class="measure wide harsh" data-terminate ${gone || auth < MEASURES.terminate.cost ? 'disabled' : ''}><b>Or terminate</b><span>A squad clears the house: everyone inside dies, sick or not.${trustCost(MEASURES.terminate.trust)}</span><em>${MEASURES.terminate.cost}</em></button>`;
+        : `<button class="measure wide harsh" data-terminate ${gone || auth < MEASURES.terminate.cost ? 'disabled' : ''}><b>Or terminate</b><span>A squad clears the house: everyone inside dies, sick or not.${costs({ funds: MEASURES.terminate.cost, squad: 1, authority: MEASURES.terminate.trust, where: d.name })}</span></button>`;
     let actions: string;
     if (team) {
       const n = team.patients.length + team.carriers + team.household;
@@ -103,10 +102,10 @@ export class HomePanel {
     } else if (isKnownCase(h) && !clearing) {
       const hospital = nearestHospital(w, h);
       const who = confirmed ? `the ${confirmed === 1 ? 'confirmed case' : `${confirmed} confirmed cases`} and their household` : `the household, ${people} ${people === 1 ? 'person' : 'people'}, traced from a positive test,`;
-      const auto = isUnlocked(w, 'orders') ? '<small class="trust-cost">Standing orders will send one as soon as a squad is ready</small>' : '';
+      const auto = isUnlocked(w, 'orders') ? '<small class="trust-cost">Standing orders send one when a squad is ready</small>' : '';
       const job = { kind: 'quarantine-home' as const, home: h.id };
       if (!gone && hospital && (!canSendNow(w, job) || isQueued(w, job))) actions = `<h4 class="job-head">Quarantine: every squad is out</h4>${jobButtons(w, job)}${terminate}`;
-      else actions = `<button class="measure wide primary-measure" data-quarantine ${gone || !hospital || auth < WARDS.cost ? 'disabled' : ''}><b>Quarantine</b><span>A team takes ${who} to ${esc(hospital?.name ?? 'a hospital')} and holds them there. If one turns on the way, the team turns too.${trustCost(WARDS.trust)}${auto}</span><em>${WARDS.cost}</em></button>${terminate}`;
+      else actions = `<button class="measure wide primary-measure" data-quarantine ${gone || !hospital || auth < WARDS.cost ? 'disabled' : ''}><b>Quarantine</b><span>A team takes ${who} to ${esc(hospital?.name ?? 'a hospital')}. If one turns on the way, the team turns too.${costs({ funds: WARDS.cost, squad: 1, authority: WARDS.trust, where: d.name })}${auto}</span></button>${terminate}`;
     } else if (clearing) {
       actions = terminate;
     } else {
@@ -146,13 +145,13 @@ export class HomePanel {
     const nearby = scientistNearby(w, h);
     const job = { kind: 'scientist' as const, home: h.id };
     if (!gone && (!canSendNow(w, job) || isQueued(w, job))) return `${stopButton(nearby, gone, d.name)}<h4 class="job-head">Every scientist is out</h4>${jobButtons(w, job)}`;
-    const send = `<button class="measure wide ${nearby ? '' : 'primary-measure'}" data-scientist ${gone || ready === 0 ? 'disabled' : ''}><b>${nearby ? 'Send another scientist' : 'Send a scientist'}</b><span>Samples it for the hospital to test.<small class="trust-cost">${ready ? `${ready} of ${scientistsLeft(w)} free` : 'All out: wait for one back'}</small></span><em>${ready ? '1 scientist' : 'None free'}</em></button>`;
+    const send = `<button class="measure wide ${nearby ? '' : 'primary-measure'}" data-scientist ${gone || ready === 0 ? 'disabled' : ''}><b>${nearby ? 'Send another scientist' : 'Send a scientist'}</b><span>Samples it for the hospital to test.${costs({ scientist: 1, short: ready === 0 })}</span><em class="muted">${ready} of ${scientistsLeft(w)} free</em></button>`;
     return stopButton(nearby, gone, d.name) + send;
   }
 }
 
 function stopButton(nearby: { id: number } | undefined | null, gone: boolean, district: string): string {
   return nearby
-    ? `<button class="measure wide primary-measure" data-stop="${nearby.id}" ${gone ? 'disabled' : ''}><b>Add a stop</b><span>The scientist out in ${esc(district)} calls here too, back later.</span><em>Free</em></button>`
+    ? `<button class="measure wide primary-measure" data-stop="${nearby.id}" ${gone ? 'disabled' : ''}><b>Add a stop</b><span>The scientist out in ${esc(district)} calls here too, back later.${costs({ funds: 0 })}</span></button>`
     : '';
 }

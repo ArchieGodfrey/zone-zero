@@ -913,7 +913,7 @@ body:not(.playing) .district-labels {
 /* The briefing, pinned over the first cases while the clock has not started. */
 .brief-pop {
   position: fixed;
-  width: 330px;
+  width: 300px;
   transform: translate(-50%, calc(-100% - 26px));
   padding: 12px 14px;
   background: var(--panel-solid);
@@ -946,6 +946,13 @@ body:not(.playing) .district-labels {
 }
 .brief-pop p {
   margin: 6px 0 0;
+}
+.brief-pop .brief-steps {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.brief-pop .brief-steps li + li {
+  margin-top: 2px;
 }
 
 /* An armed order, waiting for a district. */
@@ -1663,4 +1670,55 @@ body:not(.playing) .district-labels {
 .game-ui .node.taken:disabled,
 .game-ui .node.owned:disabled {
   opacity: 1;
+}
+
+/* What an action costs, as chips: funds in green, units by icon, authority in amber. */
+.game-ui .costs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+.game-ui .cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  font: 700 11px var(--font);
+  font-style: normal;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  white-space: nowrap;
+}
+.game-ui .cost svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.game-ui .cost.funds {
+  color: var(--good);
+  background: rgba(127, 211, 154, 0.12);
+}
+.game-ui .cost.rate {
+  font-weight: 600;
+}
+.game-ui .cost.unit {
+  color: #9fd8ff;
+  background: rgba(159, 216, 255, 0.12);
+}
+.game-ui .cost.unit.short {
+  color: var(--danger);
+  background: rgba(255, 75, 85, 0.14);
+}
+.game-ui .cost.authority {
+  color: var(--warn);
+  background: rgba(240, 160, 75, 0.12);
+}
+.stat b.funds {
+  color: var(--good);
 }

@@ -42,7 +42,7 @@ export interface View {
 }
 
 /** How far in from the map's edge the haze reaches. */
-const EDGE_FOG_M = 160;
+const EDGE_FOG_M = 220;
 /** Each frame the sun closes this share of the gap to the clock; a gap this big (a replay, a jump) it skips. */
 const SUN_EASE = 0.15;
 const SUN_SNAP_MIN = 30;

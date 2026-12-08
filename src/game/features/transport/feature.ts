@@ -46,9 +46,11 @@ export const transport: Feature = {
       fled: 0,
       breakouts: 0,
     };
-    w.transport.stations = w.transport.lines.map(
-      (): Station => ({ mode: 'open', nextAt: w.rng.range(...TRANSPORT.stations.firstAt), inbound: false, boarding: null, screened: false, risky: false, waiting: [], departsAt: 0, ignored: false, departures: 0, caught: 0 }),
-    );
+    w.transport.stations = [];
+    for (let id = 0; id < w.transport.lines.length; id++) {
+      w.transport.stations.push({ mode: 'open', nextAt: Infinity, inbound: false, boarding: null, screened: false, risky: false, waiting: [], departsAt: 0, ignored: false, departures: 0, caught: 0 });
+      w.transport.stations[id].nextAt = spaced(w, id, w.rng.range(...TRANSPORT.stations.firstAt));
+    }
     // Every drive between neighbours is worked out now, while the city loads, not mid-game.
     for (const d of w.city.districts) for (const to of d.neighbours) roadBetween(w, d.id, to);
     fillStreets(w);
@@ -339,7 +341,7 @@ function runStation(w: World, id: number, dt: number): void {
       s.boarding = null;
       s.screened = false;
       leave(w, id);
-      s.nextAt = w.t + w.rng.range(...spec.everySeconds);
+      s.nextAt = spaced(w, id, w.t + w.rng.range(...spec.everySeconds));
     } else if (w.t >= s.departsAt) depart(w, id);
     return;
   }
@@ -347,7 +349,7 @@ function runStation(w: World, id: number, dt: number): void {
     // Closed, travellers still come and wait on the platform for a service that does not run.
     if (!quarantined && w.t >= s.nextAt) {
       s.waiting.push(...travellers(w, id));
-      s.nextAt = w.t + w.rng.range(...spec.everySeconds);
+      s.nextAt = spaced(w, id, w.t + w.rng.range(...spec.everySeconds));
     }
     crowd(w, s, dt);
     return;
@@ -566,6 +568,24 @@ export function holdDeparture(w: World, id: number): boolean {
   return true;
 }
 
+/**
+ * The first time from `at` that a station's next service can be due without making more than
+ * `perMinute` services due within any minute across the city: later ones wait their turn.
+ */
+export function spaced(w: World, id: number, at: number): number {
+  const { perMinute, stepSeconds } = TRANSPORT.stations.spacing;
+  const others = w.transport.stations.filter((_, k) => k !== id).map((s) => s.nextAt).filter((t) => Number.isFinite(t));
+  for (let t = at; ; t += stepSeconds) {
+    const near = others.filter((o) => Math.abs(o - t) < 60).sort((a, b) => a - b);
+    // Every minute-long window holding t must hold fewer than perMinute of the others.
+    const crowded = near.some((o, k) => {
+      const window = near.slice(k, k + perMinute);
+      return window.length === perMinute && Math.max(window[window.length - 1], t) - Math.min(o, t) < 60;
+    });
+    if (!crowded) return t;
+  }
+}
+
 /** The service leaves. With anyone aboard carrying it, the virus is out of the city. */
 function depart(w: World, id: number): void {
   const spec = TRANSPORT.stations;
@@ -575,7 +595,7 @@ function depart(w: World, id: number): void {
   s.boarding = null;
   s.screened = false;
   s.risky = false;
-  s.nextAt = w.t + w.rng.range(...spec.everySeconds);
+  s.nextAt = spaced(w, id, w.t + w.rng.range(...spec.everySeconds));
   leave(w, id);
   const carriers = aboard.filter((p) => p.hidden || p.ill !== null).length;
   if (carriers > 0 && !st.escaped) st.escaped = { line: id, carriers };

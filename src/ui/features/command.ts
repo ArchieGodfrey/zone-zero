@@ -12,7 +12,7 @@ import { scientistsLeft, scientistsReady } from '../../game/features/scientists/
 import type { Behaviour, Squad, UnlockId } from '../../game/features/squads/types.ts';
 import { VIRUS } from '../../game/features/virus/config.ts';
 import { mutationProgress } from '../../game/features/virus/queries.ts';
-import { esc, percent, render } from '../dom.ts';
+import { costs, esc, percent, render } from '../dom.ts';
 import { reported } from '../../game/features/infection/queries.ts';
 import { describeJob, jobAt, jobCost, queueOf } from '../../game/features/dispatch/queries.ts';
 import type { Unit } from '../../game/features/dispatch/types.ts';
@@ -252,25 +252,21 @@ export class CommandPanel {
     const teams = TEAMS.map((t) => {
       const spec = MEASURES.teams[t];
       const locked = t === 'heli' && !isUnlocked(w, 'heli');
-      return `<button class="measure" data-order="team:${t}" ${locked || (!full && auth < spec.cost) ? 'disabled' : ''} data-tip="${esc(spec.blurb)}"><b>${spec.name}</b><span>${locked ? 'Locked' : full ? 'Queue one: sent when a squad is free' : esc(spec.blurb)}</span><em>${locked ? '🔒' : spec.cost}</em></button>`;
+      return `<button class="measure" data-order="team:${t}" ${locked || (!full && auth < spec.cost) ? 'disabled' : ''} data-tip="${esc(spec.blurb)}"><b>${spec.name}</b><span>${locked ? 'Locked' : full ? 'Queued till a squad is free' : esc(spec.blurb)}${locked ? '' : costs({ funds: spec.cost, squad: 1, short: full })}</span></button>`;
     }).join('');
     const walls = barricadeCost(w, here);
     const walled = walls.cells === 0 || isCutOff(w, here);
     const shut = fortifyTrust(w, here);
-    const fortifyCost = walled
-      ? 'Already barricaded'
-      : shut.trapped > 0
-        ? `${shut.trapped.toLocaleString()} trapped inside: authority −${percent(shut.here)} here, −${percent(shut.elsewhere)} everywhere else`
-        : 'Nobody inside';
+    const fortifyNote = walled ? '<small class="trust-cost">Already barricaded</small>' : shut.trapped > 0 ? `<small class="trust-cost">${shut.trapped.toLocaleString()} trapped inside; −${percent(shut.elsewhere)} authority everywhere else</small>` : '';
     const orders = `${full ? '<p class="hint"><b class="warn">All squads are in the field: a squad ordered now is queued.</b></p>' : ''}
       <h4>Station a squad</h4>
-      <p class="hint">It hunts the dead anywhere in ${esc(here.name)}, and waits for them if there are none yet. You pay for how fast it gets there.</p>
+      <p class="hint">It hunts the dead in ${esc(here.name)}, or waits for them.</p>
       <div class="measures three">${teams}</div>
       <div class="measures one">
-        <button class="measure wide" data-order="strike" ${!isUnlocked(w, 'strike') || auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}${isUnlocked(w, 'strike') ? '' : ' 🔒'}</b><span>${esc(a.strike.blurb)}<small class="trust-cost">Authority −${percent(a.strike.trust)} at once if people die</small></span><em>${a.strike.cost}</em></button>
-        <button class="measure wide" data-order="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}<small class="trust-cost">Authority −${percent(a.evacuate.trust)} at once</small></span><em>${a.evacuate.cost}</em></button>
-        <button class="measure wide ${armed({ kind: 'siren' })}" data-arm="siren" ${auth < a.siren.cost ? 'disabled' : ''}><b>${a.siren.name}</b><span>${esc(a.siren.blurb)}<small class="trust-cost">Then click a spot on the map</small></span><em>${a.siren.cost}</em></button>
-        <button class="measure wide harsh" data-order="fortify" ${walled || auth < walls.cost ? 'disabled' : ''}><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)}<small class="trust-cost">${fortifyCost}</small></span><em>${walled ? '✓' : walls.cost}</em></button>
+        <button class="measure wide" data-order="strike" ${!isUnlocked(w, 'strike') || auth < a.strike.cost ? 'disabled' : ''}><b>${a.strike.name}${isUnlocked(w, 'strike') ? '' : ' 🔒'}</b><span>${esc(a.strike.blurb)}${costs({ funds: a.strike.cost, authority: a.strike.trust, where: `${here.name}, if people die` })}</span></button>
+        <button class="measure wide" data-order="evacuate" ${auth < a.evacuate.cost ? 'disabled' : ''}><b>${a.evacuate.name}</b><span>${esc(a.evacuate.blurb)}${costs({ funds: a.evacuate.cost, authority: a.evacuate.trust, where: here.name })}</span></button>
+        <button class="measure wide ${armed({ kind: 'siren' })}" data-arm="siren" ${auth < a.siren.cost ? 'disabled' : ''}><b>${a.siren.name}</b><span>${esc(a.siren.blurb)}. Aim it on the map.${costs({ funds: a.siren.cost })}</span></button>
+        <button class="measure wide harsh" data-order="fortify" ${walled || auth < walls.cost ? 'disabled' : ''}><b>${a.fortify.name}</b><span>${esc(a.fortify.blurb)}${walled ? '' : costs({ funds: walls.cost, authority: shut.here, where: here.name })}${fortifyNote}</span></button>
       </div>`;
     return this.armyFrame(`<button class="back" data-all-districts>← All districts</button><h3>Orders in ${esc(here.name)}</h3>${orders}`);
   }
@@ -320,7 +316,7 @@ export class CommandPanel {
             const taken = isUnlocked(w, u);
             const repeat = u === 'extraSquad' && taken;
             const state = cost === null ? 'taken' : !open ? 'locked' : auth < cost ? 'short' : 'open';
-            const foot = cost === null ? '✓ Taken' : !open ? `🔒 ${cost}` : `${cost}${repeat ? ' · again' : ''}`;
+            const foot = cost === null ? '✓ Taken' : !open ? `🔒 $${cost}` : `$${cost}${repeat ? ' · again' : ''}`;
             return `<button class="node ${state} ${taken ? 'owned' : ''}" data-unlock="${u}" ${state === 'open' ? '' : 'disabled'}><b>${spec.name}${repeat ? ` ✓` : ''}</b><span>${esc(spec.effect)}</span><em>${foot}</em></button>`;
           })
           .join('');

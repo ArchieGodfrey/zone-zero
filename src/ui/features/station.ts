@@ -6,7 +6,7 @@ import { catchment, closedByQuarantine, isStationShut, nextDeparture } from '../
 import { MEASURES } from '../../game/features/measures/config.ts';
 import { districtIncome, testTeams, testTeamsFree } from '../../game/features/measures/queries.ts';
 import type { StationMode } from '../../game/features/transport/types.ts';
-import { esc, percent, pinAbove, render, scrolling } from '../dom.ts';
+import { costs, esc, percent, pinAbove, render, scrolling } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
 const REFRESH_MS = 200;
@@ -61,7 +61,6 @@ export class StationCard {
     const line = w.transport.lines[id];
     const s = w.transport.stations[id];
     const d = w.city.districts[line.district];
-    const m = w.measures.byDistrict[d.id];
     const shut = isStationShut(w, id);
     const next = nextDeparture(w, id, shut);
     const sick = s.boarding?.filter((p) => p.ill !== null).length ?? 0;
@@ -79,10 +78,10 @@ export class StationCard {
         ? `<button class="measure wide covered" disabled><b>Screen this departure 🔒</b><span>Nothing to test for yet: the first samples back from a sick home identify the virus.</span><em>Locked</em></button>`
         : s.screened
         ? `<button class="measure wide pressed" disabled><b>Being screened</b><span>A test team is checking everyone aboard; it is busy until the ${vehicle(line.kind)} leaves.</span><em>✓</em></button>`
-        : `<button class="measure wide ${s.risky ? 'primary-measure' : ''}" data-screen ${free === 0 ? 'disabled' : ''}><b>Screen this departure</b><span>Stops everyone visibly sick and about ${hidden}% of hidden carriers; holds it ${spec.screenSeconds}s.<small class="trust-cost">${free ? `${free} of ${testTeams(w)} test teams free` : 'Every test team is busy'}</small></span><em>1 team</em></button>`
+        : `<button class="measure wide ${s.risky ? 'primary-measure' : ''}" data-screen ${free === 0 ? 'disabled' : ''}><b>Screen this departure</b><span>Stops everyone visibly sick and about ${hidden}% of hidden carriers; holds it ${spec.screenSeconds}s.${costs({ team: 1, short: free === 0 })}</span><em class="muted">${free} of ${testTeams(w)} free</em></button>`
       : '';
     const hold = sick && !s.screened
-      ? `<button class="measure wide danger-measure" data-hold><b>Hold the sick</b><span>Take the ${sick === 1 ? 'sick passenger' : `${sick} sick`} off and home, confirmed.<small class="trust-cost">Authority in ${esc(d.name)} −${percent(spec.holdTrust)}</small></span></button>`
+      ? `<button class="measure wide danger-measure" data-hold><b>Hold the sick</b><span>Take the ${sick === 1 ? 'sick passenger' : `${sick} sick`} off and home, confirmed.${costs({ authority: spec.holdTrust, where: d.name })}</span></button>`
       : '';
     const decide = s.boarding ? `<div class="measures one">${screen}${hold}</div>` : '';
     const around = catchment(w, id)
@@ -97,8 +96,8 @@ export class StationCard {
     const mode = (k: StationMode, name: string, blurb: string, cost: string) =>
       `<button class="measure wide ${s.mode === k ? 'pressed' : ''}" data-mode="${k}"><b>${name}</b><span>${blurb}</span><em>${cost}</em></button>`;
     const modes =
-      mode('open', 'Open', `+${spec.departureFunds} funds a departure. Screen the ones that worry you.`, s.mode === 'open' ? 'On' : '') +
-      mode('closed', 'Close', `No services, but travellers still come and wait on the platform, passing it among themselves, and all board when it opens. Below ${percent(spec.ignoreBelow)} authority, people ignore it.<small class="trust-cost">Authority here −${percent(spec.closeTrustAtOnce)} at once (now ${percent(m.trust)}); ${esc(d.name)} earns ${percent(MEASURES.stationCut)} less while it is closed (${Math.abs(lost)}/min)</small>`, s.mode === 'closed' ? 'On' : '');
+      mode('open', 'Open', `+$${spec.departureFunds} a departure. Screen the ones that worry you.`, s.mode === 'open' ? 'On' : '') +
+      mode('closed', 'Close', `No services, but travellers still come and wait on the platform, passing it among themselves, and all board when it opens. Below ${percent(spec.ignoreBelow)} authority, people ignore it.${s.mode === 'closed' ? '' : costs({ perMinute: Math.abs(lost), authority: spec.closeTrustAtOnce, where: d.name })}`, s.mode === 'closed' ? 'On' : '');
     const quarantined = closedByQuarantine(w, id)
       ? `<p class="advice"><b>Closed by the quarantine.</b> No services run while ${esc(d.name)} is quarantined; travellers stay home.</p>`
       : '';

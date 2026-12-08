@@ -48,5 +48,5 @@ function trustText(w: World, d: District): string {
   const m = w.measures.byDistrict[d.id];
   const level = `Authority ${percent(m.trust)}`;
   if (m.panicking) return `${level} · panic`;
-  return `${level} · +${Math.round(districtIncome(w, d) * 60)}/min`;
+  return `${level} · +$${Math.round(districtIncome(w, d) * 60)}/min`;
 }

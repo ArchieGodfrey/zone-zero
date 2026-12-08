@@ -68,3 +68,39 @@ export function fact(value: number | string, label: string, tone: string, tip = 
   const none = value === 0 || value === '–';
   return `<div class="fact ${none ? 'none' : tone}" ${tip ? `data-tip="${esc(tip)}"` : ''}><b>${value}</b><span>${label}</span></div>`;
 }
+
+const ICON: Record<'scientist' | 'squad' | 'team' | 'authority', string> = {
+  scientist: '<svg viewBox="0 0 16 16"><path d="M6 1.5h4M6.5 1.5v4.2L2.6 12.6a1.3 1.3 0 0 0 1.1 1.9h8.6a1.3 1.3 0 0 0 1.1-1.9L9.5 5.7V1.5M4.5 10h7"/></svg>',
+  squad: '<svg viewBox="0 0 16 16"><path d="M8 1.5l5.5 2v4.2c0 3.3-2.3 5.6-5.5 6.8-3.2-1.2-5.5-3.5-5.5-6.8V3.5z"/></svg>',
+  team: '<svg viewBox="0 0 16 16"><path d="M5.5 1.5h5M6.5 1.5v10a1.5 1.5 0 0 0 3 0v-10M6.5 7h3"/></svg>',
+  authority: '<svg viewBox="0 0 16 16"><path d="M3.5 14.5v-13M3.5 2h9l-2 3 2 3h-9"/></svg>',
+};
+const NAME = { scientist: ['scientist', 'scientists'], squad: ['squad', 'squads'], team: ['test team', 'test teams'] } as const;
+
+/** What something costs, as a row of chips: funds once or a minute, the units it takes, and authority. */
+export interface Cost {
+  funds?: number;
+  /** Funds a minute the district stops earning while it runs. */
+  perMinute?: number;
+  scientist?: number;
+  squad?: number;
+  team?: number;
+  /** Units short: their chip shows red. */
+  short?: boolean;
+  /** Authority lost at once, 0 to 1, and where. */
+  authority?: number;
+  where?: string;
+}
+
+export function costs(c: Cost): string {
+  const out: string[] = [];
+  if (c.funds !== undefined) out.push(c.funds > 0 ? `<i class="cost funds" data-tip="Funds, paid once">−$${c.funds}</i>` : '<i class="cost funds">Free</i>');
+  if (c.perMinute) out.push(`<i class="cost funds rate" data-tip="Funds a minute the district stops earning while it runs">−$${c.perMinute}/min</i>`);
+  for (const unit of ['scientist', 'squad', 'team'] as const) {
+    const n = c[unit];
+    if (!n) continue;
+    out.push(`<i class="cost unit ${c.short ? 'short' : ''}" data-tip="Takes ${n} ${NAME[unit][n === 1 ? 0 : 1]}${c.short ? ': not enough free' : ''}">${ICON[unit]}${n}</i>`);
+  }
+  if (c.authority) out.push(`<i class="cost authority" data-tip="Authority${c.where ? ` in ${esc(c.where)}` : ''}, lost at once">${ICON.authority}−${Math.round(c.authority * 100)}%</i>`);
+  return `<span class="costs">${out.join('')}</span>`;
+}

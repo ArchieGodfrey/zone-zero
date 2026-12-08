@@ -25,7 +25,7 @@ export const MEASURES = {
     quarantine: { name: 'Quarantine', start: 0, distrust: 70, trust: 0.1, cut: 0.9, blurb: 'Sends everyone home, seals its borders and closes its station. Includes a curfew, its squads, and testing door to door' },
   } satisfies Record<MeasureId, { name: string; start: number; distrust: number; trust: number; cut: number; blurb: string }>,
   /** A curfew or quarantine takes one squad for every this many people living in the district, at least one. */
-  peoplePerSquad: 250,
+  peoplePerSquad: 500,
   /** A district whose station is closed earns this much less. */
   stationCut: 0.2,
   /**

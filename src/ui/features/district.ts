@@ -7,12 +7,12 @@ import { isClear, reported } from '../../game/features/infection/queries.ts';
 import { knownCases, outAndAbout } from '../../game/features/transport/queries.ts';
 import { TRANSPORT } from '../../game/features/transport/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
-import { coveredByQuarantine, districtIncome, evacueesLeft, incomeKept, measuresOf, patrolsIn, squadsFor, startCost, testTeams, testTeamsFree } from '../../game/features/measures/queries.ts';
+import { coveredByQuarantine, districtIncome, evacueesLeft, incomeKept, measuresOf, patrolsIn, squadsFor, startCost, testTeamsFree } from '../../game/features/measures/queries.ts';
 import { isUnlocked, squadsReady } from '../../game/features/squads/queries.ts';
 import type { MeasureId } from '../../game/features/measures/types.ts';
 import { isQueued } from '../../game/features/dispatch/queries.ts';
 import { jobButtons, onJobClick } from './jobs.ts';
-import { esc, fact, percent, render } from '../dom.ts';
+import { costs, esc, fact, percent, render } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
 const REFRESH_MS = 200;
@@ -117,13 +117,12 @@ export class DistrictPanel {
     const kept = incomeKept(w, d);
     const lost = kept < 0.999 ? ` · ${percent(1 - kept)} lost to measures` : '';
     return `<div class="meter" data-tip="At none, people panic and flee"><span>Authority</span><span class="bar ${trust < MEASURES.unrestBelow ? 'danger' : ''}"><i style="width:${percent(trust)}"></i></span><b>${percent(trust)}</b></div>
-      <p class="sub" data-tip="Funds a minute: by its people, times your authority there, less what its measures cut">Earns +${perMinute(districtIncome(w, d))}/min${lost}</p>`;
+      <p class="sub" data-tip="Funds a minute: by its people, times your authority there, less what its measures cut">Earns +$${perMinute(districtIncome(w, d))}/min${lost}</p>`;
   }
 
   private standing(d: District): string {
     const w = this.sim.world;
     const m = measuresOf(w, d);
-    const earns = perMinute(districtIncome(w, d));
     const zoning = isUnlocked(w, 'zoning');
     const buttons = STANDING.map((id) => {
       const spec = MEASURES.standing[id];
@@ -140,23 +139,21 @@ export class DistrictPanel {
       const here = patrolsIn(w, d).length;
       const more = Math.max(0, squads - here);
       const short = id === 'testing' ? !on && testTeamsFree(w) === 0 : !on && more > squadsReady(w);
-      const takes =
-        id === 'testing'
-          ? on ? 'A test team is here' : `Takes a test team: ${testTeamsFree(w)} of ${testTeams(w)} free`
-          : on ? `${squads} ${squads === 1 ? 'squad' : 'squads'} patrolling; lose one and it ends` : `Takes ${squads} ${squads === 1 ? 'squad' : 'squads'} to patrol: ${squadsReady(w)} ready${here ? ` (${here} already here)` : ''}`;
-      const income = on ? `Earnings here ${earns}/min with it, ${perMinute(districtIncome(w, d, id))}/min without` : `Earnings here ${earns} → ${perMinute(districtIncome(w, d, id))}/min`;
-      const costs = `<small class="trust-cost ${short ? 'danger' : ''}">${takes}</small><small class="trust-cost">${income}${on ? '' : ` · authority −${percent(spec.trust)} at once`}</small>`;
-      const status = on ? (id === 'quarantine' && m.sealedAt === null ? `Quarantining… ${outAndAbout(w, d)} still out` : 'On · lift') : `${start} to start`;
+      const lose = Math.round(districtIncome(w, d) * 60) - Math.round(districtIncome(w, d, id) * 60);
+      const price = on
+        ? `<small class="trust-cost">${id === 'testing' ? 'A test team is here' : `${squads} ${squads === 1 ? 'squad' : 'squads'} patrolling: lose one and it ends`}</small>`
+        : costs({ funds: start, perMinute: lose, squad: id === 'testing' ? 0 : more, team: id === 'testing' ? 1 : 0, short, authority: spec.trust, where: d.name })
+      const status = on ? `<em>${id === 'quarantine' && m.sealedAt === null ? `Quarantining… ${outAndAbout(w, d)} still out` : 'On · lift'}</em>` : '';
       const all = zoning
         ? `<button class="chip all" data-all="${id}" data-on="${on ? 0 : 1}" data-tip="${on ? 'Lift it in every district' : 'Order it in every district with known cases, as far as teams, squads and funds go'}">${on ? `Lift in all ${w.measures.byDistrict.filter((x) => x[id]).length}` : `In all ${w.city.districts.filter((x) => knownCases(w, x) && !w.measures.byDistrict[x.id][id] && !coveredByQuarantine(w, x, id)).length} with known cases`}</button>`
         : '';
       const job = id === 'testing' ? null : { kind: 'measure' as const, district: d.id, measure: id };
       const queue = job && !on && (short || isQueued(w, job)) ? jobButtons(w, job) : '';
       return `<button class="measure wide ${on ? 'on' : ''}" data-measure="${id}" data-on="${on ? 0 : 1}" ${!on && (w.measures.funds < start || short) ? 'disabled' : ''}>
-        <b>${spec.name}</b><span>${esc(spec.blurb)}${costs}</span><em>${status}</em></button>${queue}${all}`;
+        <b>${spec.name}</b><span>${esc(spec.blurb)}${price}</span>${status}</button>${queue}${all}`;
     }).join('');
     return `${this.advice(d)}<div class="measures one">${buttons}</div>
-      <p class="hint">Each measure costs authority once when ordered, and cuts what the district earns while it runs. Lift one to free its team or squads for somewhere worse. If authority runs out, people panic and flee.</p>`;
+      <p class="hint">Lift a measure to free its team or squads for somewhere worse.</p>`;
   }
 
   /** What the district's state suggests, for the standing measures. */

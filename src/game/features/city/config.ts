@@ -1,8 +1,8 @@
 export const CITY = {
   /** One district per this many km² of map, within these bounds. */
-  km2PerDistrict: 0.2,
+  km2PerDistrict: 0.35,
   minDistricts: 6,
-  maxDistricts: 16,
+  maxDistricts: 8,
   /** Rounds settling each district's seed into its middle, then evening out their sizes. */
   settleRounds: 2,
   evenRounds: 12,
