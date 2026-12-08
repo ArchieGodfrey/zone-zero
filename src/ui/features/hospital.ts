@@ -1,7 +1,7 @@
 import type { Sim } from '../../game/sim.ts';
 import { isLab, labCost, labStatus } from '../../game/features/cure/queries.ts';
 import { heldAt, outbreakRisk } from '../../game/features/wards/queries.ts';
-import { esc, pinAbove, render } from '../dom.ts';
+import { esc, pinAbove, render, scrolling } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
 const REFRESH_MS = 200;
@@ -59,8 +59,8 @@ export class HospitalCard {
       body = ward + body;
       render(
         this.root,
-        `<header><h2>${esc(s.name)}</h2><button class="close" data-close aria-label="Close">×</button></header>
-        <p class="muted">${esc(w.city.districts[s.district].name)}${w.cure.labs.length ? ` · ${w.cure.labs.length} lab${w.cure.labs.length === 1 ? '' : 's'} open` : ''}</p>${body}`,
+        scrolling(`<header><h2>${esc(s.name)}</h2><button class="close" data-close aria-label="Close">×</button></header>
+        <p class="muted">${esc(w.city.districts[s.district].name)}${w.cure.labs.length ? ` · ${w.cure.labs.length} lab${w.cure.labs.length === 1 ? '' : 's'} open` : ''}</p>${body}`),
       );
     }
     const door = s.doors[0];

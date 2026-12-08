@@ -5,7 +5,7 @@ import { reported } from '../../game/features/infection/queries.ts';
 import { TRANSPORT } from '../../game/features/transport/config.ts';
 import { catchment, isStationShut, nextDeparture } from '../../game/features/transport/queries.ts';
 import type { StationMode } from '../../game/features/transport/types.ts';
-import { esc, percent, pinAbove, render } from '../dom.ts';
+import { esc, percent, pinAbove, render, scrolling } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
 const REFRESH_MS = 200;
@@ -47,7 +47,7 @@ export class StationCard {
     const now = performance.now();
     if (now - this.refreshedAt >= REFRESH_MS) {
       this.refreshedAt = now;
-      render(this.root, this.html(id));
+      render(this.root, scrolling(this.html(id)));
     }
     const p = toScreen(line.stop.x, line.stop.y);
     pinAbove(this.root, p.x, p.y);

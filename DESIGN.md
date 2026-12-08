@@ -242,6 +242,8 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    also tells you when the sick will turn. At 100% the cure rolls out to the worst-hit districts
    first.
 
+**Cards on the map** (home, hospital, station) stay between the top bar and the speed controls; on a small screen their contents scroll, by touch too.
+
 **District signs** show the district's name, what is known there, and its trust as a bar along
 the foot: green from 50%, amber from 30%, red below. The picked district's sign is outlined in
 the accent yellow.

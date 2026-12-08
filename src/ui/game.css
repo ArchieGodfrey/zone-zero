@@ -1282,3 +1282,20 @@ body:not(.playing) .district-labels {
     box-shadow: 0 0 0 6px rgba(240, 160, 75, 0);
   }
 }
+
+/* Map cards never run off the screen: capped below the top bar, their contents scroll (touch included). */
+.map-card {
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 20px);
+  max-height: calc(100dvh - 160px);
+}
+.map-card[hidden] {
+  display: none;
+}
+.map-card .card-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}

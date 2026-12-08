@@ -9,7 +9,7 @@ import { scientistFor, scientistNearby, scientistsLeft, scientistsReady, wasSamp
 import { nearestHospital } from '../../game/features/wards/api.ts';
 import { WARDS } from '../../game/features/wards/config.ts';
 import { wardTeamFor } from '../../game/features/wards/queries.ts';
-import { esc, pinAbove, render } from '../dom.ts';
+import { esc, pinAbove, render, scrolling } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
 const REFRESH_MS = 200;
@@ -59,7 +59,7 @@ export class HomePanel {
     const now = performance.now();
     if (now - this.refreshedAt >= REFRESH_MS) {
       this.refreshedAt = now;
-      render(this.root, this.html(h));
+      render(this.root, scrolling(this.html(h)));
     }
     const p = toScreen(h.x, h.y);
     pinAbove(this.root, p.x, p.y);
