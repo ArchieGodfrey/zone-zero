@@ -1288,7 +1288,9 @@ body:not(.playing) .district-labels {
   display: flex;
   flex-direction: column;
   max-width: calc(100vw - 20px);
-  max-height: calc(100dvh - 160px);
+  max-height: calc(100dvh - 94px);
+  /* Over the speed controls: an open card is what you are looking at. */
+  z-index: 21;
 }
 .map-card[hidden] {
   display: none;

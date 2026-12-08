@@ -27,6 +27,7 @@ import { Placement } from './ui/shell/placement.ts';
 import { Toasts } from './ui/shell/toasts.ts';
 import { Pointers } from './ui/shell/pointers.ts';
 import { SamplingBars } from './ui/shell/sampling.ts';
+import { centreCard } from './ui/shell/cardfocus.ts';
 import { TopBar } from './ui/shell/topbar.ts';
 import { installTooltips } from './ui/tooltip.ts';
 import './style.css';
@@ -160,6 +161,31 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     selection.selectDistrict(d.id, true);
   };
 
+  /** A card that has just opened waits a frame for its size, then the view centres on it. */
+  let cardKey = '';
+  let toCentre = false;
+  const openCard = (): { card: HTMLElement; at: { x: number; y: number } } | null => {
+    if (selection.home !== null) return { card: el('home-panel'), at: w.city.homes[selection.home] };
+    if (selection.hospital !== null) {
+      const door = w.city.shelters[selection.hospital].doors[0];
+      return { card: el('hospital-card'), at: { x: w.grid.centreX(door), y: w.grid.centreY(door) } };
+    }
+    if (selection.line !== null) return { card: el('station-card'), at: w.transport.lines[selection.line].stop };
+    return null;
+  };
+  const centreNewCard = () => {
+    const key = `${selection.home}|${selection.hospital}|${selection.line}`;
+    if (key !== cardKey) {
+      cardKey = key;
+      toCentre = openCard() !== null;
+      return;
+    }
+    const open = toCentre ? openCard() : null;
+    if (!open || open.card.hidden || open.card.offsetHeight === 0) return;
+    toCentre = false;
+    centreCard(renderer, open.card, open.at);
+  };
+
   let last = performance.now();
   let pending = 0;
   const tick = (now: number) => {
@@ -193,6 +219,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
       labsShown = true;
       renderer.overview();
     }
+    centreNewCard();
     pointers.update(w, (x, y) => renderer.groundToScreen(x, y));
     sampling.update(w, (x, y, z) => renderer.groundToScreen(x, y, z));
     overlays.update();
