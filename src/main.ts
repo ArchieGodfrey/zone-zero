@@ -123,6 +123,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   toasts.onSendSquad = (district) => sim.apply({ kind: 'team', district, team: 'car' });
   const stationAt = (x: number, y: number) => w.transport.lines.findIndex((l) => l.stop.x === x && l.stop.y === y);
   toasts.onHold = (x, y) => stationAt(x, y) >= 0 && sim.apply({ kind: 'hold', line: stationAt(x, y) });
+  toasts.onIncident = (id, act) => sim.apply({ kind: 'incident', id, answer: act ? 'act' : 'leave' });
   toasts.onScreen = (x, y) => stationAt(x, y) >= 0 && sim.apply({ kind: 'screen', line: stationAt(x, y) });
 
   if (import.meta.env.DEV) Object.assign(window, { __zoneZero: { sim, renderer, selection } });

@@ -2,23 +2,44 @@ import type { ActionId, MeasureId, TeamId } from './types.ts';
 
 export const MEASURES = {
   startAuthority: 100,
-  /** Authority a second: this much, plus this much more at full average trust. */
-  income: 1,
-  incomeAtFullTrust: 2,
+  /**
+   * Authority a second the whole city earns at full trust with nothing in force. Each district
+   * earns its share by its people, times its trust, less what its measures cut.
+   */
+  income: 3.4,
   startTrust: 0.7,
-  /** Trust drifts back towards this, closing this share of the gap a second, while no harsh measure runs (nor its station is closed). */
+  /** Trust drifts back towards this, closing this share of the gap a second, while no curfew or quarantine runs (nor its station is closed). */
   restingTrust: 0.75,
   trustRecovery: 0.04,
   /** Trust lost for each new turned case in a district. */
   trustPerTurned: 0.01,
   /** Below this trust, people slip across even a quarantined border. */
   unrestBelow: 0.3,
+  /**
+   * Starting one costs `start` authority, and up to `distrust` more the less people trust you
+   * there, and `trust` at once. While it runs, the district earns `cut` less.
+   */
   standing: {
-    /** Starting one costs `start`, and up to `distrust` more the less people trust you there. */
-    testing: { name: 'Testing', start: 0, distrust: 30, perSecond: 0.3, trust: 0.0015, blurb: 'A test team opens a test centre people visit, and booths on the roads out: confirms the sick and finds hidden cases' },
-    curfew: { name: 'Curfew', start: 0, distrust: 50, perSecond: 0.2, trust: 0.006, blurb: 'Halves contact inside the district, and fewer board its trains: but shut in, households pass it among themselves more' },
-    quarantine: { name: 'Quarantine', start: 0, distrust: 70, perSecond: 0.6, trust: 0.004, blurb: 'Sends everyone home and seals its borders: nothing gets across. Includes testing, door to door, and a curfew' },
-  } satisfies Record<MeasureId, { name: string; start: number; distrust: number; perSecond: number; trust: number; blurb: string }>,
+    testing: { name: 'Testing', start: 0, distrust: 30, trust: 0.02, cut: 0.1, blurb: 'A test team opens a test centre and booths on the roads out. Positives are isolated, and their households traced for you to act on' },
+    curfew: { name: 'Curfew', start: 0, distrust: 50, trust: 0.06, cut: 0.5, blurb: 'Squads patrol the streets: halves contact, and they fight the dead they meet. Shut in, households pass it among themselves more' },
+    quarantine: { name: 'Quarantine', start: 0, distrust: 70, trust: 0.1, cut: 0.9, blurb: 'Sends everyone home, seals its borders and closes its station. Includes a curfew, its squads, and testing door to door' },
+  } satisfies Record<MeasureId, { name: string; start: number; distrust: number; trust: number; cut: number; blurb: string }>,
+  /** A curfew or quarantine takes one squad for every this many people living in the district, at least one. */
+  peoplePerSquad: 250,
+  /** A district whose station is closed earns this much less. */
+  stationCut: 0.2,
+  /**
+   * Under a curfew or quarantine, something comes up now and then that wants an answer: a crowd
+   * gathering, or a shut-in district running short. Unanswered, the default happens.
+   */
+  incidents: {
+    everySeconds: [70, 130] as [number, number],
+    answerSeconds: 25,
+    /** A crowd: break it up for this much trust, or let it be and it spreads among this many. */
+    gathering: { trust: 0.04, size: 24, radiusM: 70 },
+    /** Supplies for a quarantine: send them for this much authority, or trust falls this much. */
+    supplies: { cost: 40, trust: 0.1 },
+  },
   /**
    * With trust nearly gone, a warning; at none, panic: people flee the district, and only
    * barricades hold them. It passes once trust is back above `endAbove`.
@@ -26,10 +47,6 @@ export const MEASURES = {
   panic: { warnAt: 0.05, rearmAbove: 0.15, at: 0.001, endAbove: 0.1 },
   /** Test teams: one for every this many districts, at least `min`. Testing a district, or screening a departure, takes one. */
   testTeams: { districtsPer: 4, min: 2 },
-  /** Curfews and quarantines wear trust down faster the longer they run: their drain grows by its own size every this many seconds. */
-  fatigueSeconds: 240,
-  /** Trust levels a standing measure can be set to lift itself at. */
-  autoLiftAt: [0.5, 0.25, 0.1, 0],
   /** A quarantine holds once everyone out is home, or after this long whoever is still out. */
   sealWithinSeconds: 40,
   /** How much contact a curfew takes away, at full trust. */

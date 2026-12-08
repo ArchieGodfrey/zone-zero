@@ -1,9 +1,8 @@
-import { TRANSPORT } from '../transport/config.ts';
 import type { World } from '../../core/world.ts';
 import { peopleIn } from '../city/queries.ts';
 import type { District } from '../city/types.ts';
 import { MEASURES } from './config.ts';
-import type { DistrictMeasures, MeasureId } from './types.ts';
+import type { MeasureId } from './types.ts';
 
 export const measuresOf = (w: World, d: District) => w.measures.byDistrict[d.id];
 export const trustOf = (w: World, d: District) => w.measures.byDistrict[d.id].trust;
@@ -113,17 +112,44 @@ export function evacueesLeft(w: World, d: District): number {
   return left;
 }
 
-const STANDING: MeasureId[] = ['testing', 'curfew', 'quarantine'];
-
-/** Trust a district loses each second to its standing measures, as they are or with `flip` switched the other way. */
-export function trustDrain(w: World, d: District, flip?: MeasureId): number {
+/**
+ * What a district earns a second: its share of the city's people, times how far they trust you,
+ * less what its measures and a closed station cut. Panicking, or barricaded, it earns nothing.
+ */
+export function districtIncome(w: World, d: District, flip?: MeasureId): number {
   const m = w.measures.byDistrict[d.id];
-  // A measure about to be started has had no time to tire people yet.
-  const standing = STANDING.reduce((n, id) => n + ((id === flip ? !m[id] : m[id]) ? MEASURES.standing[id].trust * (id === flip ? 1 : fatigue(w, m, id)) : 0), 0);
-  // A closed station wears trust down too, while it is heeded.
-  const closed = w.transport?.lines.some((l, i) => l.district === d.id && w.transport.stations[i]?.mode === 'closed') && !isCutOff(w, d);
-  return standing + (closed ? TRANSPORT.stations.closeTrust : 0);
+  if (m.panicking || m.fortifiedAt !== null || w.measures.population <= 0) return 0;
+  const p = peopleIn(w, d);
+  const share = (p.healthy + p.infected + p.sick) / w.measures.population;
+  return MEASURES.income * share * m.trust * incomeKept(w, d, flip);
 }
+
+/** The share of its income a district keeps under its measures, as they are or with `flip` switched the other way. */
+export function incomeKept(w: World, d: District, flip?: MeasureId): number {
+  const m = w.measures.byDistrict[d.id];
+  const on = (id: MeasureId) => (id === flip ? !m[id] : m[id]);
+  const quarantined = on('quarantine');
+  let kept = 1;
+  for (const id of ['testing', 'curfew', 'quarantine'] as MeasureId[]) if (on(id) && (id === 'quarantine' || !quarantined)) kept *= 1 - MEASURES.standing[id].cut;
+  if (quarantined || stationClosedIn(w, d)) kept *= 1 - MEASURES.stationCut;
+  return kept;
+}
+
+/** The whole city's income a second. */
+export const cityIncome = (w: World): number => w.city.districts.reduce((n, d) => n + districtIncome(w, d), 0);
+
+/** Whether one of the district's stations is closed by order. */
+export const stationClosedIn = (w: World, d: District): boolean =>
+  w.transport?.lines.some((l, i) => l.district === d.id && w.transport.stations[i]?.mode === 'closed') ?? false;
+
+/** Squads a curfew or quarantine takes here: one for every so many people living in it. */
+export function squadsFor(w: World, d: District): number {
+  const p = peopleIn(w, d);
+  return Math.max(1, Math.ceil((p.healthy + p.infected + p.sick) / MEASURES.peoplePerSquad));
+}
+
+/** Squads on patrol in a district, enforcing its curfew or quarantine. */
+export const patrolsIn = (w: World, d: District) => w.squads.list.filter((s) => !s.dead && s.patrol === d.id);
 
 /** What starting a standing measure costs in a district: more the less people trust you there. */
 export function startCost(w: World, d: District, id: MeasureId): number {
@@ -139,10 +165,4 @@ export function testTeamsFree(w: World): number {
   const testing = w.measures.byDistrict.filter((m) => m.testing).length;
   const screening = w.transport?.stations.filter((s) => s.screened).length ?? 0;
   return Math.max(0, testTeams(w) - testing - screening);
-}
-
-/** How much faster a curfew or quarantine wears trust down for having run so long: 1 when new. */
-export function fatigue(w: World, m: DistrictMeasures, id: MeasureId): number {
-  if (id === 'testing' || !m[id]) return 1;
-  return 1 + Math.max(0, w.t - m.since[id]) / MEASURES.fatigueSeconds;
 }

@@ -19,6 +19,7 @@ export function clearHome(w: World, h: Home): void {
   h.residents = 0;
   h.infected = 0;
   h.ill = [];
+  h.traced = false;
   w.measures.struck += people;
   const d = w.city.districts[h.district];
   const m = w.measures.byDistrict[d.id];

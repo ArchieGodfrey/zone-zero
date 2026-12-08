@@ -18,6 +18,7 @@ export function createSquad(w: World, post: Point, hunt: number | null = null, t
     heading: 0,
     post: { ...post },
     hunt,
+    patrol: null,
     path: null,
     pathAt: 0,
     plannedAt: -Infinity,

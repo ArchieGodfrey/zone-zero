@@ -558,20 +558,6 @@ body:not(.playing) .district-labels {
   color: #ff4a3a;
 }
 
-.auto-lift {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: -2px 0 6px;
-  padding: 3px 4px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 11px;
-  color: var(--muted);
-}
-.auto-lift span {
-  flex: 1;
-}
 .chip {
   padding: 2px 7px;
   font-size: 11px;
@@ -838,13 +824,6 @@ body:not(.playing) .district-labels {
 }
 .bar.danger i {
   background: var(--danger);
-}
-
-.auto-lift:hover {
-  background: var(--raised);
-}
-.auto-lift.set span {
-  color: var(--text);
 }
 
 .traits li.picked {
@@ -1400,4 +1379,23 @@ body:not(.playing) .district-labels {
 }
 .idle-card {
   opacity: 0.75;
+}
+
+/* Zoning: the same measure in every district with known cases, under its button. */
+.game-ui .chip.all {
+  justify-self: start;
+  margin: -2px 0 6px;
+  padding: 4px 10px;
+  font: 600 11px var(--font);
+  color: var(--accent);
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+.game-ui .chip.all:hover {
+  background: var(--accent-soft);
+}
+.game-ui .trust-cost.danger {
+  color: var(--danger, #ff4d4d);
 }

@@ -1,3 +1,4 @@
+import { isKnownCase } from '../../game/features/city/queries.ts';
 import type { World } from '../../game/core/world.ts';
 import { awaitingAction } from '../../game/features/scientists/queries.ts';
 import { COLOR, toCss } from '../../render/palette.ts';
@@ -50,7 +51,7 @@ export class Pointers {
       const bucket = Math.round((angle * 180) / Math.PI / BUCKET_DEG);
       const d = Math.hypot(p.x - cx, p.y - cy);
       const g = groups.get(bucket);
-      const t = { home: h.id, x: h.x, y: h.y, known: h.ill.some((i) => i.confirmed) };
+      const t = { home: h.id, x: h.x, y: h.y, known: isKnownCase(h) };
       if (!g) groups.set(bucket, { t, n: 1, d, angle });
       else {
         g.n++;

@@ -23,7 +23,7 @@ export function nearestHospital(w: World, from: { x: number; y: number }): Shelt
 /** Sends a team by car to take a home's confirmed sick to quarantine at the nearest hospital. */
 export function quarantineHome(w: World, h: Home): boolean {
   if (!canQuarantine(h)) {
-    w.note('measure', 'Nobody confirmed sick there to take in');
+    w.note('measure', 'Nobody known to carry it there to take in');
     return false;
   }
   if (wardTeamFor(w, h) || w.squads.list.some((s) => !s.dead && s.clear === h.id)) {
@@ -61,6 +61,7 @@ export function collect(w: World, s: Squad): void {
   h.infected = 0;
   h.residents = 0;
   h.suspect = 0;
+  h.traced = false;
   s.collectedFrom = h.id;
   const m = w.measures.byDistrict[h.district];
   m.trust = Math.max(0, m.trust - WARDS.trust);

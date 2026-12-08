@@ -3,19 +3,17 @@ import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
 import { hasRoom, headcount, homesIn } from '../city/queries.ts';
 import type { District, Home } from '../city/types.ts';
-import { outAndAbout } from '../transport/queries.ts';
+import { knownCases, outAndAbout } from '../transport/queries.ts';
 import { trueInfection } from '../infection/queries.ts';
 import { createSquad, damageSquad } from '../squads/api.ts';
-import { isUnlocked, squadToSend } from '../squads/queries.ts';
-import { coveredByQuarantine, fatigue, isTesting, startCost, testTeamsFree } from './queries.ts';
+import { isUnlocked, squadsReady, squadToSend } from '../squads/queries.ts';
+import { cityIncome, coveredByQuarantine, isTesting, patrolsIn, squadsFor, startCost, stationClosedIn, testTeamsFree } from './queries.ts';
 import { damageZombie } from '../zombies/api.ts';
 import { spendAuthority } from './api.ts';
 import { MEASURES } from './config.ts';
-import { averageTrust, barricadeCells, barricadeCost, evacueesLeft, fortifyTrust, isCutOff } from './queries.ts';
+import { barricadeCells, barricadeCost, evacueesLeft, fortifyTrust, isCutOff } from './queries.ts';
 import { makeNoise } from '../noise/api.ts';
-import type { MeasureId, Strike, TeamId } from './types.ts';
-
-const STANDING: MeasureId[] = ['testing', 'curfew', 'quarantine'];
+import type { Incident, IncidentAnswer, MeasureId, Strike, TeamId } from './types.ts';
 
 /**
  * The response, district by district: standing measures that cost authority while they run and
@@ -27,7 +25,9 @@ export const measures: Feature = {
   init(w) {
     w.measures = {
       authority: MEASURES.startAuthority,
-      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, evacuatingAt: null, fortifiedAt: null, liftBelow: { testing: null, curfew: null, quarantine: null }, lowWarned: false, panicking: false, since: { testing: 0, curfew: 0, quarantine: 0 } })),
+      population: 0,
+      incidents: [],
+      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, evacuatingAt: null, fortifiedAt: null, incidentAt: 0, lowWarned: false, panicking: false })),
       strikes: [],
       struck: 0,
       barricades: 0,
@@ -35,37 +35,23 @@ export const measures: Feature = {
   },
   tick(w, dt) {
     const st = w.measures;
-    st.authority += (MEASURES.income + MEASURES.incomeAtFullTrust * averageTrust(w)) * dt;
+    if (st.population === 0) st.population = w.city.homes.reduce((n, h) => n + headcount(h), 0) + w.city.shelters.reduce((n, s) => n + headcount(s), 0);
+    st.authority += cityIncome(w) * dt;
     for (const d of w.city.districts) {
       const m = st.byDistrict[d.id];
-      for (const id of STANDING) {
-        if (!m[id]) continue;
-        const spec = MEASURES.standing[id];
-        // A measure nobody can pay for lapses.
-        if (st.authority < spec.perSecond * dt) {
-          m[id] = false;
-          w.say('measure', 'warn', `${spec.name} in ${d.name} lapsed: no authority left to keep it going`, d, d.id);
-          continue;
-        }
-        st.authority -= spec.perSecond * dt;
-        m.trust -= spec.trust * fatigue(w, m, id) * dt;
-        const below = m.liftBelow[id];
-        if (below !== null && m.trust <= below) {
-          m[id] = false;
-          w.say('measure', 'info', `${spec.name} in ${d.name} lifted itself: trust fell to ${Math.round(below * 100)}%`, d, d.id);
-        }
-      }
+      holdPatrols(w, d);
       const turned = w.infection.byDistrict[d.id].turned;
       m.trust -= (turned - m.turnedSeen) * MEASURES.trustPerTurned;
       m.turnedSeen = turned;
-      const stationShut = w.transport.lines.some((l, i) => l.district === d.id && w.transport.stations[i]?.mode === 'closed');
-      if (!m.curfew && !m.quarantine && m.fortifiedAt === null && !stationShut) m.trust += (MEASURES.restingTrust - m.trust) * MEASURES.trustRecovery * dt;
+      if (!m.curfew && !m.quarantine && m.fortifiedAt === null && !stationClosedIn(w, d)) m.trust += (MEASURES.restingTrust - m.trust) * MEASURES.trustRecovery * dt;
       m.trust = Math.max(0, Math.min(1, m.trust));
       watchTrust(w, d);
       if (isTesting(w, d.id)) measure(w, d);
       if (m.quarantine && m.sealedAt === null) seal(w, d);
       if (m.evacuatingAt !== null) evacuateStep(w, d, dt);
+      if (m.curfew || m.quarantine) raiseIncident(w, d);
     }
+    settleIncidents(w);
     const due = st.strikes.filter((s) => s.at <= w.t);
     if (due.length === 0) return;
     st.strikes = st.strikes.filter((s) => s.at > w.t);
@@ -89,38 +75,168 @@ function seal(w: World, d: District): void {
   w.note('measure', `${d.name} is sealed: the quarantine holds${out > 0 ? `, with ${out} still out` : ''}`, d, d.id);
 }
 
-/** Sets the trust level a standing measure lifts itself at, or none. */
-export function setAutoLift(w: World, d: District, id: MeasureId, below: number | null): boolean {
-  w.measures.byDistrict[d.id].liftBelow[id] = below;
-  return true;
-}
-
+/**
+ * Orders a standing measure, or lifts it. Testing takes a test team; a curfew or quarantine takes
+ * squads, who drive there and patrol, and lifting it stands them down. A quarantine takes over the
+ * district's testing and curfew, and its squads. Starting one costs authority and trust at once.
+ */
 export function setMeasure(w: World, d: District, id: MeasureId, on: boolean): boolean {
   const m = w.measures.byDistrict[d.id];
   if (m[id] === on) return false;
   const spec = MEASURES.standing[id];
-  if (on && coveredByQuarantine(w, d, id)) {
+  if (!on) {
+    m[id] = false;
+    if (id === 'quarantine') m.sealedAt = null;
+    if (id !== 'testing') releasePatrols(w, d);
+    w.note('measure', `${spec.name} lifted in ${d.name}`, d, d.id);
+    return true;
+  }
+  if (coveredByQuarantine(w, d, id)) {
     w.note('measure', `${d.name} is quarantined: ${spec.name.toLowerCase()} is already part of it`);
     return false;
   }
-  if (on && id === 'testing' && testTeamsFree(w) === 0) {
+  if (id === 'testing' && testTeamsFree(w) === 0) {
     w.note('measure', 'Every test team is busy: lift testing somewhere, or wait for a screening to finish');
     return false;
   }
-  if (on && !spendAuthority(w, startCost(w, d, id), spec.name)) return false;
-  m[id] = on;
-  if (on) m.since[id] = w.t;
+  const more = id === 'testing' ? 0 : Math.max(0, squadsFor(w, d) - patrolsIn(w, d).length);
+  if (more > squadsReady(w)) {
+    w.note('measure', `${spec.name} in ${d.name} needs ${more} ${more === 1 ? 'squad' : 'squads'} to patrol, and ${squadsReady(w)} ${squadsReady(w) === 1 ? 'is' : 'are'} ready: stand one down, or lift a curfew elsewhere`);
+    return false;
+  }
+  if (!spendAuthority(w, startCost(w, d, id), spec.name)) return false;
+  m[id] = true;
+  m.trust = Math.max(0, m.trust - spec.trust);
+  for (let k = 0; k < more; k++) {
+    const s = createSquad(w, d, d.id, 'car');
+    s.patrol = d.id;
+  }
   if (id === 'quarantine') {
     m.sealedAt = null;
     m.orderedAt = w.t;
     // The quarantine takes over: its own testing and stay-at-home order replace these.
-    if (on) {
-      m.testing = false;
-      m.curfew = false;
-    }
+    m.testing = false;
+    m.curfew = false;
   }
-  w.note('measure', id === 'quarantine' && on ? `Quarantine ordered in ${d.name}: everyone is heading home` : `${spec.name} ${on ? 'ordered' : 'lifted'} in ${d.name}`, d, d.id);
+  if (m.incidentAt < w.t) m.incidentAt = w.t + w.rng.range(...MEASURES.incidents.everySeconds);
+  w.note('measure', id === 'quarantine' ? `Quarantine ordered in ${d.name}: everyone is heading home` : `${spec.name} ordered in ${d.name}`, d, d.id);
   return true;
+}
+
+/**
+ * Zoning: a measure ordered in every district with known cases at once, as far as teams, squads
+ * and authority go; or lifted everywhere. How many districts changed.
+ */
+export function measureEverywhere(w: World, id: MeasureId, on: boolean): number {
+  if (!isUnlocked(w, 'zoning')) {
+    w.note('measure', 'Zoning is not unlocked yet');
+    return 0;
+  }
+  let n = 0;
+  for (const d of w.city.districts) {
+    const m = w.measures.byDistrict[d.id];
+    if (on ? m[id] || coveredByQuarantine(w, d, id) || !knownCases(w, d) : !m[id]) continue;
+    if (setMeasure(w, d, id, on)) n++;
+    else if (on) break;
+  }
+  return n;
+}
+
+/** A curfew or quarantine holds only while its squads patrol: lose one, or send it elsewhere, and the measure ends. */
+function holdPatrols(w: World, d: District): void {
+  const m = w.measures.byDistrict[d.id];
+  if (!m.curfew && !m.quarantine) return;
+  if (patrolsIn(w, d).length >= squadsFor(w, d)) return;
+  const id: MeasureId = m.quarantine ? 'quarantine' : 'curfew';
+  m[id] = false;
+  if (id === 'quarantine') m.sealedAt = null;
+  releasePatrols(w, d);
+  w.say('measure', 'warn', `The ${id} in ${d.name} has ended: not enough squads are left patrolling it`, d, d.id);
+}
+
+/** The district's patrols stand down, back to the command post. */
+function releasePatrols(w: World, d: District): void {
+  for (const s of patrolsIn(w, d)) {
+    s.patrol = null;
+    s.hunt = null;
+    s.post = { ...w.city.hq };
+    s.path = null;
+    s.route = null;
+    s.at = 1;
+    s.transit = true;
+    s.returning = true;
+  }
+}
+
+/** Every so often under a curfew or quarantine, something comes up: a crowd gathering, or a quarantine running short. */
+function raiseIncident(w: World, d: District): void {
+  const m = w.measures.byDistrict[d.id];
+  const spec = MEASURES.incidents;
+  if (w.t < m.incidentAt) return;
+  m.incidentAt = w.t + w.rng.range(...spec.everySeconds);
+  if (w.measures.incidents.some((i) => i.district === d.id)) return;
+  const supplies = m.quarantine && m.sealedAt !== null && w.rng.next() < 0.5;
+  const homes = homesIn(w, d).filter((h) => !h.breached && headcount(h) > 0);
+  if (homes.length === 0) return;
+  const at = supplies ? { x: d.x, y: d.y } : w.rng.pick(homes);
+  const incident = { id: w.newId(), kind: supplies ? ('supplies' as const) : ('gathering' as const), district: d.id, x: at.x, y: at.y, until: w.t + spec.answerSeconds };
+  w.measures.incidents.push(incident);
+  const text = supplies
+    ? `${d.name} is running short under the quarantine. Send supplies (${spec.supplies.cost} authority), or trust there falls ${Math.round(spec.supplies.trust * 100)}%.`
+    : `A crowd is gathering ${w.places.describe(at.x, at.y)} in ${d.name}, ${m.quarantine ? 'quarantine' : 'curfew'} or not. Break it up (trust −${Math.round(spec.gathering.trust * 100)}%), or let it be and risk it spreading among them.`;
+  w.say('incident', 'warn', text, at, d.id, incident.id);
+}
+
+/** Answers an incident: act on it (break up the crowd, send supplies), or let it be. */
+export function answerIncident(w: World, id: number, answer: IncidentAnswer): boolean {
+  const k = w.measures.incidents.findIndex((i) => i.id === id);
+  if (k < 0) return false;
+  const i = w.measures.incidents[k];
+  const spec = MEASURES.incidents;
+  const d = w.city.districts[i.district];
+  const m = w.measures.byDistrict[d.id];
+  if (answer === 'act' && i.kind === 'supplies' && !spendAuthority(w, spec.supplies.cost, 'Supplies')) return false;
+  w.measures.incidents.splice(k, 1);
+  if (i.kind === 'supplies') {
+    if (answer === 'act') w.note('measure', `Supplies are on their way into ${d.name}`, i, d.id);
+    else {
+      m.trust = Math.max(0, m.trust - spec.supplies.trust);
+      w.note('measure', `${d.name} went without: trust there fell`, i, d.id);
+    }
+    return true;
+  }
+  if (answer === 'act') {
+    m.trust = Math.max(0, m.trust - spec.gathering.trust);
+    w.note('measure', `The crowd in ${d.name} was broken up`, i, d.id);
+    return true;
+  }
+  const caught = gather(w, i);
+  w.note('measure', `The crowd in ${d.name} broke up by itself${caught > 0 ? '' : ', and nothing came of it that anyone can see'}`, i, d.id);
+  return true;
+}
+
+/** Incidents nobody answered in time: the default, letting it be. */
+function settleIncidents(w: World): void {
+  for (const i of [...w.measures.incidents]) if (w.t >= i.until) answerIncident(w, i.id, 'leave');
+}
+
+/** A crowd met: the healthy among them catch it from whoever there carries it, in proportion. */
+function gather(w: World, i: Incident): number {
+  const spec = MEASURES.incidents.gathering;
+  const near = homesIn(w, w.city.districts[i.district]).filter((h) => !h.breached && Math.hypot(h.x - i.x, h.y - i.y) <= spec.radiusM);
+  const people = near.reduce((n, h) => n + headcount(h), 0);
+  const carrying = near.reduce((n, h) => n + h.infected + h.ill.length, 0);
+  if (people === 0 || carrying === 0) return 0;
+  let caught = Math.round(spec.size * Math.min(1, (carrying / people) * 4));
+  let tries = caught * 4;
+  while (caught > 0 && tries-- > 0) {
+    const h = w.rng.pick(near);
+    if (h.residents <= 0) continue;
+    h.residents--;
+    h.infected++;
+    caught--;
+  }
+  return 1;
 }
 
 /**

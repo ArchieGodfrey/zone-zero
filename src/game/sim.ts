@@ -12,8 +12,8 @@ import type { StationMode } from './features/transport/types.ts';
 import type { BreakthroughId } from './features/cure/types.ts';
 import type { Behaviour, UnlockId } from './features/squads/types.ts';
 import { infection } from './features/infection/feature.ts';
-import { evacuate, fortify, measures, sendTeam, setAutoLift, setMeasure, siren, strike, terminate } from './features/measures/feature.ts';
-import type { MeasureId, TeamId } from './features/measures/types.ts';
+import { answerIncident, evacuate, fortify, measureEverywhere, measures, sendTeam, setMeasure, siren, strike, terminate } from './features/measures/feature.ts';
+import type { IncidentAnswer, MeasureId, TeamId } from './features/measures/types.ts';
 import { huntWith, moveSquads, setBehaviour, squads, unlock } from './features/squads/feature.ts';
 import { zombies } from './features/zombies/feature.ts';
 import { virus } from './features/virus/feature.ts';
@@ -33,7 +33,8 @@ const FEATURES: Feature[] = [city, noise, zombies, virus, cure, infection, measu
 export type Action =
   | { kind: 'begin' }
   | { kind: 'measure'; district: number; measure: MeasureId; on: boolean }
-  | { kind: 'auto-lift'; district: number; measure: MeasureId; below: number | null }
+  | { kind: 'measure-all'; measure: MeasureId; on: boolean }
+  | { kind: 'incident'; id: number; answer: IncidentAnswer }
   | { kind: 'evacuate'; district: number }
   | { kind: 'fortify'; district: number }
   | { kind: 'strike'; district: number }
@@ -102,8 +103,10 @@ export class Sim {
         return begin(w);
       case 'measure':
         return !!district && setMeasure(w, district, action.measure, action.on);
-      case 'auto-lift':
-        return !!district && setAutoLift(w, district, action.measure, action.below);
+      case 'measure-all':
+        return measureEverywhere(w, action.measure, action.on) > 0;
+      case 'incident':
+        return answerIncident(w, action.id, action.answer);
       case 'evacuate':
         return !!district && evacuate(w, district);
       case 'fortify':

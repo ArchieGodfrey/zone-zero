@@ -6,7 +6,9 @@ import { INFECTION } from '../infection/config.ts';
 import type { Squad } from '../squads/types.ts';
 import { spawnZombie } from '../zombies/api.ts';
 import { WARDS } from './config.ts';
-import { outbreakRate } from './queries.ts';
+import { canQuarantine, outbreakRate, wardTeamFor } from './queries.ts';
+import { nearestHospital, quarantineHome } from './api.ts';
+import { isUnlocked, squadsReady } from '../squads/queries.ts';
 
 /**
  * Quarantine at the hospitals: teams take confirmed sick from their homes to be held there. A patient
@@ -19,6 +21,7 @@ export const wards: Feature = {
     w.wards = { held: {}, admitted: 0, teamsLost: 0 };
   },
   tick(w, dt) {
+    if (Math.floor(w.t) !== Math.floor(w.t - dt)) standingOrders(w);
     if (w.t >= INFECTION.graceSeconds) {
       for (const s of w.squads.list) if (!s.dead && s.patients.length > 0 && s.patients.some((i) => i.turnsAt <= w.t)) turnInTheCar(w, s);
     }
@@ -36,6 +39,13 @@ export const wards: Feature = {
     }
   },
 };
+
+/** Standing orders, once unlocked: a known household with nobody sent for it is taken into quarantine, one a second, while a squad is ready. */
+function standingOrders(w: World): void {
+  if (!isUnlocked(w, 'orders') || squadsReady(w) === 0 || w.measures.authority < WARDS.cost) return;
+  const h = w.city.homes.find((x) => canQuarantine(x) && !wardTeamFor(w, x) && !w.squads.list.some((s) => !s.dead && s.clear === x.id));
+  if (h && nearestHospital(w, h)) quarantineHome(w, h);
+}
 
 function turnInTheCar(w: World, s: Squad): void {
   const n = s.patients.length + s.carriers + s.household + WARDS.crew;

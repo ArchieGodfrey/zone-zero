@@ -10,6 +10,8 @@ export interface Squad extends Body {
   post: Point;
   /** The district it hunts the dead in, if it is a response team. */
   hunt: number | null;
+  /** The district whose curfew or quarantine it enforces: sending it anywhere else ends that. */
+  patrol: number | null;
   path: number[] | null;
   pathAt: number;
   /** When it last planned a path, so hunting replans now and then rather than every tick. */
@@ -44,8 +46,8 @@ export interface Shot {
   t: number;
 }
 
-/** What the army can be given, paid for in field experience. */
-export type UnlockId = 'escorts' | 'heli' | 'armour' | 'strike' | 'extraSquad' | 'rapid' | 'marksmen';
+/** What the army can be given, paid for in authority. */
+export type UnlockId = 'escorts' | 'heli' | 'armour' | 'strike' | 'extraSquad' | 'rapid' | 'marksmen' | 'orders' | 'zoning';
 
 /** What a squad does once there: hunt the dead across a district, hold where it stands, or stand down. */
 export type Behaviour = 'hunt' | 'hold' | 'return';
@@ -57,6 +59,4 @@ export interface SquadsState {
   unlocked: UnlockId[];
   /** Squads lost in the field: the army never gets them back. */
   lost: number;
-  /** Field experience spent so far: what is left is the dead put down, less this. */
-  experienceSpent: number;
 }

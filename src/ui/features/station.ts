@@ -1,10 +1,10 @@
 import type { Sim } from '../../game/sim.ts';
-import { clockIn, MINUTES_PER_SECOND } from '../../game/core/clock.ts';
 import { cureMod } from '../../game/features/cure/queries.ts';
 import { reported } from '../../game/features/infection/queries.ts';
 import { TRANSPORT } from '../../game/features/transport/config.ts';
-import { catchment, isStationShut, nextDeparture } from '../../game/features/transport/queries.ts';
-import { testTeams, testTeamsFree } from '../../game/features/measures/queries.ts';
+import { catchment, closedByQuarantine, isStationShut, nextDeparture } from '../../game/features/transport/queries.ts';
+import { MEASURES } from '../../game/features/measures/config.ts';
+import { districtIncome, testTeams, testTeamsFree } from '../../game/features/measures/queries.ts';
 import type { StationMode } from '../../game/features/transport/types.ts';
 import { esc, percent, pinAbove, render, scrolling } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
@@ -91,13 +91,15 @@ export class StationCard {
         return `<dt>${esc(c.name)}${c.id === d.id ? ' <small class="muted">(most travellers)</small>' : ''}</dt><dd>${state}</dd>`;
       })
       .join('');
-    const drain = ((spec.closeTrust * 100 * 60) / MINUTES_PER_SECOND).toFixed(0);
-    const ignoredAt = m.trust > spec.ignoreBelow ? ` · ignored around ${clockIn(w, (m.trust - spec.ignoreBelow) / spec.closeTrust)}` : '';
+    const lost = Math.round(districtIncome(w, d) * 60) - Math.round(districtIncome(w, d) * 60 * (s.mode === 'closed' || closedByQuarantine(w, id) ? 1 / (1 - MEASURES.stationCut) : 1 - MEASURES.stationCut));
     const mode = (k: StationMode, name: string, blurb: string, cost: string) =>
       `<button class="measure wide ${s.mode === k ? 'pressed' : ''}" data-mode="${k}"><b>${name}</b><span>${blurb}</span><em>${cost}</em></button>`;
     const modes =
       mode('open', 'Open', `+${spec.departureAuthority} authority a departure. Screen the ones that worry you.`, s.mode === 'open' ? 'On' : '') +
-      mode('closed', 'Close', `No services, but travellers still come and wait on the platform, passing it among themselves, and all board when it opens. Trust here −${percent(spec.closeTrustAtOnce)} at once, then ${drain}% an hour; below ${percent(spec.ignoreBelow)}, people ignore it.<small class="trust-cost">Trust now ${percent(m.trust)}${s.mode === 'closed' ? ignoredAt : ''}</small>`, s.mode === 'closed' ? 'On' : '');
+      mode('closed', 'Close', `No services, but travellers still come and wait on the platform, passing it among themselves, and all board when it opens. Below ${percent(spec.ignoreBelow)} trust, people ignore it.<small class="trust-cost">Trust here −${percent(spec.closeTrustAtOnce)} at once (now ${percent(m.trust)}); ${esc(d.name)} earns ${percent(MEASURES.stationCut)} less while it is closed (${Math.abs(lost)}/min)</small>`, s.mode === 'closed' ? 'On' : '');
+    const quarantined = closedByQuarantine(w, id)
+      ? `<p class="advice"><b>Closed by the quarantine.</b> No services run while ${esc(d.name)} is quarantined; travellers stay home.</p>`
+      : '';
     const warning = s.ignored
       ? `<p class="danger"><b>The closure is being ignored.</b> Trust in ${esc(d.name)} is too low: services run again. Screen the departures, or win trust back.</p>`
       : '';
@@ -105,7 +107,7 @@ export class StationCard {
     return `<header><h2>${esc(line.name)}</h2><button class="close" data-close aria-label="Close">×</button></header>
       <p class="danger-note">${line.kind === 'bus' ? 'Buses' : 'Trains'} in and out of the city. If anyone carrying the virus leaves, the city is lost.</p>
       <dl><dt>Next departure</dt><dd>${when}</dd>${aboard}${waiting}${s.caught ? `<dt>Stopped from leaving</dt><dd>${s.caught}</dd>` : ''}</dl>
-      ${warning}${decide}
+      ${quarantined}${warning}${decide}
       <h3>Travellers come from</h3><dl class="compact">${around}</dl>
       <div class="measures one">${modes}</div>`;
   }

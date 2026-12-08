@@ -6,7 +6,7 @@ import type { BreakthroughId } from '../../game/features/cure/types.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
 import type { TeamId } from '../../game/features/measures/types.ts';
 import { ARMY, SQUADS } from '../../game/features/squads/config.ts';
-import { experience, isUnlocked, maxSquads, squadsInField, squadsReady, tierOpen, unlockCost } from '../../game/features/squads/queries.ts';
+import { isUnlocked, maxSquads, squadsInField, squadsReady, tierOf, tierOpen, unlockCost } from '../../game/features/squads/queries.ts';
 import { scientistsLeft, scientistsReady } from '../../game/features/scientists/queries.ts';
 import type { Behaviour, Squad, UnlockId } from '../../game/features/squads/types.ts';
 import { VIRUS } from '../../game/features/virus/config.ts';
@@ -30,7 +30,7 @@ const FRESH_MUTATION_S = 60;
 /**
  * The command menu on the left: the city's name and the time, then one tab for each effort that
  * runs across the whole city. Cure: labs, research and the breakthroughs it brings. Army: squads in
- * the field, orders for the selected district, and what field experience unlocks. Virus: what it
+ * the field, orders for the selected district, and what authority unlocks. Virus: what it
  * has become, and what comes in from outside. A dot on a tab means something there wants you.
  */
 export class CommandPanel {
@@ -132,7 +132,7 @@ export class CommandPanel {
       cure: pendingMilestone(w) >= 0 || (w.cure.labs.length === 0 && w.cure.samples > 0),
       army: UNLOCKS.some((u) => {
         const c = unlockCost(w, u);
-        return c !== null && experience(w) >= c;
+        return c !== null && tierOpen(w, tierOf(u)) && w.measures.authority >= c;
       }),
       virus: w.t - this.mutatedAt < FRESH_MUTATION_S && this.mutationsSeen > 0,
     };
@@ -183,6 +183,7 @@ export class CommandPanel {
       .join('');
     return `<div class="cure-bar"><span class="bar"><i style="width:${percent(st.research)}"></i>${ticks}</span><b>${percent(st.research)}</b></div>
       <p class="muted">${Math.floor(st.samples)} samples waiting · ${workingLabs(w).length} of ${st.labs.length} labs working. Samples come from scientists sent to sick homes, cases testing isolates, and the dead put down.</p>
+      <p class="muted">${w.cure.research >= CURE.fieldProtocolAt ? '<b class="good">Field protocol:</b> free scientists go out to new reports by themselves.' : `At ${percent(CURE.fieldProtocolAt)} research, <b>Field protocol</b>: free scientists go out to new reports by themselves.`}</p>
       ${this.unitToggle('cure', 'Scientists', scientistsLeft(w), `${scientistsReady(w)} ready · ${w.scientists.list.filter((s) => !s.dead).length} out${w.scientists.lost ? ` · <b class="danger">${w.scientists.lost} lost</b>` : ''}`)}
       <p class="muted">Turn estimates: ${knowsTurning(w) ? '<b class="good">known</b> (open a sick home to see)' : `${Math.floor(st.studied)} of ${CURE.knowTurningAfter} samples studied`}</p>
       <h3>Breakthroughs</h3>
@@ -193,7 +194,6 @@ export class CommandPanel {
   private army(): string {
     const w = this.sim.world;
     const auth = w.measures.authority;
-    const xp = experience(w);
     const full = squadsReady(w) === 0;
     const a = MEASURES.actions;
     const armed = (o: Order) => (this.placement.armed(o) ? 'pressed' : '');
@@ -222,18 +222,17 @@ export class CommandPanel {
             const cost = unlockCost(w, u);
             const taken = isUnlocked(w, u);
             const repeat = u === 'extraSquad' && taken;
-            const label = cost === null ? '✓ Taken' : !open ? '🔒' : `${cost} exp${repeat ? ' · again' : ''}`;
-            return `<button class="measure pick ${taken ? 'on' : ''}" data-unlock="${u}" ${cost === null || !open || xp < cost ? 'disabled' : ''}><b>${spec.name}${taken ? ' ✓' : ''}</b><span>${esc(spec.effect)}</span><em>${label}</em></button>`;
+            const label = cost === null ? '✓ Taken' : !open ? '🔒' : `${cost}${repeat ? ' · again' : ''}`;
+            return `<button class="measure pick ${taken ? 'on' : ''}" data-unlock="${u}" ${cost === null || !open || auth < cost ? 'disabled' : ''}><b>${spec.name}${taken ? ' ✓' : ''}</b><span>${esc(spec.effect)}</span><em>${label}</em></button>`;
           })
           .join('');
         const state = (tier as UnlockId[]).some((u) => isUnlocked(w, u)) ? 'done' : open ? 'now' : '';
         return `<li class="${state}"><em>${['I', 'II', 'III'][k]}</em><div>${open ? '' : '<span class="faint">Take anything in the tier above to open these</span>'}<div class="measures two">${nodes}</div></div></li>`;
       })
       .join('');
-    return `<p class="muted"><b class="accent">${xp}</b> field experience: one for each of the dead put down.</p>
-      ${this.unitToggle('army', 'Squads', maxSquads(w), `${squadsReady(w)} ready · ${squadsInField(w)} in the field${w.squads.lost ? ` · <b class="danger">${w.squads.lost} lost</b>` : ''}`)}
+    return `${this.unitToggle('army', 'Squads', maxSquads(w), `${squadsReady(w)} ready · ${squadsInField(w)} in the field${w.squads.lost ? ` · <b class="danger">${w.squads.lost} lost</b>` : ''}`)}
       ${orders}
-      <h3>Unlocks</h3><ol class="track">${tiers}</ol>`;
+      <h3>Unlocks</h3><p class="hint">Bought with authority. Taking anything in a tier opens the next, and brings the army another squad.</p><ol class="track">${tiers}</ol>`;
   }
 
   /** The count of a tab's units, which opens the list of them beside the menu. */
@@ -301,7 +300,7 @@ export class CommandPanel {
         return `<div class="card squad-card ${this.selection.squads.has(s.id) ? 'picked' : ''}" data-squad="${s.id}">
           <div class="card-head"><b>Squad ${k + 1} · ${MEASURES.teams[s.team].name.toLowerCase()}</b><span>${Math.ceil(s.hp)}/${max} hp</span></div>
           <div class="card-row"><span class="muted">${esc(this.doing(s))}</span></div>
-          <div class="card-row behaviours">${b('hunt', 'Hunt', 'Hunt the dead anywhere in the district it is in')}${b('hold', 'Hold here', 'Stay where it is and fire at whatever comes in range')}${b('return', 'Stand down', 'Back to the command post, freeing a place in the field')}</div></div>`;
+          <div class="card-row behaviours">${b('hunt', 'Hunt', 'Hunt the dead anywhere in the district it is in')}${b('hold', 'Hold here', 'Stay where it is and fire at whatever comes in range')}${b('return', 'Stand down', s.patrol !== null ? 'Back to the command post: the curfew or quarantine it patrols ends' : 'Back to the command post, freeing a place in the field')}</div></div>`;
       })
       .join('')}${ready}`;
   }
@@ -315,6 +314,10 @@ export class CommandPanel {
       return `driving ${n} ${n === 1 ? 'person' : 'people'} to quarantine at ${w.city.shelters[s.ward]?.name ?? 'hospital'}`;
     }
     if (s.returning) return 'standing down, heading back';
+    if (s.patrol !== null) {
+      const m = w.measures.byDistrict[s.patrol];
+      return `${s.transit ? 'on the way to patrol' : 'patrolling'} ${w.city.districts[s.patrol].name} under its ${m.quarantine ? 'quarantine' : 'curfew'}`;
+    }
     if (s.hunt !== null) return `${s.transit ? 'heading to' : 'hunting in'} ${w.city.districts[s.hunt].name}`;
     return s.transit ? 'on the move' : `holding ${w.places.describe(s.post.x, s.post.y)}`;
   }

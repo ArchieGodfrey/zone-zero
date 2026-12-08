@@ -233,6 +233,11 @@ export class Renderer {
       if (s.dead) continue;
       if (s.id === view.scientist || (view.hospital !== null && s.lab === view.hospital)) this.drawScientistWay(w, s, s.id === view.scientist, overhead, marks, px);
     }
+    // Something come up under a curfew or quarantine: a pulsing ring where it is, until it is answered.
+    for (const i of w.measures.incidents) {
+      const pulse = 0.5 + 0.5 * Math.sin(now / 180);
+      marks.ring(i.x, i.y, 20 + 8 * pulse, 0.3, Math.max(2, 4 * px), COLOR.curfew, 0.6 + 0.4 * pulse, 32);
+    }
     // A positive test: a green ring spreading from the home, fading as it goes.
     for (const p of w.testing.positivesAt) {
       const age = (w.t - p.t) / TESTING.markSeconds;

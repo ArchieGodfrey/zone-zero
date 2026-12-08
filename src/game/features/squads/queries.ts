@@ -2,9 +2,6 @@ import type { World } from '../../core/world.ts';
 import { ARMY } from './config.ts';
 import type { UnlockId } from './types.ts';
 
-/** Field experience to spend: one point for each of the dead put down. */
-export const experience = (w: World) => w.zombies.killed - w.squads.experienceSpent;
-
 export const isUnlocked = (w: World, id: UnlockId) => w.squads.unlocked.includes(id);
 
 /** Squads the army has been given: the first three, one for each tier of unlocks reached, and any bought. */

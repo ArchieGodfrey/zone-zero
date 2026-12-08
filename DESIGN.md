@@ -75,10 +75,12 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
        - **Open:** every departure earns 4 authority.
        - **Close:** no services, but travellers still come and **wait on the platform**, a crowd
          in which carriers pass it to the others, and they all board the first service once it
-         opens. Closing costs 5% of the district's trust at once, then wears it down (and stops
-         it recovering) while closed; below 40% people ignore the closure and the crowd boards.
-         Closing just before a departure only moves the risk to the next one, and makes it bigger.
-     - A quarantined district's station runs no services.
+         opens. Closing costs 5% of the district's trust at once, stops it recovering, and the
+         district earns 20% less while closed; below 25% trust people ignore the closure and the
+         crowd boards. Closing just before a departure only moves the risk to the next one, and
+         makes it bigger.
+     - A quarantine closes its district's station at once, with the same 20% cut to its
+       earnings; travellers stay home and anyone waiting goes home.
    - Every vehicle routes on the real streets' centre lines, keeping to the left-hand lane.
    - Vehicles are small voxel models; zoomed out they become blocks (squares for cars, bars for
      buses and trains). A vehicle with someone visibly sick aboard carries a green marker (red for a known case).
@@ -86,7 +88,8 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      or wall is green, olive or bright red, so a sick home always stands out. Homes that want something from
      you carry a bubble over the roof that keeps its size on screen, so they stand out more the
      further you zoom out: a green `?` for the untested, until a scientist is sent; a red `!`
-     for confirmed cases, until a quarantine team or a squad is sent.
+     for known cases (confirmed, or traced from a positive test), until a quarantine team or a
+     squad is sent.
      Clicking the bubble opens the home. When such homes are out of view, arrows at the edge of
      the view point towards them, one per direction with a count; clicking one flies to the
      nearest home that way and opens it.
@@ -98,13 +101,27 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    card, on the right, folds away to a tab on the right edge (the district's name, with its count
    of sick) and back. The card shows
    the sick, the turned, the tested infection and trust, and its
-   **standing measures**. They cost more to start the less people trust you there, and authority while they run:
+   **standing measures**. Each takes a team or squads, costs authority (more the less people
+   trust you there) and trust **once** when ordered, and cuts what the district earns while it
+   runs. Nothing drains while it runs: the reasons to lift one are to free its team or squads
+   for somewhere worse, or the money.
 
-     | Measure    | Effect                                              | Trust                |
-     |------------|-----------------------------------------------------|----------------------|
-     | Testing    | A test centre and booths on the roads out           | falls slowly         |
-     | Curfew     | Halves contact inside the district                  | falls while it runs  |
-     | Quarantine | Everyone home, borders sealed; testing and curfew in | falls fast           |
+     | Measure    | Takes          | Trust at once | District earns |
+     |------------|----------------|---------------|----------------|
+     | Testing    | a test team    | −2%           | 10% less       |
+     | Curfew     | squads         | −6%           | half           |
+     | Quarantine | squads         | −10%          | 10% (and its station shut) |
+
+     - **Income is the districts'.** Authority comes from every district: its share of the city's
+       people, times their trust, less what its measures and a closed station cut (about 150 a
+       minute across a healthy city). A panicking or barricaded district earns nothing. Each sign
+       shows *+N/min*, the card says how much is lost to measures, each measure's button shows
+       the earnings with and without it, and the top bar shows the city's income. Authority pays
+       for measures, teams and the army's unlocks.
+     - **Curfews and quarantines take squads**, from the army: one for every 250 people living
+       in the district (most take one or two). They drive there and patrol, fighting the dead they
+       meet. Lose one, stand it down or send it elsewhere, and the measure ends. The top bar shows
+       squads ready of the army's.
 
      - **Test teams are few:** one for every four districts (at least two; four on a 13-district
        map), shown in the top bar. Testing a district takes one for as long as it runs, and
@@ -115,23 +132,29 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
        roads out. People come to the centre on foot, or by car from further away: more by day,
        fewer under curfew or with little trust. Known cases, the unwell and people living with a
        known case come most. Whoever tests positive is isolated, found (samples for the labs),
-       and a green ring marks their home; results come in grouped alerts. Booths check passing
-       cars and halve the spread over that border.
+       and a green ring marks their home; results come in grouped alerts. **Their household is
+       traced:** it turns red with a `!` like a confirmed case, its unwell are confirmed, it stays
+       home, and it waits for you to send a quarantine team, which takes the whole household,
+       hidden carriers too. Testing gives you targets; it does not act for you. Booths check
+       passing cars and halve the spread over that border.
      - **Curfew** halves contact and thins who boards the trains, but shut in, households pass it
        among themselves 2.5 times as much: good against an outbreak scattered across homes, poor
        against one in a few households.
-     - **People tire of curfews and quarantines.** The longer one runs, the faster it wears trust
-       down: its drain grows by its own size every four minutes, and starts fresh once lifted. The
-       district card says when people are tiring of it. Short, sharp measures beat ones left on.
+     - **Incidents.** Every minute or two under a curfew or quarantine something comes up, as an
+       alert with two answers and a pulsing ring on the map: a **crowd gathering** (break it up
+       for 4% trust, or let it be, and the healthy among them catch it from whoever there carries
+       it) or, in a sealed quarantine, **supplies running short** (send them for 40 authority, or
+       trust falls 10%). Unanswered within 25 seconds, it is let be.
      - **Quarantine takes hold.** Ordering it sends everyone home: the district shows
        *Quarantining…* and the border stays open until they are in (at most 40 seconds).
      - **Quarantine includes testing and a curfew.** Ordering it lifts both (freeing the test
        team) and they cannot be ordered alongside it: the card shows them as part of the
        quarantine. Its testers go door to door, so nobody walks to the test centre, and contact
-       inside is cut as a curfew's. It costs more to run than testing and a curfew together.
-     - Each one shows *On* or *Off*, what it costs in trust an in-game hour, and the clock time
-       trust will run out (or a quarantine start to leak). A row under it lifts it automatically
-       when trust falls to 50%, 25%, 10% or 0%; clicking the rest of the row stops that.
+       inside is cut as a curfew's. A curfew's squads carry over into it.
+     - Each one shows what it takes, the earnings with and without it, the trust it costs and
+       what it costs to start, or *On · lift*.
+     - **Zoning** (an army unlock) adds a button under each: order it in every district with
+       known cases at once, as far as teams, squads and authority go, or lift it everywhere.
      - A selected district shows its railway or bus routes and stops on the map.
 
    - **Quarantine leaks when trust runs out.** Below 40% trust, a carload breaks out every 20
@@ -155,7 +178,9 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      longer to turn) or sedation (turning bites fewer housemates); field labs (labs twice as
      fast) or mass production (the cure rolls out twice as fast). Labs are opened from the
      hospitals on the map, not here.
-   - **Army** (field experience, one for each of the dead put down): **orders**, aimed like a
+     At 10% research the labs also bring **Field protocol**: free scientists go out to new
+     reports by themselves, so the opening's clicking on every `?` gives way as the game goes on.
+   - **Army** (bought with authority): **orders**, aimed like a
      strategy game's: pick one, the cursor arms and a banner says what a click will do, the
      district under the cursor lights up, and a click gives the order there (Esc or right-click
      lets go). **Station a squad** on foot, by car or by helicopter (it hunts the dead there, or
@@ -167,12 +192,15 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
      has nowhere to flee but the district's own shelters. Trust falls with every person shut
      in, up to 75% at once, never recovers there while the barricades stand, and every other
      district loses almost a third as much. Aiming it shows the cost, the number trapped and the
-     trust it will take. Field experience buys
+     trust it will take. Authority buys
      **unlocks**, in three tiers where taking anything in one opens the next: escorts (every
      scientist goes out with an armed guard that shoots the dead near them and gets them out of
-     a break-in alive), body armour or another squad (can be taken again); rapid response or
-     helicopters; marksmen or air strikes.
-     **The army is finite.** It starts with three squads and gains one for each tier reached (and
+     a break-in alive), body armour, another squad (can be taken again) or **standing orders**
+     (known households are taken into quarantine without being asked, while a squad is ready);
+     rapid response, helicopters or **zoning**; marksmen or air strikes. Standing orders and
+     zoning take over the routine work as the game goes on, so district-wide decisions are not
+     all there at the start.
+     **The army is finite.** It starts with four squads and gains one for each tier reached (and
      one for each Another squad). Response teams, quarantine teams and terminate squads all come
      from it; one standing down comes back, but one overrun (or turned in a quarantine car) is
      lost for good. The Army tab's **Squads: N** (with how many are ready, in the field and lost) opens a list
@@ -207,7 +235,9 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
    sound waves spreading out to a circle that marks how far it carries, fading as it dies away;
    an armed siren shows its reach under the cursor.
 5. **Trust decides how well measures work.** A measure's effect scales with the district's
-   trust. Harsh measures and the turned wear it down; quiet time builds it back.
+   trust, and so does what the district earns. Ordering measures, the turned, terminations,
+   strikes and incidents wear it down; quiet time, with no curfew, quarantine or closed station,
+   builds it back.
 6. **Sick homes have their own card**, pinned over the home on the map, so the district card can
    stay open beside it. Clicking a home with sick people in it (or its bubble) opens it; a
    healthy home selects its district and flies there. It shows how many are sick and for how long, and once the
@@ -261,9 +291,9 @@ One continuous clock, with pause, 1×, 2× and 4×. You pause to think; everythi
 **Cards on the map** (home, hospital, station) open with the view moved so the card and the place it points at sit in the middle of the open map, between the side panels, the top bar and the speed controls. They sit over the speed controls, stay below the top bar, and on a small screen their contents scroll, by touch too.
 
 **District signs** show the district's name, what is known there, and its trust as a bar along
-the foot (green from 50%, amber from 30%, red below) with *Trust N%* written across it, and how
-fast the measures in place (and a closed station) are wearing it down an in-game hour. There is
-no citywide trust figure: trust is district by district.
+the foot (green from 50%, amber from 30%, red below) with *Trust N%* written across it, and
+what the district earns a minute. Trust is the only bar: there is no citywide trust figure,
+trust is district by district.
 
 **Trust running out.** Starting a standing measure costs more the less people trust you there:
 testing up to 30 authority, a curfew 50, a quarantine 70, scaled by the distrust. At 5% trust an

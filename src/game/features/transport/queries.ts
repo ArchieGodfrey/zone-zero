@@ -26,10 +26,16 @@ export function nextDeparture(w: World, id: number, shut: boolean): { state: 'bo
   return { state: 'due', seconds: Math.max(0, s.nextAt - w.t) + TRANSPORT.stations.dwellSeconds };
 }
 
-/** Shut to travellers: quarantined, or closed and still heeded. */
+/** Shut to travellers: its district quarantined or cut off, or closed and still heeded. */
 export function isStationShut(w: World, id: number): boolean {
   const s = w.transport.stations[id];
-  return isCutOff(w, w.city.districts[w.transport.lines[id].district]) || (s.mode === 'closed' && !s.ignored);
+  return closedByQuarantine(w, id) || (s.mode === 'closed' && !s.ignored);
+}
+
+/** A quarantine ordered (or barricades up) in the station's district closes it, whatever it was set to. */
+export function closedByQuarantine(w: World, id: number): boolean {
+  const d = w.city.districts[w.transport.lines[id].district];
+  return w.measures.byDistrict[d.id].quarantine || isCutOff(w, d);
 }
 
 /** Whether anything is known of the virus in a district: cases reported, turned, or found by testing. */

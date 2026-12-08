@@ -1,5 +1,6 @@
 import type { Sim } from '../../game/sim.ts';
-import { confirmedIn, headcount } from '../../game/features/city/queries.ts';
+import { isUnlocked } from '../../game/features/squads/queries.ts';
+import { confirmedIn, headcount, isKnownCase } from '../../game/features/city/queries.ts';
 import type { Home } from '../../game/features/city/types.ts';
 import { CURE } from '../../game/features/cure/config.ts';
 import { knowsTurning } from '../../game/features/cure/queries.ts';
@@ -93,15 +94,17 @@ export class HomePanel {
       const n = team.patients.length + team.carriers + team.household;
       const state = team.collect !== null ? 'On the way here' : `Driving ${n} ${n === 1 ? 'person' : 'people'} to ${esc(w.city.shelters[team.ward ?? 0]?.name ?? 'hospital')}`;
       actions = `<button class="measure wide pressed" disabled><b>Quarantine team sent</b><span>${state}</span><em>✓</em></button>`;
-    } else if (confirmed && !clearing) {
+    } else if (isKnownCase(h) && !clearing) {
       const hospital = nearestHospital(w, h);
-      actions = `<button class="measure wide primary-measure" data-quarantine ${gone || !hospital || auth < WARDS.cost ? 'disabled' : ''}><b>Quarantine</b><span>A team takes the ${confirmed === 1 ? 'confirmed case' : `${confirmed} confirmed cases`} to ${esc(hospital?.name ?? 'a hospital')} and holds them there. If one turns on the way, the team turns too.${trustCost(WARDS.trust)}</span><em>${WARDS.cost}</em></button>${terminate}`;
+      const who = confirmed ? `the ${confirmed === 1 ? 'confirmed case' : `${confirmed} confirmed cases`} and their household` : `the household, ${people} ${people === 1 ? 'person' : 'people'}, traced from a positive test,`;
+      const auto = isUnlocked(w, 'orders') ? '<small class="trust-cost">Standing orders will send one as soon as a squad is ready</small>' : '';
+      actions = `<button class="measure wide primary-measure" data-quarantine ${gone || !hospital || auth < WARDS.cost ? 'disabled' : ''}><b>Quarantine</b><span>A team takes ${who} to ${esc(hospital?.name ?? 'a hospital')} and holds them there. If one turns on the way, the team turns too.${trustCost(WARDS.trust)}${auto}</span><em>${WARDS.cost}</em></button>${terminate}`;
     } else if (clearing) {
       actions = terminate;
     } else {
       actions = this.scientist(h, gone);
     }
-    const title = confirmed ? 'A sick household' : 'An unwell household';
+    const title = confirmed ? 'A sick household' : isKnownCase(h) ? 'A traced household' : 'An unwell household';
     return `<header><h2>${title}</h2><button class="close" data-close aria-label="Close">×</button></header>
       <p class="muted">${esc(capital(w.places.describe(h.x, h.y)))}, ${esc(d.name)}</p>
       <dl>

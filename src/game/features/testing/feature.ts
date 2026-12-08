@@ -166,6 +166,9 @@ function test(w: World, district: number, home: Home, carries: Carries): void {
     positive = true;
   }
   if (!positive) return;
+  // The household is traced: whoever is unwell there is confirmed, and it waits for a team.
+  home.traced = true;
+  for (const i of home.ill) i.confirmed = true;
   w.infection.byDistrict[district].found++;
   w.testing.positives++;
   w.testing.positivesAt.push({ x: home.x, y: home.y, t: w.t });

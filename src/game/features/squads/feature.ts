@@ -7,19 +7,19 @@ import { damageZombie } from '../zombies/api.ts';
 import { makeNoise } from '../noise/api.ts';
 import type { Zombie } from '../zombies/types.ts';
 import { MEASURES } from '../measures/config.ts';
-import { clearHome } from '../measures/api.ts';
+import { clearHome, spendAuthority } from '../measures/api.ts';
 import { driveTo } from '../transport/api.ts';
 import { admit, collect } from '../wards/api.ts';
 import { WARDS } from '../wards/config.ts';
 import { ARMY, SQUADS } from './config.ts';
-import { experience, isUnlocked, tierOf, tierOpen, unlockCost } from './queries.ts';
+import { isUnlocked, tierOf, tierOpen, unlockCost } from './queries.ts';
 import type { Behaviour, Squad, UnlockId } from './types.ts';
 
 /** Squads shoot the nearest zombie they can see; otherwise they hunt their district, or hold their post. */
 export const squads: Feature = {
   name: 'squads',
   init(w) {
-    w.squads = { list: [], shots: [], unlocked: [], experienceSpent: 0, lost: 0 };
+    w.squads = { list: [], shots: [], unlocked: [], lost: 0 };
   },
   tick(w, dt) {
     const st = w.squads;
@@ -138,15 +138,11 @@ function go(w: World, s: Squad, to: Point, hunting: boolean): void {
   s.plannedAt = w.t;
 }
 
-/** Spends field experience on an unlock. */
+/** Buys an unlock with authority. */
 export function unlock(w: World, id: UnlockId): boolean {
   const cost = unlockCost(w, id);
   if (cost === null || !tierOpen(w, tierOf(id))) return false;
-  if (experience(w) < cost) {
-    w.note('squad', `${ARMY.unlocks[id].name} needs ${cost} field experience: put down more of the dead`);
-    return false;
-  }
-  w.squads.experienceSpent += cost;
+  if (!spendAuthority(w, cost, ARMY.unlocks[id].name)) return false;
   w.squads.unlocked.push(id);
   w.note('squad', `${ARMY.unlocks[id].name}: ${ARMY.unlocks[id].effect.toLowerCase()}`);
   return true;
@@ -160,6 +156,8 @@ export function setBehaviour(w: World, id: number, mode: Behaviour): boolean {
   s.route = null;
   s.at = 1;
   s.returning = false;
+  // Given other orders, it no longer patrols: the curfew it held ends.
+  if (mode !== 'hunt') s.patrol = null;
   if (mode === 'hold') {
     s.hunt = null;
     s.post = { x: s.x, y: s.y };
@@ -185,6 +183,7 @@ export function moveSquads(w: World, ids: number[], to: Point): number {
   let moved = 0;
   for (const s of w.squads.list) {
     if (!ids.includes(s.id) || s.dead) continue;
+    s.patrol = null;
     s.post = { ...to };
     s.hunt = null;
     s.path = null;
@@ -201,6 +200,7 @@ export function huntWith(w: World, ids: number[], district: number): number {
   let n = 0;
   for (const s of w.squads.list) {
     if (!ids.includes(s.id) || s.dead) continue;
+    if (s.patrol !== district) s.patrol = null;
     s.hunt = district;
     s.path = null;
     s.route = null;

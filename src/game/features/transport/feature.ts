@@ -9,7 +9,7 @@ import { contactFactor, isCutOff, trustOf } from '../measures/queries.ts';
 import { TRANSPORT } from './config.ts';
 import { findLines } from './lines.ts';
 import { roadBetween } from './api.ts';
-import { isStationShut, knownCases } from './queries.ts';
+import { closedByQuarantine, isStationShut, knownCases } from './queries.ts';
 import { testTeamsFree } from '../measures/queries.ts';
 import type { Line, Load, Passenger, Station, StationMode, Vehicle, VehicleKind } from './types.ts';
 import type { Illness } from '../city/types.ts';
@@ -319,14 +319,14 @@ function runStation(w: World, id: number, dt: number): void {
   const line = st.lines[id];
   const d = w.city.districts[line.district];
   const m = w.measures.byDistrict[d.id];
-  if (s.mode === 'closed' && !isCutOff(w, d)) {
-    m.trust = Math.max(0, m.trust - spec.closeTrust * dt);
+  const quarantined = closedByQuarantine(w, id);
+  if (s.mode === 'closed' && !quarantined) {
     const ignored = m.trust < spec.ignoreBelow;
     if (ignored && !s.ignored) w.say('station', 'danger', `People in ${d.name} have stopped heeding the closure of ${line.name}: services are running again, and everyone who was waiting will board`, line.stop, d.id);
     s.ignored = ignored;
   } else s.ignored = false;
   const shut = isStationShut(w, id);
-  if (isCutOff(w, d) && s.waiting.length > 0) {
+  if (quarantined && s.waiting.length > 0) {
     // Sent home by the quarantine.
     for (const p of s.waiting) goHome(w, p);
     s.waiting = [];
@@ -334,7 +334,7 @@ function runStation(w: World, id: number, dt: number): void {
   if (s.boarding) {
     if (shut) {
       // Closed with people aboard: they get off and wait. Quarantined: they go home.
-      if (s.mode === 'closed' && !isCutOff(w, d)) s.waiting.push(...s.boarding);
+      if (!quarantined) s.waiting.push(...s.boarding);
       else for (const p of s.boarding) goHome(w, p);
       s.boarding = null;
       s.screened = false;
@@ -345,7 +345,7 @@ function runStation(w: World, id: number, dt: number): void {
   }
   if (shut) {
     // Closed, travellers still come and wait on the platform for a service that does not run.
-    if (s.mode === 'closed' && !isCutOff(w, d) && w.t >= s.nextAt) {
+    if (!quarantined && w.t >= s.nextAt) {
       s.waiting.push(...travellers(w, id));
       s.nextAt = w.t + w.rng.range(...spec.everySeconds);
     }
@@ -398,7 +398,7 @@ function travellers(w: World, id: number): Passenger[] {
   const d = w.city.districts[line.district];
   const near = d.neighbours.filter((n) => !isCutOff(w, w.city.districts[n]));
   const reported = new Set(w.infection.reported);
-  const travelling = (h: Home) => !h.breached && !reported.has(h.id) && confirmedIn(h) === 0;
+  const travelling = (h: Home) => !h.breached && !h.traced && !reported.has(h.id) && confirmedIn(h) === 0;
   const want = Math.round(w.rng.range(...spec.passengers) * contactFactor(w, d));
   const out: Passenger[] = [];
   for (let k = 0; k < want; k++) {

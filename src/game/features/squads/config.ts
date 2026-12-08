@@ -15,26 +15,27 @@ export const SQUADS = {
 } as const;
 
 /**
- * The army grows by fighting: every one of the dead put down is a point of field experience, spent
- * on what the squads can do. Authority still pays to send them. The army is finite: a squad lost in
- * the field is gone for good, and it grows by one for each tier of unlocks reached.
+ * What the army can do is bought with authority, the city's income. The army is finite: a squad
+ * lost in the field is gone for good, and it grows by one for each tier of unlocks reached.
  */
 export const ARMY = {
-  startSquads: 3,
+  startSquads: 4,
   /** Unlocks in tiers: taking anything in one tier opens the next. */
   tiers: [
-    ['escorts', 'armour', 'extraSquad'],
-    ['rapid', 'heli'],
+    ['escorts', 'armour', 'extraSquad', 'orders'],
+    ['rapid', 'heli', 'zoning'],
     ['marksmen', 'strike'],
   ] satisfies UnlockId[][],
   unlocks: {
-    escorts: { name: 'Escorts', cost: 6, effect: 'Every scientist goes out with an armed guard: it shoots the dead near them, and gets them out of a break-in alive' },
-    armour: { name: 'Body armour', cost: 8, effect: 'New squads take twice the punishment' },
-    extraSquad: { name: 'Another squad', cost: 6, effect: 'One more squad for the army; can be taken again', step: 4 },
-    rapid: { name: 'Rapid response', cost: 10, effect: 'Teams by car drive half as fast again' },
-    heli: { name: 'Helicopters', cost: 14, effect: 'Teams can fly straight to a district, over the rooftops' },
-    marksmen: { name: 'Marksmen', cost: 14, effect: 'Squads hit almost every shot' },
-    strike: { name: 'Air strike', cost: 18, effect: 'Call a strike on the biggest horde in a district' },
+    escorts: { name: 'Escorts', cost: 150, effect: 'Every scientist goes out with an armed guard: it shoots the dead near them, and gets them out of a break-in alive' },
+    armour: { name: 'Body armour', cost: 200, effect: 'New squads take twice the punishment' },
+    extraSquad: { name: 'Another squad', cost: 150, effect: 'One more squad for the army; can be taken again', step: 100 },
+    orders: { name: 'Standing orders', cost: 200, effect: 'Households confirmed or traced are taken into quarantine without being asked, while a squad is ready' },
+    rapid: { name: 'Rapid response', cost: 250, effect: 'Teams by car drive half as fast again' },
+    heli: { name: 'Helicopters', cost: 350, effect: 'Teams can fly straight to a district, over the rooftops' },
+    zoning: { name: 'Zoning', cost: 300, effect: 'Order testing, a curfew or a quarantine in every district with known cases at once' },
+    marksmen: { name: 'Marksmen', cost: 350, effect: 'Squads hit almost every shot' },
+    strike: { name: 'Air strike', cost: 450, effect: 'Call a strike on the biggest horde in a district' },
   },
   armourHp: 2,
   rapidSpeed: 1.5,

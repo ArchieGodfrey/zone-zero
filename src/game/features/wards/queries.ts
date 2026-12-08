@@ -1,5 +1,5 @@
 import type { World } from '../../core/world.ts';
-import { confirmedIn } from '../city/queries.ts';
+import { isKnownCase } from '../city/queries.ts';
 import type { Home, Shelter } from '../city/types.ts';
 import { WARDS } from './config.ts';
 
@@ -15,4 +15,4 @@ export const outbreakRate = (n: number): number => WARDS.outbreakPerPatientSquar
 export const wardTeamFor = (w: World, h: Home) => w.squads.list.find((s) => !s.dead && (s.collect === h.id || s.collectedFrom === h.id));
 
 /** Whether a home has confirmed sick a team could take into quarantine. */
-export const canQuarantine = (h: Home): boolean => !h.breached && confirmedIn(h) > 0;
+export const canQuarantine = (h: Home): boolean => isKnownCase(h);

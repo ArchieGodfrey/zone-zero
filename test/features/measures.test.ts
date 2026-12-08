@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { startCost, testTeams, testTeamsFree, trustDrain } from '../../src/game/features/measures/queries.ts';
+import { districtIncome, patrolsIn, squadsFor, startCost, testTeams, testTeamsFree } from '../../src/game/features/measures/queries.ts';
+import { maxSquads, squadsReady } from '../../src/game/features/squads/queries.ts';
+import { isStationShut } from '../../src/game/features/transport/queries.ts';
 import { peopleIn } from '../../src/game/features/city/queries.ts';
 import { MEASURES } from '../../src/game/features/measures/config.ts';
 import { barricadeCells, contactFactor, fortifyTrust, isCutOff, isQuarantining, isSealed } from '../../src/game/features/measures/queries.ts';
@@ -11,32 +13,84 @@ import { fallSick } from '../../src/game/features/infection/api.ts';
 import { newSim, occupiedHome, run } from '../helpers.ts';
 
 describe('standing measures', () => {
-  it('lift themselves once trust falls below the level set', () => {
+  it('cost authority and trust once when ordered, and cut what the district earns while they run', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
+    run(sim, 0.1);
     const d = w.city.districts[0];
-    sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true });
-    sim.apply({ kind: 'auto-lift', district: d.id, measure: 'curfew', below: 0.6 });
-    w.measures.byDistrict[d.id].trust = 0.61;
-    run(sim, 10);
-    assert.equal(w.measures.byDistrict[d.id].curfew, false);
-  });
-
-  it('cost authority to keep running; a curfew cuts contact and wears trust down', () => {
-    const sim = newSim({ quiet: true });
-    const w = sim.world;
-    const d = w.city.districts[0];
+    const m = w.measures.byDistrict[d.id];
     const before = w.measures.authority;
     const cost = startCost(w, d, 'curfew');
-    w.measures.byDistrict[d.id].trust = 0.2;
+    m.trust = 0.2;
     assert.ok(startCost(w, d, 'curfew') > cost, 'dearer where trust is low');
-    w.measures.byDistrict[d.id].trust = 0.7;
+    m.trust = 0.7;
+    const earning = districtIncome(w, d);
+    assert.ok(earning > 0);
     assert.ok(sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true }));
     assert.equal(w.measures.authority, before - cost, 'paid to start');
-    const trust = w.measures.byDistrict[d.id].trust;
-    run(sim, 20);
-    assert.ok(w.measures.byDistrict[d.id].trust < trust, 'trust fell');
+    assert.ok(Math.abs(m.trust - (0.7 - MEASURES.standing.curfew.trust)) < 1e-9, 'trust paid once');
+    assert.ok(districtIncome(w, d) < earning * 0.6, 'earns about half');
+    const trust = m.trust;
+    run(sim, 30);
+    assert.ok(Math.abs(m.trust - trust) < 1e-6, 'no drain while it runs');
     assert.ok(contactFactor(w, d) < 1);
+    sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: false });
+    assert.ok(Math.abs(districtIncome(w, d) - earning * (trust / 0.7)) < 1e-6, 'earnings back once lifted');
+  });
+
+  it('a curfew takes squads to patrol, lifted when they are called away', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    w.measures.authority = 1e6;
+    const d = w.city.districts[0];
+    const ready = squadsReady(w);
+    const need = squadsFor(w, d);
+    assert.ok(sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true }));
+    assert.equal(patrolsIn(w, d).length, need);
+    assert.equal(squadsReady(w), ready - need, 'squads taken from the army');
+    sim.apply({ kind: 'behaviour', squad: patrolsIn(w, d)[0].id, mode: 'return' });
+    run(sim, 0.1);
+    assert.equal(w.measures.byDistrict[d.id].curfew, false, 'one called away ends it');
+    assert.equal(patrolsIn(w, d).length, 0, 'the rest stand down');
+    for (const s of w.squads.list) s.dead = true;
+    w.squads.list = [];
+    w.squads.lost = maxSquads(w);
+    assert.equal(sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true }), false, 'no squads, no curfew');
+  });
+
+  it('a quarantine closes the station, and earns the district almost nothing', () => {
+    const sim = newSim({ quiet: true, railway: true });
+    const w = sim.world;
+    w.measures.authority = 1e6;
+    run(sim, 0.1);
+    const id = 0;
+    const d = w.city.districts[w.transport.lines[id].district];
+    const earning = districtIncome(w, d);
+    assert.ok(!isStationShut(w, id));
+    assert.ok(sim.apply({ kind: 'measure', district: d.id, measure: 'quarantine', on: true }));
+    assert.ok(isStationShut(w, id), 'closed at once');
+    assert.ok(districtIncome(w, d) < earning * 0.1);
+  });
+
+  it('bring up incidents to answer, settled by default if nobody does', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    w.measures.authority = 1e6;
+    const d = w.city.districts[0];
+    const m = w.measures.byDistrict[d.id];
+    sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true });
+    for (let t = 0; t < 300 && w.measures.incidents.length === 0; t++) run(sim, 1);
+    const i = w.measures.incidents[0];
+    assert.ok(i, 'something came up');
+    assert.ok(w.events.entries.some((e) => e.kind === 'incident' && e.ref === i.id), 'and asks');
+    const trust = m.trust;
+    assert.ok(sim.apply({ kind: 'incident', id: i.id, answer: 'act' }));
+    assert.ok(m.trust < trust, 'breaking it up costs trust');
+    assert.equal(w.measures.incidents.length, 0);
+    for (let t = 0; t < 300 && w.measures.incidents.length === 0; t++) run(sim, 1);
+    const next = w.measures.incidents[0];
+    run(sim, MEASURES.incidents.answerSeconds + 1);
+    assert.ok(!w.measures.incidents.some((x) => x.id === next.id), 'settled once its time is up');
   });
 
   it('warn when trust is nearly gone, then panic: people flee unless the district is fortified', () => {
@@ -73,34 +127,10 @@ describe('standing measures', () => {
     assert.ok(sim.apply({ kind: 'measure', district: ds[teams].id, measure: 'testing', on: true }), 'one freed');
   });
 
-  it('wear trust down faster the longer a curfew runs', () => {
-    const sim = newSim({ quiet: true });
-    const w = sim.world;
-    const d = w.city.districts[0];
-    w.measures.authority = 1e6;
-    sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true });
-    const fresh = trustDrain(w, d);
-    run(sim, MEASURES.fatigueSeconds);
-    assert.ok(trustDrain(w, d) > fresh * 1.8, 'about twice as fast after a while');
-    sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: false });
-    sim.apply({ kind: 'measure', district: d.id, measure: 'curfew', on: true });
-    assert.ok(Math.abs(trustDrain(w, d) - fresh) < 1e-9, 'fresh again once lifted and restarted');
-  });
-
-  it('lapse when authority runs out', () => {
-    const sim = newSim({ quiet: true });
-    const w = sim.world;
-    w.measures.authority = 1e6;
-    for (const x of w.city.districts) for (const id of ['testing', 'curfew', 'quarantine'] as const) sim.apply({ kind: 'measure', district: x.id, measure: id, on: true });
-    w.measures.authority = 0;
-    run(sim, 1);
-    const running = w.measures.byDistrict.reduce((n, m) => n + Number(m.testing) + Number(m.curfew) + Number(m.quarantine), 0);
-    assert.ok(running < w.city.districts.length * 3);
-  });
-
   it('a quarantine slips once trust is gone', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
+    w.measures.authority = 1e6;
     const d = w.city.districts[0];
     sim.apply({ kind: 'measure', district: d.id, measure: 'quarantine', on: true });
     run(sim, MEASURES.sealWithinSeconds + 1);

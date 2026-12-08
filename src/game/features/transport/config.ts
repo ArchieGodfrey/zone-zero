@@ -37,13 +37,12 @@ export const TRANSPORT = {
     /** Screening a departure finds everyone visibly sick, and this share of those carrying it unseen; it holds the departure this long. */
     screenHidden: 0.6,
     screenSeconds: 15,
-    /** Closing costs this much trust at once, as well as wearing it down while closed. */
+    /** Closing costs this much trust at once; while closed, the district earns less. */
     closeTrustAtOnce: 0.05,
     /** On a crowded platform, each carrier infects others waiting at this rate a second, per person. */
     crowdContact: 0.004,
-    /** Trust a second in the station's district while it is closed; below this, people ignore the closure. */
-    closeTrust: 0.002,
-    ignoreBelow: 0.4,
+    /** Below this trust in its district, people ignore a closure. */
+    ignoreBelow: 0.25,
     /** Holding a departure to take the sick off costs this much trust there, and this long. */
     holdTrust: 0.02,
     holdSeconds: 6,

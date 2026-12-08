@@ -1,3 +1,4 @@
+import { isKnownCase } from '../game/features/city/queries.ts';
 import { CanvasTexture, LinearFilter, Sprite, SpriteMaterial, type Object3D, type Raycaster } from 'three';
 import type { World } from '../game/core/world.ts';
 import { COLOR, toCss } from './palette.ts';
@@ -59,7 +60,7 @@ export class Bubbles {
     for (const h of w.city.homes) {
       if (!awaitingAction(w, h)) continue;
       const sprite = this.sprite(n++);
-      sprite.material = this.materials[h.ill.some((i) => i.confirmed) ? 'known' : 'unwell'];
+      sprite.material = this.materials[isKnownCase(h) ? 'known' : 'unwell'];
       sprite.position.set(h.x, h.levels * METRES_PER_LEVEL + ABOVE_ROOF_M, h.y);
       sprite.scale.set(size, size, 1);
       sprite.userData.home = h.id;

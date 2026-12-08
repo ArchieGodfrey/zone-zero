@@ -65,8 +65,10 @@ export class World {
     return this.nextId++;
   }
 
-  say(kind: string, severity: Severity, text: string, at?: Point, district?: number): void {
-    this.events.add(this.t, kind, severity, text, at, district);
+  /** Raises an alert; `ref` names what it is about (an incident's id) for an alert that wants an answer. */
+  say(kind: string, severity: Severity, text: string, at?: Point, district?: number, ref?: number): void {
+    const e = this.events.add(this.t, kind, severity, text, at, district);
+    if (ref !== undefined) e.ref = ref;
   }
 
   /** Logs the result of something the player did, or why it could not be done: no alert, since it shows where they acted. */

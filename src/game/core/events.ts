@@ -14,6 +14,8 @@ export interface GameEvent {
   district?: number;
   /** The result of something the player did: it shows on the map, so it goes to the log only. */
   quiet?: boolean;
+  /** What it is about, for an alert that wants an answer: an incident's id. */
+  ref?: number;
 }
 
 const KEEP = 300;

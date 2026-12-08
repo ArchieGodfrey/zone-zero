@@ -3,8 +3,7 @@ import type { NameSign } from '../../render/names.ts';
 import type { Sim } from '../../game/sim.ts';
 import { isCured } from '../../game/features/cure/queries.ts';
 import { reported } from '../../game/features/infection/queries.ts';
-import { isQuarantining, isSealed, trustDrain } from '../../game/features/measures/queries.ts';
-import { MINUTES_PER_SECOND } from '../../game/core/clock.ts';
+import { districtIncome, isQuarantining, isSealed } from '../../game/features/measures/queries.ts';
 import type { District } from '../../game/features/city/types.ts';
 import type { World } from '../../game/core/world.ts';
 import { linesInto } from '../../game/features/transport/queries.ts';
@@ -43,11 +42,10 @@ export class DistrictLabels {
   }
 }
 
-/** Trust, and how fast the measures in place wear it down an in-game hour. */
+/** Trust, and what the district earns a minute. */
 function trustText(w: World, d: District): string {
   const m = w.measures.byDistrict[d.id];
-  const drain = trustDrain(w, d);
   const level = `Trust ${percent(m.trust)}`;
   if (m.panicking) return `${level} · panic`;
-  return drain > 0 ? `${level} · −${Math.round((drain * 100 * 60) / MINUTES_PER_SECOND)}%/h` : level;
+  return `${level} · +${Math.round(districtIncome(w, d) * 60)}/min`;
 }

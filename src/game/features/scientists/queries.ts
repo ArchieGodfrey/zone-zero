@@ -1,5 +1,5 @@
 import type { World } from '../../core/world.ts';
-import { confirmedIn } from '../city/queries.ts';
+import { confirmedIn, isKnownCase } from '../city/queries.ts';
 import type { Home } from '../city/types.ts';
 import { wardTeamFor } from '../wards/queries.ts';
 import type { Scientist } from './types.ts';
@@ -19,9 +19,10 @@ export const wasSampled = (w: World, h: Home): boolean => w.scientists.sampled.h
  * with something untested and no scientist due or samples being tested.
  */
 export function awaitingAction(w: World, h: Home): boolean {
-  if (h.breached || (h.ill.length === 0 && h.suspect === 0)) return false;
+  if (h.breached) return false;
   if (wardTeamFor(w, h) || w.squads.list.some((s) => !s.dead && s.clear === h.id)) return false;
-  if (confirmedIn(h) > 0) return true;
+  if (isKnownCase(h)) return true;
+  if (h.ill.length === 0 && h.suspect === 0) return false;
   return !wasSampled(w, h) && !scientistFor(w, h);
 }
 

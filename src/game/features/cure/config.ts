@@ -18,6 +18,8 @@ export const CURE = {
     fieldLabs: { name: 'Field labs', effect: 'Every lab studies samples twice as fast', mods: { labSpeed: 2 } },
     massProduction: { name: 'Mass production', effect: 'The cure reaches each district twice as fast', mods: { rollout: 0.5 } },
   } satisfies Record<BreakthroughId, { name: string; effect: string; mods: Partial<Record<CureModId, number>> }>,
+  /** Once research reaches this, scientists go out to new reports by themselves (Field protocol). */
+  fieldProtocolAt: 0.1,
   /** The first lab is free; each one after costs this, and this much more than the last. More labs are how research goes faster. */
   openLab: { cost: 60, step: 40 },
   /** Samples a lab studies a second, and research each one is worth. */

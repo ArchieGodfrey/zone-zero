@@ -6,6 +6,8 @@ const SHOW_MS = 5000;
 /** With more waiting behind it, an alert makes way sooner. */
 const BUSY_MS = 3200;
 const NEWS_MS = 10000;
+/** An incident stays up a good while for its answer, or until it settles; the log keeps it. */
+const INCIDENT_MS = 15000;
 /** A digest lists this many of its alerts; the rest are in the log. */
 const DIGEST_LINES = 3;
 /** Break-ins come thick and fast once hordes form: one alert per district this often at most; the log has every one. */
@@ -22,6 +24,8 @@ interface Alert {
   news: boolean;
   /** It carries a button to act on: such alerts are never folded together. */
   action: boolean;
+  /** The incident it asks about. */
+  ref?: number;
 }
 
 /**
@@ -44,6 +48,8 @@ export class Toasts {
   /** Holds the sick off, or screens, the departure at the station at a point; false if it could not. */
   onHold: (x: number, y: number) => boolean = () => false;
   onScreen: (x: number, y: number) => boolean = () => false;
+  /** Answers an incident: act on it, or let it be. */
+  onIncident: (id: number, act: boolean) => boolean = () => false;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -52,6 +58,11 @@ export class Toasts {
       if (!a) return;
       const target = e.target as HTMLElement;
       if (target.closest('[data-dismiss]')) return this.next();
+      const answer = target.closest<HTMLElement>('[data-answer]');
+      if (answer) {
+        if (a.ref !== undefined && this.onIncident(a.ref, answer.dataset.answer === 'act')) this.next();
+        return;
+      }
       if (target.closest('[data-screen]')) {
         if (a.x !== undefined && a.y !== undefined && this.onScreen(a.x, a.y)) this.next();
         return;
@@ -70,7 +81,11 @@ export class Toasts {
     });
   }
 
+  /** Whether an incident still waits for an answer; set by the game each frame. */
+  open: (id: number) => boolean = () => true;
+
   update(w: World): void {
+    this.open = (id) => w.measures.incidents.some((i) => i.id === id);
     // Before the run begins, the briefing over the first cases says it all.
     if (w.status === 'briefing') {
       this.seen = w.events.latestSeq;
@@ -82,7 +97,8 @@ export class Toasts {
       for (const e of fresh) if (!e.quiet && shown(e)) this.enqueue(w, e);
     }
     const now = performance.now();
-    if (this.showing && now < this.until) return;
+    const settled = this.showing?.kind === 'incident' && this.showing.ref !== undefined && !this.open(this.showing.ref);
+    if (this.showing && now < this.until && !settled) return;
     if (this.showing || this.queue.length > 0) this.next();
   }
 
@@ -95,7 +111,7 @@ export class Toasts {
       if (district >= 0) text = `The dead are breaking into homes in ${w.city.districts[district].name}`;
     }
     const news = e.kind === 'hospitals' && e.severity === 'good';
-    const action = (e.kind === 'breach' && e.district !== undefined) || e.kind === 'boarding';
+    const action = (e.kind === 'breach' && e.district !== undefined) || e.kind === 'boarding' || e.kind === 'incident';
     if (!news && !action) {
       const alike = this.queue.find((a) => !a.news && !a.action && a.kind === e.kind && a.severity === e.severity);
       if (alike) {
@@ -105,7 +121,7 @@ export class Toasts {
         return;
       }
     }
-    const alert: Alert = { kind: e.kind, severity: e.severity, texts: [text], x: e.x, y: e.y, district: e.district, news, action };
+    const alert: Alert = { kind: e.kind, severity: e.severity, texts: [text], x: e.x, y: e.y, district: e.district, news, action, ref: e.ref };
     // Danger goes ahead of anything less pressing still waiting.
     const behind = e.severity === 'danger' || news ? this.queue.findIndex((a) => a.severity !== 'danger' && !a.news) : -1;
     if (behind >= 0) this.queue.splice(behind, 0, alert);
@@ -114,16 +130,21 @@ export class Toasts {
 
   private next(): void {
     this.showing = this.queue.shift() ?? null;
+    // An incident settled while it waited in line has nothing left to ask.
+    while (this.showing?.kind === 'incident' && this.showing.ref !== undefined && !this.open(this.showing.ref)) this.showing = this.queue.shift() ?? null;
     this.root.replaceChildren();
     if (!this.showing) return;
     const a = this.showing;
-    this.until = performance.now() + (a.news ? NEWS_MS : this.queue.length > 0 ? BUSY_MS : SHOW_MS);
+    this.until = performance.now() + (a.news ? NEWS_MS : a.kind === 'incident' ? INCIDENT_MS : this.queue.length > 0 ? BUSY_MS : SHOW_MS);
     const card = document.createElement('div');
     card.className = `toast ${a.news ? 'news' : a.severity}`;
     const more = this.queue.length > 0 ? `<em class="queued" data-tip="Alerts waiting">+${this.queue.length}</em>` : '';
     const close = `<button class="dismiss" data-dismiss aria-label="Next alert">×</button>`;
     if (a.news) card.innerHTML = newspaper(a.texts[0]);
-    else if (a.texts.length === 1) card.innerHTML = `<span>${esc(a.texts[0])}</span>${a.kind === 'boarding' ? `<button data-screen>Screen it</button>${a.texts[0].includes('visibly sick') ? '<button data-hold>Hold the sick</button>' : ''}` : a.action ? '<button data-send>Send a team by car</button>' : ''}${more}${close}`;
+    else if (a.kind === 'incident') {
+      const supplies = a.texts[0].includes('Send supplies');
+      card.innerHTML = `<span>${esc(a.texts[0])}</span><button data-answer="act">${supplies ? 'Send supplies' : 'Break it up'}</button><button data-answer="leave">${supplies ? 'Let them manage' : 'Let it be'}</button>${more}${close}`;
+    } else if (a.texts.length === 1) card.innerHTML = `<span>${esc(a.texts[0])}</span>${a.kind === 'boarding' ? `<button data-screen>Screen it</button>${a.texts[0].includes('visibly sick') ? '<button data-hold>Hold the sick</button>' : ''}` : a.action ? '<button data-send>Send a team by car</button>' : ''}${more}${close}`;
     else {
       const latest = a.texts.slice(-DIGEST_LINES).reverse();
       const rest = a.texts.length - latest.length;
@@ -136,7 +157,7 @@ export class Toasts {
 function shown(e: GameEvent): boolean {
   // Mutations are called out under the top bar's mutations readout instead.
   if (e.kind === 'virus') return false;
-  return e.severity === 'danger' || e.severity === 'good' || ['measure', 'breach', 'squad', 'breakout', 'scientist', 'test', 'hospitals', 'station'].includes(e.kind);
+  return e.severity === 'danger' || e.severity === 'good' || ['incident', 'measure', 'breach', 'squad', 'breakout', 'scientist', 'test', 'hospitals', 'station'].includes(e.kind);
 }
 
 /** The first sentence as the headline, the rest beneath it. */

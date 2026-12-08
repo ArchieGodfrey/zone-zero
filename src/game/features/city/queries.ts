@@ -84,6 +84,9 @@ export function cityPeople(w: World): People {
 
 export const confirmedIn = (p: Home | Shelter) => p.ill.reduce((n, i) => n + (i.confirmed ? 1 : 0), 0);
 
+/** A household known to carry it: someone there confirmed sick, or traced from a positive test. */
+export const isKnownCase = (h: Home): boolean => !h.breached && (confirmedIn(h) > 0 || (h.traced && h.residents + h.infected + h.ill.length > 0));
+
 /** Everyone in a place, whatever their state. */
 export const headcount = (p: Home | Shelter) => ('residents' in p ? p.residents : p.occupants) + p.infected + p.ill.length;
 

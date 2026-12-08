@@ -3,7 +3,8 @@ import { distance, followRoute } from '../../core/movement.ts';
 import { findPath } from '../../core/pathfind.ts';
 import type { Point } from '../../core/types.ts';
 import type { World } from '../../core/world.ts';
-import { confirmedIn } from '../city/queries.ts';
+import { confirmedIn, isKnownCase } from '../city/queries.ts';
+import { CURE } from '../cure/config.ts';
 import type { Home } from '../city/types.ts';
 import { cureMod } from '../cure/queries.ts';
 import { ARMY, SQUADS } from '../squads/config.ts';
@@ -12,7 +13,7 @@ import { damageZombie } from '../zombies/api.ts';
 import type { Zombie } from '../zombies/types.ts';
 import { driveTo } from '../transport/api.ts';
 import { SCIENTISTS } from './config.ts';
-import { scientistFor, scientistsReady, wasSampled } from './queries.ts';
+import { awaitingAction, scientistFor, scientistsReady, wasSampled } from './queries.ts';
 import type { Diagnosis, Scientist } from './types.ts';
 
 /**
@@ -65,10 +66,18 @@ export const scientists: Feature = {
       else deliver(w, s);
     }
     st.list = st.list.filter((s) => !s.dead);
+    if (Math.floor(w.t) !== Math.floor(w.t - dt)) fieldProtocol(w);
     for (const d of st.testing) if (w.t >= d.until) result(w, d);
     st.testing = st.testing.filter((d) => w.t < d.until);
   },
 };
+
+/** Field protocol, once research is far enough on: a free scientist goes out to the nearest new report by themselves, one a second. */
+function fieldProtocol(w: World): void {
+  if (w.cure.research < CURE.fieldProtocolAt || scientistsReady(w) === 0) return;
+  const h = w.city.homes.find((x) => awaitingAction(w, x) && !isKnownCase(x));
+  if (h) sendScientist(w, h);
+}
 
 /** An escort shoots the nearest of the dead within range of the scientist they guard. */
 function guard(w: World, s: Scientist, dt: number): void {

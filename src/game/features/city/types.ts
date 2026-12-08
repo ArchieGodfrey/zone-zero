@@ -36,6 +36,8 @@ export interface Home {
   ill: Illness[];
   /** Of the residents, those unwell with something else: they look the same until a sample is tested. */
   suspect: number;
+  /** Someone from here tested positive: the household is a known case, to be taken into quarantine. */
+  traced: boolean;
   hp: number;
   maxHp: number;
   breached: boolean;

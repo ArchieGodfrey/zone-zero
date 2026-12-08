@@ -4,7 +4,8 @@ import { damageSquad } from '../../src/game/features/squads/api.ts';
 import { createSquad } from '../../src/game/features/squads/api.ts';
 import { spawnZombie } from '../../src/game/features/zombies/api.ts';
 import { ARMY } from '../../src/game/features/squads/config.ts';
-import { experience, maxSquads } from '../../src/game/features/squads/queries.ts';
+import { MEASURES } from '../../src/game/features/measures/config.ts';
+import { maxSquads } from '../../src/game/features/squads/queries.ts';
 import { newSim, run } from '../helpers.ts';
 
 describe('squads', () => {
@@ -49,17 +50,18 @@ describe('squads', () => {
 });
 
 describe('the army', () => {
-  it('earns field experience from the dead put down, and spends it on unlocks', () => {
+  it('buys unlocks with authority, tier by tier', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     w.measures.authority = 1e6;
     assert.equal(sim.apply({ kind: 'team', district: 0, team: 'heli' }), false, 'helicopters start locked');
-    assert.equal(sim.apply({ kind: 'unlock', id: 'armour' }), false, 'no experience yet');
-    w.zombies.killed = ARMY.unlocks.armour.cost + ARMY.unlocks.heli.cost;
+    w.measures.authority = ARMY.unlocks.armour.cost - 1;
+    assert.equal(sim.apply({ kind: 'unlock', id: 'armour' }), false, 'not enough authority');
+    w.measures.authority = ARMY.unlocks.armour.cost + ARMY.unlocks.heli.cost + MEASURES.teams.heli.cost;
     assert.equal(sim.apply({ kind: 'unlock', id: 'heli' }), false, 'its tier is not open yet');
     assert.ok(sim.apply({ kind: 'unlock', id: 'armour' }));
     assert.ok(sim.apply({ kind: 'unlock', id: 'heli' }), 'taking something in tier I opens tier II');
-    assert.equal(experience(w), 0);
+    assert.equal(w.measures.authority, MEASURES.teams.heli.cost);
     assert.ok(sim.apply({ kind: 'team', district: 0, team: 'heli' }));
   });
 
@@ -69,7 +71,6 @@ describe('the army', () => {
     w.measures.authority = 1e6;
     for (let k = 0; k < ARMY.startSquads; k++) assert.ok(sim.apply({ kind: 'team', district: 0, team: 'car' }));
     assert.equal(sim.apply({ kind: 'team', district: 0, team: 'car' }), false);
-    w.zombies.killed = 100;
     sim.apply({ kind: 'unlock', id: 'extraSquad' });
     assert.equal(maxSquads(w), ARMY.startSquads + 2, 'one bought, and one for reaching tier II');
     assert.ok(sim.apply({ kind: 'team', district: 0, team: 'car' }));

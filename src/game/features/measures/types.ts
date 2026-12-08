@@ -29,10 +29,8 @@ export interface DistrictMeasures {
   evacuatingAt: number | null;
   /** When its perimeter was barricaded: from then on nothing gets in or out, the dead included. */
   fortifiedAt: number | null;
-  /** Each standing measure lifts itself once trust falls below its level, if one is set. */
-  liftBelow: Record<MeasureId, number | null>;
-  /** When each standing measure was last started, for how tired of it people are. */
-  since: Record<MeasureId, number>;
+  /** When something will next come up under a curfew or quarantine here. */
+  incidentAt: number;
   /** Warned that trust here is nearly gone, and whether people are panicking and fleeing. */
   lowWarned: boolean;
   panicking: boolean;
@@ -44,9 +42,24 @@ export interface Strike extends Point {
   district: number;
 }
 
+/** Something come up under a curfew or quarantine, waiting for an answer until `until`. */
+export interface Incident extends Point {
+  id: number;
+  kind: IncidentKind;
+  district: number;
+  until: number;
+}
+
+export type IncidentKind = 'gathering' | 'supplies';
+/** The answers: act (break up the crowd, send supplies), or let it be. */
+export type IncidentAnswer = 'act' | 'leave';
+
 export interface MeasuresState {
-  /** Spent on measures, earned over time; more when people trust you. */
+  /** Spent on measures and unlocks, earned by the districts: more the more people trust you. */
   authority: number;
+  /** The city's people at the start, for each district's share of the income. */
+  population: number;
+  incidents: Incident[];
   byDistrict: DistrictMeasures[];
   strikes: Strike[];
   /** People killed by strikes, for the record. */
