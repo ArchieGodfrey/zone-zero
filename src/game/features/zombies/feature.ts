@@ -273,7 +273,10 @@ function strike(w: World, b: Building): void {
   } else {
     b.shelter.overrun = true;
     b.shelter.occupants = 0;
-    w.say('breach', 'danger', `${b.shelter.name} has been overrun`, p, p.district);
+    // A hospital overrun is destroyed: its lab, if it had one, is gone with it.
+    const lab = w.cure.labs.indexOf(b.shelter.id);
+    if (lab >= 0) w.cure.labs.splice(lab, 1);
+    w.say('breach', 'danger', `${b.shelter.name} has been overrun${lab >= 0 ? ': its lab is destroyed' : ''}`, p, p.district);
   }
 }
 

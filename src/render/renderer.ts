@@ -1,3 +1,4 @@
+import { isKnownCase } from '../game/features/city/queries.ts';
 import { Color, DirectionalLight, HemisphereLight, LinearSRGBColorSpace, PCFSoftShadowMap, Scene, WebGLRenderer } from 'three';
 import { elapsedMinutes, START_MINUTE } from '../game/core/clock.ts';
 import type { World } from '../game/core/world.ts';
@@ -31,6 +32,8 @@ import { Trees } from './trees.ts';
 export interface View {
   district: number | null;
   squads: ReadonlySet<number>;
+  /** An order is waiting for a district: every border shows, to pick from. */
+  picking?: boolean;
   paused: boolean;
   hospital: number | null;
   home: number | null;
@@ -44,6 +47,8 @@ export interface View {
 
 /** How far in from the map's edge the haze reaches. */
 const EDGE_FOG_M = 220;
+/** How much a tab's lens takes off the city's light. */
+const LENS_DIM = 0.6;
 /** Each frame the sun closes this share of the gap to the clock; a gap this big (a replay, a jump) it skips. */
 const SUN_EASE = 0.15;
 const SUN_SNAP_MIN = 30;
@@ -179,6 +184,15 @@ export class Renderer {
     this.gl.compile(this.scene, this.rig.camera);
   }
 
+  /**
+   * A tab's view of the map while its menu is open: the city dims, and what the tab is about
+   * stands out. Cure: the hospitals and every scientist's rounds. Army: every squad and where it
+   * is going. Virus: the outbreak, every case known or suspected and every one of the dead.
+   */
+  lens: 'cure' | 'army' | 'virus' | null = null;
+  /** How far the city has dimmed for a lens, eased in and out. */
+  private lensDim = 0;
+
   frame(w: World, view: View, dtMs: number): void {
     if (!view.paused) this.animMs += dtMs;
     this.advanceTurn(dtMs);
@@ -194,13 +208,13 @@ export class Renderer {
       this.paintedSelected = view.district;
       this.ground.paintDistricts(w, (id) => this.wash(w, id), view.district);
     }
-    this.drawBorders(w, view.district, view.aim);
+    this.drawBorders(w, view.district, view.aim, view.picking ?? false);
     this.names.layout(this.zoom, this.hovered, (x, y) => this.groundToScreen(x, y));
     this.labs.sync(w, this.zoom, view.hospital);
     this.bubbles.sync(w, this.zoom);
     const picked = view.hospital !== null ? { kind: 'shelter' as const, id: view.hospital } : view.home !== null ? { kind: 'home' as const, id: view.home } : null;
     this.buildings.sync(w, now, picked);
-    this.agents.sync(w, this.zoom, this.animMs / 1000, view.squads);
+    this.agents.sync(w, this.zoom, this.animMs / 1000);
     this.barricades.sync(w);
     this.swarm.sync(w, now, Math.min(1, Math.max(SWARM_MIN, SWARM_FULL_BELOW / this.zoom)));
     const marks = this.ground.marks.begin();
@@ -210,9 +224,13 @@ export class Renderer {
     for (const s of w.squads.list) {
       if (s.dead) continue;
       // On its way: the road it is taking, and where it is going.
-      if (s.transit && (s.route || s.path)) {
+      const flying = s.team === 'heli' && s.parked === null;
+      if (s.transit && (s.route || s.path || flying)) {
         const pts: [number, number][] = [[s.x, s.y]];
-        if (s.route) for (let k = s.at; k < s.route.length; k++) pts.push([s.route[k].x, s.route[k].y]);
+        if (flying) {
+          const to = s.hunt !== null ? w.city.districts[s.hunt] : s.post;
+          pts.push([to.x, to.y]);
+        } else if (s.route) for (let k = s.at; k < s.route.length; k++) pts.push([s.route[k].x, s.route[k].y]);
         // Every other cell, counted from the path's start, so the line holds still as the squad moves.
         else if (s.path) {
           for (let k = s.pathAt + (s.pathAt % 2); k < s.path.length; k += 2) pts.push([w.grid.centreX(s.path[k]), w.grid.centreY(s.path[k])]);
@@ -237,6 +255,7 @@ export class Renderer {
       if (s.dead) continue;
       if (s.id === view.scientist || (view.hospital !== null && s.lab === view.hospital)) this.drawScientistWay(w, s, s.id === view.scientist, overhead, marks, px);
     }
+    this.drawLens(w, view, overhead, marks, px, now);
     // Something come up under a curfew or quarantine: a pulsing ring where it is, until it is answered.
     for (const i of w.measures.incidents) {
       const pulse = 0.5 + 0.5 * Math.sin(now / 180);
@@ -348,10 +367,10 @@ export class Renderer {
   }
 
   /** District borders: faint, the selected one bright, quarantined ones red. Redrawn only when that changes. */
-  private drawBorders(w: World, selected: number | null, aim: number | null): void {
+  private drawBorders(w: World, selected: number | null, aim: number | null, picking: boolean): void {
     const sealed = w.city.districts.map((d) => isSealed(w, d));
     const curfew = w.city.districts.map((d) => measuresOf(w, d).curfew);
-    const key = `${selected}:${aim}:${sealed.join('')}:${curfew.join('')}:${Math.round(this.zoom * 4)}`;
+    const key = `${selected}:${aim}:${picking}:${sealed.join('')}:${curfew.join('')}:${Math.round(this.zoom * 4)}`;
     if (key === this.bordersKey) return;
     this.bordersKey = key;
     const s = this.ground.borders.begin();
@@ -360,9 +379,9 @@ export class Renderer {
       const red = sealed[e.a] || sealed[e.b];
       const picked = selected !== null && (e.a === selected || e.b === selected);
       const aimed = aim !== null && (e.a === aim || e.b === aim);
-      const colour = aimed ? COLOR.hq : red ? COLOR.quarantine : picked ? COLOR.accent : 0xffffff;
-      const width = aimed ? 6 * px : red ? 4 * px : picked ? 7 * px : Math.max(0.6, 1.2 * px);
-      s.segment(e.x0, e.y0, e.x1, e.y1, 0.27, width, colour, picked && !red && !aimed ? 1 : aimed || red ? 0.9 : 0.4);
+      const colour = aimed ? COLOR.hq : red ? COLOR.quarantine : picked || picking ? COLOR.accent : 0xffffff;
+      const width = aimed ? 6 * px : red ? 4 * px : picked ? 7 * px : picking ? 3.5 * px : Math.max(0.6, 1.2 * px);
+      s.segment(e.x0, e.y0, e.x1, e.y1, 0.27, width, colour, picked && !red && !aimed ? 1 : aimed || red || picking ? 0.9 : 0.4);
     }
     s.end();
   }
@@ -398,6 +417,26 @@ export class Renderer {
    * A scientist's whole round: the road they are on, the homes still to call at as hops from door
    * to door, and the drive back to their hospital, fainter.
    */
+  private drawLens(w: World, view: View, overhead: Sketch, marks: Sketch, px: number, now: number): void {
+    const pulse = 0.5 + 0.5 * Math.sin(now / 260);
+    if (this.lens === 'cure') {
+      for (const s of w.scientists.list) if (!s.dead && s.id !== view.scientist) this.drawScientistWay(w, s, false, overhead, marks, px);
+    } else if (this.lens === 'army') {
+      for (const s of w.squads.list) if (!s.dead) marks.ring(s.x, s.y, 9 + 3 * pulse, 0.31, Math.max(2, 4 * px), COLOR.squad, 0.95, 24);
+      marks.ring(w.city.hq.x, w.city.hq.y, 14, 0.31, Math.max(2, 4 * px), COLOR.hq, 0.95, 32);
+    } else if (this.lens === 'virus') {
+      for (const h of w.city.homes) {
+        if (h.breached || (h.ill.length === 0 && h.suspect === 0)) continue;
+        marks.ring(h.x, h.y, Math.max(8, 9 * px) + 3 * pulse, 0.31, Math.max(2, 4 * px), isKnownCase(h) ? COLOR.sick : COLOR.unwell, 0.95, 20);
+      }
+      let n = 0;
+      for (const z of w.zombies.list) {
+        if (z.dead || n++ > 600) continue;
+        marks.ring(z.x, z.y, 5 + 2 * pulse, 0.31, Math.max(1.5, 3 * px), COLOR.zombie, 0.9, 16);
+      }
+    }
+  }
+
   private drawScientistWay(w: World, s: Scientist, picked: boolean, overhead: Sketch, marks: Sketch, px: number): void {
     const width = Math.max(2, (picked ? 5 : 3.5) * px);
     const leg = (s.route ?? []).slice(s.at).map((p) => [p.x, p.y] as Pt);
@@ -562,17 +601,9 @@ export class Renderer {
     const ys = corners.map((c) => c.y);
     const zoom = Math.min(this.rig.width / (Math.max(...xs) - Math.min(...xs)), this.rig.height / (Math.max(...ys) - Math.min(...ys))) * 0.92;
     this.focus(size / 2, size / 2, zoom);
-    this.fitZoom = this.zoom;
     this.flight = null;
   }
 
-  /** The zoom that frames the whole city. */
-  private fitZoom = 1;
-
-  /** Whether the view is out at, or near, the whole city. */
-  get zoomedOut(): boolean {
-    return this.zoom <= this.fitZoom * 1.15;
-  }
 
   /** Flies out to the whole city, as `fit` frames it. */
   overview(): void {
@@ -655,6 +686,8 @@ export class Renderer {
   private light(w: World): void {
     // Night is only a tint: nothing is hidden by the dark.
     const dark = w.dark * NIGHT_SHADE;
+    this.lensDim += ((this.lens ? 1 : 0) - this.lensDim) * 0.15;
+    const dim = 1 - LENS_DIM * this.lensDim;
     // The sim moves in ticks and the clock in whole minutes; the sun eases along between them, so
     // long low shadows at dawn and dusk sweep rather than jump.
     const target = START_MINUTE + elapsedMinutes(w);
@@ -663,14 +696,14 @@ export class Renderer {
     const fade = Math.min(1, Math.sin(sky.elevation) / Math.sin(HORIZON_FADE_RAD));
     const low = Math.min(1, sky.elevation / LOW_SUN_RAD);
     if (sky.moon) {
-      this.sun.intensity = NIGHT.sun * fade;
+      this.sun.intensity = NIGHT.sun * fade * dim;
       this.sun.color.copy(NIGHT.sunColour);
     } else {
-      this.sun.intensity = DAY.sun * fade;
+      this.sun.intensity = DAY.sun * fade * dim;
       this.sun.color.copy(LOW_SUN).lerp(DAY.sunColour, low);
     }
     const twilight = 4 * dark * (1 - dark);
-    this.hemi.intensity = DAY.hemi + (NIGHT.hemi - DAY.hemi) * dark;
+    this.hemi.intensity = (DAY.hemi + (NIGHT.hemi - DAY.hemi) * dark) * dim;
     this.hemi.color.copy(DAY.sky).lerp(NIGHT.sky, dark).lerp(TWILIGHT_SKY, twilight * 0.85);
     this.hemi.groundColor.copy(DAY.groundLight).lerp(NIGHT.groundLight, dark);
     this.ground.setLight(dark);

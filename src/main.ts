@@ -29,6 +29,7 @@ import { Toasts } from './ui/shell/toasts.ts';
 import { Pointers } from './ui/shell/pointers.ts';
 import { SamplingBars } from './ui/shell/sampling.ts';
 import { HealthBars } from './ui/shell/health.ts';
+import { StrikeCountdowns } from './ui/shell/strikes.ts';
 import { centreCard } from './ui/shell/cardfocus.ts';
 import { TopBar } from './ui/shell/topbar.ts';
 import { installTooltips } from './ui/tooltip.ts';
@@ -82,6 +83,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   const home = new HomePanel(el('home-panel'), sim, selection);
   const hospitalCard = new HospitalCard(el('hospital-card'), sim, selection);
   const squads = new SquadsPanel(el('squads-panel'), sim, selection, placement);
+  squads.onPatrol = () => command.open('army');
   const stationCard = new StationCard(el('station-card'), sim, selection);
   const stationPins = new StationPins(el('station-pins'));
   stationPins.onPick = (id) => selection.selectLine(id);
@@ -107,12 +109,24 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
   healthRoot.className = 'game-ui health-bars';
   el('sampling').after(healthRoot);
   const health = new HealthBars(healthRoot);
+  const strikesRoot = document.createElement('div');
+  strikesRoot.className = 'game-ui health-bars';
+  healthRoot.after(strikesRoot);
+  const strikes = new StrikeCountdowns(strikesRoot);
   pointers.onGo = (x, y, id) => {
     renderer.flyTo(x, y);
     selection.selectHome(id);
   };
   topBar.onCure = () => command.open('cure');
   hospitalCard.onCure = () => command.open('cure');
+  const openLab = () => {
+    const near = w.city.shelters.filter((s) => s.kind === 'hospital' && !s.overrun).sort((a, b) => Math.hypot(a.x - w.city.hq.x, a.y - w.city.hq.y) - Math.hypot(b.x - w.city.hq.x, b.y - w.city.hq.y))[0];
+    if (!near) return;
+    selection.selectHospital(near.id);
+    renderer.flyTo(near.x, near.y);
+  };
+  topBar.onOpenLab = openLab;
+  command.onOpenLab = openLab;
   topBar.onVirus = () => command.open('virus');
   command.onFly = (x, y) => renderer.flyTo(x, y);
   command.onDistrict = (id) => renderer.flyTo(w.city.districts[id].x, w.city.districts[id].y);
@@ -234,10 +248,11 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
       pending -= TICK;
     }
     controls.update();
+    renderer.lens = command.lens;
     followView();
     renderer.frame(
       w,
-      { district: selection.district, squads: selection.squads, hospital: selection.hospital, home: selection.home, line: selection.line, scientist: selection.scientist, aim: placement.aim, spot: placement.spot, paused: speed === 0 || w.status !== 'running' },
+      { district: selection.district, squads: selection.squads, hospital: selection.hospital, home: selection.home, line: selection.line, scientist: selection.scientist, aim: placement.aim, spot: placement.spot, picking: placement.order !== null && placement.order.kind !== 'direct', paused: speed === 0 || w.status !== 'running' },
       dt * 1000,
     );
     labels.update(renderer, selection.district);
@@ -249,7 +264,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     hospitalCard.update(toScreen);
     stationCard.update(toScreen);
     timetable.update(w, selection.line);
-    stationPins.update(w, selection.line, toScreen, renderer.zoomedOut);
+    stationPins.update(w, selection.line, toScreen, renderer.zoom >= CLOSE_ZOOM, selection.district);
     squads.update();
     toasts.update(w);
     if (w.cure.announced && !labsShown) {
@@ -260,6 +275,7 @@ async function play(spec: MapSpec, seedParam: number | null): Promise<void> {
     pointers.update(w, (x, y) => renderer.groundToScreen(x, y));
     sampling.update(w, (x, y, z) => renderer.groundToScreen(x, y, z));
     health.update(w, (x, y, z) => renderer.groundToScreen(x, y, z));
+    strikes.update(w, toScreen);
     overlays.update();
     recentre.hidden = !renderer.turned;
   };

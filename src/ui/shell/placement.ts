@@ -8,10 +8,10 @@ import type { TeamId } from '../../game/features/measures/types.ts';
 import { esc } from '../dom.ts';
 
 /** An order waiting for a place: a district for most, a spot on the map for squads directed there. */
-export type Order = { kind: 'team'; team: TeamId } | { kind: 'strike' } | { kind: 'evacuate' } | { kind: 'fortify' } | { kind: 'direct'; squads: number[] };
+export type Order = { kind: 'team'; team: TeamId } | { kind: 'strike' } | { kind: 'evacuate' } | { kind: 'fortify' } | { kind: 'direct'; squads: number[] } | { kind: 'patrol'; squads: number[] };
 
 const sameOrder = (a: Order | null, b: Order) =>
-  a !== null && a.kind === b.kind && (a.kind !== 'team' || (b.kind === 'team' && a.team === b.team)) && (a.kind !== 'direct' || (b.kind === 'direct' && a.squads.join() === b.squads.join()));
+  a !== null && a.kind === b.kind && (a.kind !== 'team' || (b.kind === 'team' && a.team === b.team)) && (a.kind !== 'direct' || (b.kind === 'direct' && a.squads.join() === b.squads.join())) && (a.kind !== 'patrol' || (b.kind === 'patrol' && a.squads.join() === b.squads.join()));
 
 const percent = (x: number) => `${Math.round(x * 100)}%`;
 
@@ -70,6 +70,7 @@ export class Placement {
     if (o.kind === 'direct') return this.spot ? { kind: 'move', squads: o.squads, to: this.spot } : null;
     const district = this.aim;
     if (district === null) return null;
+    if (o.kind === 'patrol') return { kind: 'hunt', squads: o.squads, district };
     return o.kind === 'team' ? { kind: 'team', district, team: o.team } : { kind: o.kind, district };
   }
 
@@ -88,12 +89,14 @@ export class Placement {
   }
 
   private describe(o: Order, w: World | null): string {
-    if (o.kind === 'direct') return `Click where the ${o.squads.length === 1 ? 'squad walks' : 'squads walk'} to: ${o.squads.length === 1 ? 'it patrols' : 'they patrol'} the district from there`;
+    if (o.kind === 'direct') return `Click where to send the ${o.squads.length === 1 ? 'squad' : 'squads'}: ${o.squads.length === 1 ? 'it patrols' : 'they patrol'} the district from there`;
     const d = w && this.aim !== null ? w.city.districts[this.aim] : null;
     const what =
       o.kind === 'team'
         ? `station a squad ${MEASURES.teams[o.team].name.toLowerCase()}`
-        : o.kind === 'strike'
+        : o.kind === 'patrol'
+          ? `send the ${o.squads.length === 1 ? 'squad' : 'squads'} to patrol it`
+          : o.kind === 'strike'
           ? 'call a strike on its biggest horde'
           : o.kind === 'evacuate'
             ? 'evacuate it'

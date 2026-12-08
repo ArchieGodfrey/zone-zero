@@ -130,7 +130,7 @@ export class StationPins {
     });
   }
 
-  update(w: Sim['world'], picked: number | null, toScreen: (x: number, y: number) => { x: number; y: number }, far = false): void {
+  update(w: Sim['world'], picked: number | null, toScreen: (x: number, y: number) => { x: number; y: number }, close = false, district: number | null = null): void {
     w.transport.lines.forEach((line, id) => {
       let pin = this.pins[id];
       if (!pin) {
@@ -150,7 +150,7 @@ export class StationPins {
       const how = s.screened ? ' · screening' : ask ? ' · decide' : s.ignored ? ' · closure ignored' : s.waiting.length ? ` · ${s.waiting.length} waiting` : '';
       const html = `<i>${icon}</i><span>${esc(line.name)}</span><b>${status}${how}</b>`;
       if (pin.innerHTML !== html) pin.innerHTML = html;
-      pin.className = `station-pin ${s.mode} ${ask ? 'ask' : ''} ${shut ? 'shut' : ''} ${sick ? 'alarm' : ''} ${s.ignored ? 'ignored' : ''} ${picked === id ? 'picked' : ''} ${far && picked !== id ? 'far' : ''}`;
+      pin.className = `station-pin ${s.mode} ${ask ? 'ask' : ''} ${shut ? 'shut' : ''} ${sick ? 'alarm' : ''} ${s.ignored ? 'ignored' : ''} ${picked === id ? 'picked' : ''} ${close || picked === id || line.district === district ? '' : 'far'}`;
       const p = toScreen(line.stop.x, line.stop.y);
       const off = p.x < -50 || p.y < -50 || p.x > window.innerWidth + 50 || p.y > window.innerHeight + 50;
       pin.hidden = off;

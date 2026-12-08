@@ -478,3 +478,37 @@ controls and overlays. With nobody acting, York is lost in about 13 minutes. A s
 player that quarantines and tests, lifts before authority runs out and tests the station districts
 wins York in about 30 minutes with 3–6% lost, acting every 10 or 60 seconds. Still to do: a balance pass from
 playtesting, second waves, and a fuller mobile layout.
+
+### Round 49 additions
+
+- **Health and rest.** Scientists have health (10): a break-in on one hurts them (half with an
+  escort) and they flee back to the hospital; a second before they heal kills them. Back hurt,
+  they rest at the hospital (4 s a point) before going out again. Squads back at HQ hurt rest
+  there (3 s a point) before they can be sent. Health bars show under both on the map.
+- **Lenses.** While the menu is open, its tab tints the map: the city dims and Cure shows every
+  scientist's rounds (hospitals stand out), Army rings every squad and HQ, Virus rings every
+  known and suspected case and every one of the dead.
+- **Signs** show the name coloured by authority (plain, amber under 50%, red under 30%) and what
+  is known as icons with counts: a padlock when quarantined, `!` sick, `?` unwell, a skull for
+  the turned, a test tube with the tested share. No authority bar; no "Station" (stations have
+  their own pins). Station pins expand to name and time only for the selected district or up
+  close. The close zoom (figures, the card following the view) starts a little further out.
+- **Squads:** Direct goes as they are, in their vehicle or on foot; Patrol… arms a district pick
+  (the map's borders light up and the Army tab lists every district to pick from); right-click
+  or a tap elsewhere lets go of picked squads. On foot is gone from the Army's teams (car is the
+  cheapest; helicopter $110); Rapid response makes cars twice as quick.
+- **Strike** shows a countdown on its drop zone; one at a time per district.
+- **Fortify** takes time: the barricade goes up from the middle of each border stretch outwards,
+  a length on every stretch at once, and people can still get out until it closes. Taller,
+  thicker barricades.
+- **Evacuate**, once ordered, and a pending strike are plain disabled buttons.
+- **Zoning** shows the group price, each district at 75% of its own, with the full price struck
+  through.
+- **Hospitals overrun** are destroyed: their lab is lost, their marker greys out.
+- **First lab:** until one is opened, the note under the cure readout stays (*Open a lab*),
+  coming back 20 s after it is put away; it and the Cure tab's *Open a lab* take you to the
+  nearest hospital's card.
+- **Stations:** closing one settles the departure waiting there. The boarding alert offers
+  *Screen it* only while a test team is free. Underground stops show a stair entrance at the
+  roadside, and every stop model is nudged clear of road.
+- The Virus tab no longer lists the ways in and out (the timetable does).

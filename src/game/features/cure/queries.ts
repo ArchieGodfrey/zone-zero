@@ -15,7 +15,7 @@ export function workingLabs(w: World): Shelter[] {
 
 /** Why a lab is not working, or null if it is. */
 export function labStatus(w: World, s: Shelter): string | null {
-  if (s.overrun) return 'Overrun';
+  if (s.overrun) return 'Destroyed';
   if (trueInfection(w, w.city.districts[s.district]) >= CURE.controlBelow) return 'Stopped: its district is out of control';
   if (w.cure.samples < 1) return 'Waiting for samples: test districts and put the dead down';
   return null;

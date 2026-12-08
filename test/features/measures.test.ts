@@ -245,6 +245,9 @@ describe('acting now', () => {
     assert.ok(cells.length > 0, 'the district has an open perimeter');
     const trust = w.measures.byDistrict[d.id].trust;
     assert.ok(sim.apply({ kind: 'fortify', district: d.id }));
+    assert.ok(!isCutOff(w, d), 'it takes time: people can still get out');
+    assert.ok(cells.some((i) => w.grid.barricade[i] === 0));
+    for (let t = 0; t < 600 && w.measures.byDistrict[d.id].fortifiedAt === null; t++) run(sim, 0.5);
     assert.ok(cells.every((i) => w.grid.barricade[i] === 1), 'the perimeter is barricaded');
     assert.ok(w.measures.byDistrict[d.id].trust < trust, 'trust fell: people were inside');
     assert.ok(isCutOff(w, d), 'nothing crosses its border now');
@@ -280,6 +283,7 @@ describe('acting now', () => {
     const other = w.city.districts[1];
     const before = w.measures.byDistrict[other.id].trust;
     sim.apply({ kind: 'fortify', district: d.id });
+    for (let t = 0; t < 600 && w.measures.byDistrict[d.id].fortifiedAt === null; t++) sim.step(0.5);
     assert.ok(w.measures.byDistrict[other.id].trust < before, 'word gets round');
   });
 

@@ -31,6 +31,10 @@ export interface DistrictMeasures {
   evacuated: boolean;
   /** When its perimeter was barricaded: from then on nothing gets in or out, the dead included. */
   fortifiedAt: number | null;
+  /** Barricade still to stand, in the order it goes up: from the middle of each border outwards. Empty when none is being built. */
+  fortifying: number[];
+  /** Seconds of building carried over to the next piece. */
+  fortifyCarry: number;
   /** When something will next come up under a curfew or quarantine here. */
   incidentAt: number;
   /** Warned that trust here is nearly gone, and whether people are panicking and fleeing. */

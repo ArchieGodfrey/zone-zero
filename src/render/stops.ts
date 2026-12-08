@@ -1,7 +1,7 @@
 import { BoxGeometry, BufferAttribute, type BufferGeometry, Mesh, MeshLambertMaterial, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { World } from '../game/core/world.ts';
-import { BUILDING, CELL, ROAD_WIDTH } from '../map/grid.ts';
+import { BUILDING, CELL, ROAD, ROAD_WIDTH } from '../map/grid.ts';
 import type { Pt } from '../map/types.ts';
 
 type Part = [size: [number, number, number], at: [number, number, number], rgb: [number, number, number]];
@@ -37,6 +37,16 @@ const STATION: Part[] = [
   [[2, 1.4, 0.15], [0, 3, -2.5], BLUE],
 ];
 
+/** The way down to an underground line: a stair canopy at the roadside, and its sign. */
+const ENTRANCE: Part[] = [
+  [[3.2, 0.3, 2.4], [0, 2.4, 0], ROOF],
+  [[0.2, 2.4, 0.2], [-1.4, 1.2, -1], STEEL],
+  [[0.2, 2.4, 0.2], [1.4, 1.2, -1], STEEL],
+  [[3, 1.1, 0.12], [0, 0.55, -1.1], GLASS],
+  [[0.15, 3.2, 0.15], [1.9, 1.6, 0.9], STEEL],
+  [[1, 1, 0.1], [1.9, 3.3, 0.9], BLUE],
+];
+
 function model(parts: Part[]): BufferGeometry {
   const geos = parts.map(([[l, h, w], [x, y, z], [r, g, b]]) => {
     const geo = new BoxGeometry(l, h, w).translate(x, y, z).toNonIndexed();
@@ -47,6 +57,11 @@ function model(parts: Part[]): BufferGeometry {
     return geo;
   });
   return mergeGeometries(geos) ?? geos[0];
+}
+
+function onRoad(w: World, x: number, y: number): boolean {
+  const c = w.grid.cellAt(x, y);
+  return c >= 0 && w.grid.terrain[c] === ROAD;
 }
 
 /** Whether a building stands within this many metres of a point. */
@@ -101,20 +116,29 @@ export function addStops(parent: Object3D, w: World): void {
   const material = new MeshLambertMaterial({ vertexColors: true });
   const shelter = model(SHELTER);
   const station = model(STATION);
+  const entrance = model(ENTRANCE);
   const roads = w.map.roads.filter((r) => r.kind !== 'path').map((r) => ({ pts: r.pts, width: ROAD_WIDTH[r.kind] }));
   const rails = (w.map.rails ?? []).map((pts) => ({ pts, width: 4 }));
   for (const l of w.transport.lines) {
     const bus = l.kind === 'bus';
     if (!bus && buildingNear(w, l.stop.x, l.stop.y, 10)) continue;
-    const mesh = new Mesh(bus ? shelter : station, material);
+    // An underground stop is under the street: only its entrance shows, at the roadside.
+    const mesh = new Mesh(bus ? shelter : l.kind === 'tube' ? entrance : station, material);
     // Lined up with the road (or, for a railway, the track) it stands beside, set back off it,
     // its open side facing it.
     const along = nearestStretch(l.kind === 'train' && rails.length ? rails : roads, l.stop.x, l.stop.y);
-    const scale = bus ? 2.2 : 1.6;
+    const scale = bus || l.kind === 'tube' ? 2.2 : 1.6;
     if (along) {
       const n = { x: -Math.sin(along.heading) * along.side, y: Math.cos(along.heading) * along.side };
-      const back = along.width / 2 + (bus ? 1 : 2.5) * scale;
-      mesh.position.set(along.fx + n.x * back, 0, along.fy + n.y * back);
+      const back = along.width / 2 + (l.kind === 'train' ? 2.5 : 1.3) * scale;
+      let x = along.fx + n.x * back;
+      let y = along.fy + n.y * back;
+      // Clear of any road: at a junction the nearest stretch is not the only one.
+      for (let k = 0; k < 10 && onRoad(w, x, y); k++) {
+        x += n.x * 2;
+        y += n.y * 2;
+      }
+      mesh.position.set(x, 0, y);
       // The model's open side is its local +z, which a turn of -heading points to the left of the stretch.
       mesh.rotation.y = -(along.side > 0 ? along.heading + Math.PI : along.heading);
     } else mesh.position.set(l.stop.x, 0, l.stop.y);

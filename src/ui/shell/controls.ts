@@ -18,7 +18,7 @@ type Drag = { button: 0 | 2; x: number; y: number; lastX: number; lastY: number;
 
 /**
  * Mouse, touch and keys: left-drag pans, the wheel or a pinch zooms, right-drag turns and tilts.
- * A click selects a squad, one of the dead (the Army tab), a building or a district; right-click sends the selected squads there;
+ * A click selects a squad, one of the dead (the Army tab), a building or a district; right-click, or a tap away from picked squads, lets go;
  * Shift-drag boxes squads. A district's sign or any building in it selects the district (a
  * hospital, or a home with sick people in it, opens its own card); clicking the ground inside a
  * district toggles its selection, and ground outside every district lets go of everything.
@@ -137,7 +137,7 @@ export class Controls {
       return;
     }
     if (d.button === 0) this.click(e.clientX, e.clientY, e.shiftKey);
-    else this.order(e.clientX, e.clientY);
+    else this.deselect();
   }
 
   private onWheel(e: WheelEvent): void {
@@ -159,6 +159,11 @@ export class Controls {
     const squad = this.squadAt(px, py);
     if (squad !== undefined) {
       this.selection.selectSquads(add ? [...this.selection.squads, squad] : [squad]);
+      return;
+    }
+    // With squads picked, a tap anywhere else lets go of them.
+    if (this.selection.squads.size > 0) {
+      this.selection.clear();
       return;
     }
     const bubble = this.renderer.bubbleAt(px, py);
@@ -216,14 +221,9 @@ export class Controls {
     }
   }
 
-  /** Right-click sends the selected squads there; with none selected, it lets go of everything. */
-  private order(px: number, py: number): void {
-    if (this.selection.squads.size === 0) {
-      this.selection.clear();
-      return;
-    }
-    const to = this.renderer.screenToGround(px, py);
-    this.sim.apply({ kind: 'move', squads: [...this.selection.squads], to });
+  /** A right-click lets go of whatever is picked. */
+  private deselect(): void {
+    this.selection.clear();
   }
 
   /** The district of the zombie under the pointer, if any. */
@@ -250,8 +250,10 @@ export class Controls {
     for (const s of this.sim.world.squads.list) {
       if (s.dead) continue;
       // A helicopter in the air is picked where it is drawn, up over the rooftops.
-      const p = this.renderer.groundToScreen(s.x, s.y, s.team === 'heli' && s.parked === null ? HELI_ALT_M : 0);
-      const d = Math.hypot(p.x - px, p.y - py);
+      const flying = s.team === 'heli' && s.parked === null;
+      const p = this.renderer.groundToScreen(s.x, s.y, flying ? HELI_ALT_M : 0);
+      // A helicopter is drawn larger, its rotor wide: it is picked from further off its middle.
+      const d = Math.hypot(p.x - px, p.y - py) * (flying ? 0.6 : 1);
       if (d < bestD) {
         bestD = d;
         best = s.id;

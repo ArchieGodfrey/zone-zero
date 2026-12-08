@@ -9,6 +9,8 @@ import { el, esc, percent, render, wallet } from '../dom.ts';
 
 /** How long a new mutation stays called out. */
 const CALLOUT_MS = 9000;
+/** The lab prompt, put away with no lab opened, comes back after this long. */
+const LAB_PROMPT_AGAIN_MS = 20000;
 const REFRESH_MS = 250;
 export const SPEEDS = [0, 1, 2, 4] as const;
 
@@ -22,6 +24,8 @@ export class TopBar {
   private refreshedAt = 0;
   speed: number = 1;
   onSpeed: (speed: number) => void = () => {};
+  /** Clicking the lab prompt takes you to a hospital to open one. */
+  onOpenLab: () => void = () => {};
   /** Clicking the cure readout opens the Cure tab. */
   onCure: () => void = () => {};
   /** Clicking a mutation's callout opens the Virus tab. */
@@ -44,10 +48,17 @@ export class TopBar {
       if ((e.target as HTMLElement).closest('.stat.virus')) this.onVirus();
     });
     this.mutation = new Callout('virus', () => this.onVirus());
-    this.samples = new Callout('cure', () => this.onCure(), 'good');
+    this.samples = new Callout(
+      'cure',
+      () => {
+        if (this.sim.world.cure.labs.length > 0) return this.onCure();
+        this.labPromptAt = performance.now() + LAB_PROMPT_AGAIN_MS;
+        this.onOpenLab();
+      },
+      'good',
+    );
     this.lost = new Callout('lost', () => {});
     // A run picked up after the first samples has nothing to call out.
-    this.samplesSeen = virusIdentified(sim.world);
     this.mutationsSeen = sim.world.virus.traits.length;
   }
 
@@ -69,10 +80,21 @@ export class TopBar {
 
   /** The first samples, called out under the cure readout as it first appears. */
   private showFirstSamples(): void {
-    if (this.samplesSeen || !virusIdentified(this.sim.world)) return;
+    const w = this.sim.world;
+    if (!virusIdentified(w)) return;
+    // Until a lab is open the samples go nowhere: the note stays, and comes back a while after it is put away.
+    if (w.cure.labs.length > 0) {
+      if (this.samplesSeen) this.samples.hide();
+      this.samplesSeen = false;
+      return;
+    }
+    if (this.samples.shown || performance.now() < this.labPromptAt) return;
     this.samplesSeen = true;
-    this.samples.show('<span class="kicker">The first samples are in</span><b>The virus is identified</b><span>Districts can be tested now. Open a lab at a hospital to start on a cure.</span>');
+    this.samples.show('<span class="kicker">The first samples are in</span><b>Open a lab</b><span>The virus is identified: districts can be tested. Samples wait until a hospital has a lab. Click here, or a red cross on the map.</span>', Infinity);
   }
+
+  /** When the lab prompt, put away, comes back. */
+  private labPromptAt = 0;
 
   update(): void {
     const now = performance.now();
@@ -131,10 +153,18 @@ class Callout {
     requestAnimationFrame(place);
   }
 
-  show(html: string): void {
+  show(html: string, ms = CALLOUT_MS): void {
     this.root.innerHTML = html;
     this.root.hidden = false;
-    this.until = performance.now() + CALLOUT_MS;
+    this.until = performance.now() + ms;
+  }
+
+  hide(): void {
+    this.root.hidden = true;
+  }
+
+  get shown(): boolean {
+    return !this.root.hidden;
   }
 
   private place(): void {

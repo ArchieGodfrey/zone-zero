@@ -1,6 +1,6 @@
 import type { World } from '../../game/core/world.ts';
-import { ARMY, SQUADS } from '../../game/features/squads/config.ts';
-import { isUnlocked } from '../../game/features/squads/queries.ts';
+import { SCIENTISTS } from '../../game/features/scientists/config.ts';
+import { fullHp } from '../../game/features/squads/queries.ts';
 import { HELI_ALT_M } from '../../render/vehicles.ts';
 
 /** How far under a unit its bar sits, in pixels. */
@@ -16,20 +16,20 @@ export class HealthBars {
   }
 
   update(w: World, toScreen: (x: number, y: number, z: number) => { x: number; y: number }): void {
-    const full = SQUADS.hp * (isUnlocked(w, 'armour') ? ARMY.armourHp : 1);
+    const units = [
+      ...w.squads.list.filter((s) => !s.dead).map((s) => ({ x: s.x, y: s.y, share: s.hp / Math.max(fullHp(w), s.hp), z: s.team === 'heli' && s.parked === null ? HELI_ALT_M : 0 })),
+      ...w.scientists.list.filter((s) => !s.dead).map((s) => ({ x: s.x, y: s.y, share: s.hp / SCIENTISTS.hp, z: 0 })),
+    ];
     let n = 0;
-    for (const s of w.squads.list) {
-      if (s.dead) continue;
-      const share = s.hp / Math.max(full, s.hp);
-      if (share >= 0.999) continue;
-      const flying = s.team === 'heli' && s.parked === null;
-      const p = toScreen(s.x, s.y, flying ? HELI_ALT_M : 0);
+    for (const u of units) {
+      if (u.share >= 0.999) continue;
+      const p = toScreen(u.x, u.y, u.z);
       const bar = this.bars[n] ?? this.add();
       n++;
       bar.hidden = false;
-      bar.className = `health-bar ${share < 0.3 ? 'low' : share < 0.6 ? 'mid' : ''}`;
+      bar.className = `health-bar ${u.share < 0.3 ? 'low' : u.share < 0.6 ? 'mid' : ''}`;
       bar.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y + BELOW_PX)}px) translate(-50%, 0)`;
-      (bar.firstElementChild as HTMLElement).style.width = `${Math.round(share * 100)}%`;
+      (bar.firstElementChild as HTMLElement).style.width = `${Math.round(u.share * 100)}%`;
     }
     for (let k = n; k < this.bars.length; k++) this.bars[k].hidden = true;
   }

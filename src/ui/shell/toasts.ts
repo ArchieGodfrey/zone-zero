@@ -2,6 +2,7 @@ import type { World } from '../../game/core/world.ts';
 import type { GameEvent, Severity } from '../../game/core/events.ts';
 import { esc } from '../dom.ts';
 import { virusIdentified } from '../../game/features/cure/queries.ts';
+import { testTeamsFree } from '../../game/features/measures/queries.ts';
 
 const SHOW_MS = 5000;
 /** With more waiting behind it, an alert makes way sooner. */
@@ -87,7 +88,8 @@ export class Toasts {
 
   update(w: World): void {
     this.open = (id) => w.measures.incidents.some((i) => i.id === id);
-    this.canScreen = virusIdentified(w);
+    // Screening takes a free test team: with none, the alert does not offer it.
+    this.canScreen = virusIdentified(w) && testTeamsFree(w) > 0;
     // Before the run begins, the briefing over the first cases says it all.
     if (w.status === 'briefing') {
       this.seen = w.events.latestSeq;

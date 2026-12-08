@@ -1956,11 +1956,13 @@ body:not(.playing) .district-labels {
   gap: 8px;
 }
 .rail .rail-count {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
+  /* Upright, undoing the rail button's vertical, turned text. */
   writing-mode: horizontal-tb;
-  transform: rotate(90deg);
+  transform: rotate(180deg);
   font: 700 10px var(--font);
   letter-spacing: 0;
   color: #9fd8ff;
@@ -2014,4 +2016,53 @@ body:not(.playing) .district-labels {
 }
 .health-bar.low i {
   background: var(--danger);
+}
+.chip.all s {
+  opacity: 0.6;
+  margin-left: 4px;
+}
+
+/* Over a strike's drop zone until it lands. */
+.strike-countdown {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 3px 8px;
+  font: 700 13px var(--font-display);
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: var(--danger);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  font-variant-numeric: tabular-nums;
+}
+.strike-countdown[hidden] {
+  display: none;
+}
+/* Infected counts in the district list: a virus icon and how many. */
+.district-row .count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font: 700 12px var(--font);
+  font-style: normal;
+}
+.district-row .count svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.district-row .count.confirmed {
+  color: var(--danger);
+}
+.district-row .count.unwell {
+  color: #6cff5a;
+}
+/* Picking a district to patrol: every row is a target. */
+.game-ui .district-row.target {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
 }

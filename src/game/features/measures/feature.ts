@@ -29,7 +29,7 @@ export const measures: Feature = {
       funds: MEASURES.startFunds,
       population: 0,
       incidents: [],
-      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, evacuatingAt: null, evacuated: false, fortifiedAt: null, incidentAt: 0, lowWarned: false, panicking: false })),
+      byDistrict: w.city.districts.map(() => ({ testing: false, curfew: false, quarantine: false, trust: MEASURES.startTrust, turnedSeen: 0, sealedAt: null, orderedAt: 0, evacuatingAt: null, evacuated: false, fortifiedAt: null, fortifying: [], fortifyCarry: 0, incidentAt: 0, lowWarned: false, panicking: false })),
       strikes: [],
       struck: 0,
       barricades: 0,
@@ -51,6 +51,7 @@ export const measures: Feature = {
       if (isTesting(w, d.id)) measure(w, d);
       if (m.quarantine && m.sealedAt === null) seal(w, d);
       if (m.evacuatingAt !== null) evacuateStep(w, d, dt);
+      if (m.fortifying.length > 0) buildBarricade(w, d, dt);
       if (m.curfew || m.quarantine) raiseIncident(w, d);
     }
     settleIncidents(w);
@@ -82,7 +83,7 @@ function seal(w: World, d: District): void {
  * squads, who drive there and patrol, and lifting it stands them down. A quarantine takes over the
  * district's testing and curfew, and its squads. Starting one costs funds and trust at once.
  */
-export function setMeasure(w: World, d: District, id: MeasureId, on: boolean, using: Squad[] = []): boolean {
+export function setMeasure(w: World, d: District, id: MeasureId, on: boolean, using: Squad[] = [], priceShare = 1): boolean {
   const m = w.measures.byDistrict[d.id];
   if (m[id] === on) return false;
   const spec = MEASURES.standing[id];
@@ -114,7 +115,7 @@ export function setMeasure(w: World, d: District, id: MeasureId, on: boolean, us
     w.note('measure', `${spec.name} in ${d.name} needs ${more} ${more === 1 ? 'squad' : 'squads'} to patrol, and ${squadsReady(w)} ${squadsReady(w) === 1 ? 'is' : 'are'} ready: stand one down, or lift a curfew elsewhere`);
     return false;
   }
-  if (!spendFunds(w, startCost(w, d, id), spec.name)) return false;
+  if (!spendFunds(w, Math.round(startCost(w, d, id) * priceShare), spec.name)) return false;
   m[id] = true;
   m.trust = Math.max(0, m.trust - spec.trust);
   for (let k = 0; k < more; k++) {
@@ -146,7 +147,7 @@ export function measureEverywhere(w: World, id: MeasureId, on: boolean): number 
   for (const d of w.city.districts) {
     const m = w.measures.byDistrict[d.id];
     if (on ? m[id] || coveredByQuarantine(w, d, id) || !knownCases(w, d) : !m[id]) continue;
-    if (setMeasure(w, d, id, on)) n++;
+    if (setMeasure(w, d, id, on, [], MEASURES.zoningShare)) n++;
     else if (on) break;
   }
   return n;
@@ -353,17 +354,82 @@ export function fortify(w: World, d: District): boolean {
     w.note('measure', `${d.name} is already barricaded`);
     return false;
   }
-  if (!spendFunds(w, cost, MEASURES.actions.fortify.name)) return false;
-  const loss = fortifyTrust(w, d);
-  for (const i of barricadeCells(w, d)) w.grid.barricade[i] = 1;
-  w.measures.barricades += cells;
   const m = w.measures.byDistrict[d.id];
+  if (m.fortifying.length > 0) {
+    w.note('measure', `${d.name} is already being barricaded`);
+    return false;
+  }
+  if (!spendFunds(w, cost, MEASURES.actions.fortify.name)) return false;
+  m.fortifying = buildOrder(w, d);
+  m.fortifyCarry = 0;
+  w.note('measure', `Barricades going up round ${d.name}: until they close, people can still get out`, d, d.id);
+  return true;
+}
+
+/**
+ * The order a district's barricade goes up: its border split by what lies across it (each
+ * neighbour, or the open edge), each stretch built from its middle outwards, all at once. Each
+ * entry is one piece; pieces of the same rank on different stretches go up together.
+ */
+function buildOrder(w: World, d: District): number[] {
+  const { grid } = w;
+  const of = w.city.districtOf;
+  const stretches = new Map<number, number[]>();
+  for (const i of barricadeCells(w, d)) {
+    if (grid.barricade[i]) continue;
+    const x = i % grid.w;
+    const y = Math.floor(i / grid.w);
+    let across = -1;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= grid.w || ny >= grid.h) continue;
+      const o = of[ny * grid.w + nx];
+      if (o !== d.id && o >= 0) across = o;
+    }
+    const list = stretches.get(across) ?? [];
+    list.push(i);
+    stretches.set(across, list);
+  }
+  const ranked: { i: number; rank: number }[] = [];
+  for (const cells of stretches.values()) {
+    const cx = cells.reduce((n, i) => n + (i % grid.w), 0) / cells.length;
+    const cy = cells.reduce((n, i) => n + Math.floor(i / grid.w), 0) / cells.length;
+    // The piece nearest the stretch's middle first, then outwards from it.
+    const mid = cells.reduce((a, b) => (Math.hypot((b % grid.w) - cx, Math.floor(b / grid.w) - cy) < Math.hypot((a % grid.w) - cx, Math.floor(a / grid.w) - cy) ? b : a));
+    const dist = (i: number) => Math.hypot((i % grid.w) - (mid % grid.w), Math.floor(i / grid.w) - Math.floor(mid / grid.w));
+    cells.sort((a, b) => dist(a) - dist(b)).forEach((i, rank) => ranked.push({ i, rank }));
+  }
+  return ranked.sort((a, b) => a.rank - b.rank).map((r) => r.i);
+}
+
+/** Barricades going up, a piece on every stretch at a time; once closed, nothing gets in or out. */
+function buildBarricade(w: World, d: District, dt: number): void {
+  const m = w.measures.byDistrict[d.id];
+  const spec = MEASURES.actions.fortify;
+  m.fortifyCarry += dt;
+  const stretches = stretchCount(d);
+  while (m.fortifyCarry >= (spec.secondsPerCell) && m.fortifying.length > 0) {
+    m.fortifyCarry -= spec.secondsPerCell;
+    for (const i of m.fortifying.splice(0, stretches)) {
+      if (w.grid.barricade[i]) continue;
+      w.grid.barricade[i] = 1;
+      w.measures.barricades++;
+    }
+  }
+  if (m.fortifying.length > 0) return;
+  // Closed: whoever is still inside is shut in with the dead.
+  const loss = fortifyTrust(w, d);
   m.fortifiedAt = w.t;
   m.evacuatingAt = null;
   m.trust = Math.max(0, m.trust - loss.here);
   for (const o of w.measures.byDistrict) if (o !== m) o.trust = Math.max(0, o.trust - loss.elsewhere);
-  w.note('measure', `${d.name} is barricaded${loss.trapped > 0 ? ` with ${loss.trapped.toLocaleString()} people still inside` : ''}`, d, d.id);
-  return true;
+  w.say('measure', 'warn', `${d.name} is barricaded${loss.trapped > 0 ? ` with ${loss.trapped.toLocaleString()} people still inside` : ''}`, d, d.id);
+}
+
+/** How many stretches a district's border has: one for each neighbour across it, and one for the open edge. */
+function stretchCount(d: District): number {
+  return d.neighbours.length + 1;
 }
 
 /** A siren on the road nearest a spot: the dead within earshot go to it while it sounds. */
@@ -411,6 +477,10 @@ export function strike(w: World, d: District): boolean {
   const spec = MEASURES.actions.strike;
   if (!isUnlocked(w, 'strike')) {
     w.note('measure', 'Air strikes are not unlocked yet');
+    return false;
+  }
+  if (w.measures.strikes.some((x) => x.district === d.id)) {
+    w.note('measure', `A strike is already on its way to ${d.name}`);
     return false;
   }
   const target = biggestHorde(w, d);

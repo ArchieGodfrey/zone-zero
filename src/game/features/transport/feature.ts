@@ -490,6 +490,8 @@ export function setStationMode(w: World, id: number, mode: StationMode): boolean
   if (mode === 'closed') {
     const m = w.measures.byDistrict[line.district];
     m.trust = Math.max(0, m.trust - TRANSPORT.stations.closeTrustAtOnce);
+    // Closing it is the decision about the departure waiting there: nobody aboard leaves.
+    s.risky = false;
   } else s.ignored = false;
   w.note('station', `${line.name} is ${mode === 'open' ? 'open again' : 'closed: travellers will wait on the platform'}`, line.stop, line.district);
   return true;

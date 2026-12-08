@@ -74,7 +74,7 @@ describe('scientists', () => {
     for (const s of w.scientists.list) assert.ok(s.route && s.route.length > 1, 'in the ambulance');
   });
 
-  it('are safe in the ambulance and inside, but lost if the dead break in while they are there', () => {
+  it('are safe in the ambulance; a break-in hurts them and they flee, a second before they heal kills them', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     const home = occupiedHome(w);
@@ -90,7 +90,29 @@ describe('scientists', () => {
     assert.equal(s.phase, 'sampling');
     home.breached = true;
     run(sim, 0.1);
-    assert.equal(w.scientists.lost, 1, 'caught in the break-in');
+    assert.equal(w.scientists.lost, 0, 'hurt, not killed');
+    assert.ok(s.hp < SCIENTISTS.hp && (s.phase as string) === 'back', 'and on the way back');
+    s.stop = 0;
+    s.phase = 'sampling';
+    run(sim, 0.1);
+    assert.equal(w.scientists.lost, 1, 'caught again before healing');
+  });
+
+  it('rest at the hospital when they come back hurt, then go out again', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const home = occupiedHome(w);
+    fallSick(w, home, 1);
+    home.ill.forEach((i) => (i.turnsAt = Infinity));
+    const ready = scientistsReady(w);
+    sim.apply({ kind: 'scientist', home: home.id });
+    const s = w.scientists.list[0];
+    s.hp = 4;
+    for (let t = 0; t < 900 && !s.dead; t++) run(sim, 0.2);
+    assert.equal(w.scientists.recovering.length, 1, 'resting');
+    assert.equal(scientistsReady(w), ready - 1);
+    run(sim, (SCIENTISTS.hp - 4) * SCIENTISTS.healSecondsPerHp + 1);
+    assert.equal(scientistsReady(w), ready, 'well again');
   });
 
   it('are few, one for every two districts, each out of hand until they are back', () => {

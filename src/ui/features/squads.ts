@@ -13,6 +13,8 @@ export class SquadsPanel {
   private readonly selection: Selection;
   private readonly placement: Placement;
   private refreshedAt = 0;
+  /** Patrol picked: bring up the districts to choose from. */
+  onPatrol: () => void = () => {};
 
   constructor(root: HTMLElement, sim: Sim, selection: Selection, placement: Placement) {
     this.root = root;
@@ -20,7 +22,7 @@ export class SquadsPanel {
     this.selection = selection;
     this.placement = placement;
     root.addEventListener('click', (e) => {
-      if (onSquadOrder(sim, placement, e.target as HTMLElement)) this.refreshedAt = 0;
+      if (onSquadOrder(sim, placement, e.target as HTMLElement, () => this.onPatrol())) this.refreshedAt = 0;
     });
   }
 

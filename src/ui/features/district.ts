@@ -4,15 +4,15 @@ import type { District } from '../../game/features/city/types.ts';
 import { CURE } from '../../game/features/cure/config.ts';
 import { isCured, virusIdentified } from '../../game/features/cure/queries.ts';
 import { isClear, reported } from '../../game/features/infection/queries.ts';
-import { knownCases, outAndAbout } from '../../game/features/transport/queries.ts';
+import { outAndAbout } from '../../game/features/transport/queries.ts';
 import { TRANSPORT } from '../../game/features/transport/config.ts';
 import { MEASURES } from '../../game/features/measures/config.ts';
-import { coveredByQuarantine, districtIncome, evacueesLeft, incomeKept, measuresOf, patrolsIn, squadsFor, startCost, testTeamsFree } from '../../game/features/measures/queries.ts';
+import { zoningOrder, coveredByQuarantine, districtIncome, evacueesLeft, incomeKept, measuresOf, patrolsIn, squadsFor, startCost, testTeamsFree } from '../../game/features/measures/queries.ts';
 import { isUnlocked, squadsReady } from '../../game/features/squads/queries.ts';
 import type { MeasureId } from '../../game/features/measures/types.ts';
 import { isQueued } from '../../game/features/dispatch/queries.ts';
 import { jobButtons, onJobClick } from './jobs.ts';
-import { costs, esc, fact, percent, render } from '../dom.ts';
+import { costs, esc, fact, percent, render, wallet } from '../dom.ts';
 import type { Selection } from '../shell/selection.ts';
 
 const REFRESH_MS = 200;
@@ -147,9 +147,15 @@ export class DistrictPanel {
         ? `<small class="trust-cost">${id === 'testing' ? 'A test team is here' : `${squads} ${squads === 1 ? 'squad' : 'squads'} patrolling: lose one and it ends`}</small>`
         : costs({ funds: start, perMinute: lose, squad: id === 'testing' ? 0 : more, team: id === 'testing' ? 1 : 0, short, authority: spec.trust, where: d.name })
       const status = on ? `<em>${id === 'quarantine' && m.sealedAt === null ? `Quarantining… ${outAndAbout(w, d)} still out` : 'On · lift'}</em>` : '';
-      const all = zoning
-        ? `<button class="chip all" data-all="${id}" data-on="${on ? 0 : 1}" data-tip="${on ? 'Lift it in every district' : 'Order it in every district with known cases, as far as teams, squads and funds go'}">${on ? `Lift in all ${w.measures.byDistrict.filter((x) => x[id]).length}` : `In all ${w.city.districts.filter((x) => knownCases(w, x) && !w.measures.byDistrict[x.id][id] && !coveredByQuarantine(w, x, id)).length} with known cases`}</button>`
-        : '';
+      const group = zoningOrder(w, id);
+      const lifting = w.measures.byDistrict.filter((x) => x[id]).length;
+      const all = !zoning
+        ? ''
+        : on
+          ? `<button class="chip all" data-all="${id}" data-on="0" data-tip="Lift it in every district">Lift in all ${lifting}</button>`
+          : group.districts.length > 1
+            ? `<button class="chip all" data-all="${id}" data-on="1" ${wallet.funds < group.cost ? 'disabled' : ''} data-tip="Zoning: ${esc(group.districts.map((x) => x.name).join(', '))}, as far as teams, squads and funds go">${spec.name} in all ${group.districts.length} with known cases · <b>$${group.cost}</b> <s>$${group.full}</s></button>`
+            : '';
       const job = id === 'testing' ? null : { kind: 'measure' as const, district: d.id, measure: id };
       const queue = job && !on && (short || isQueued(w, job)) ? jobButtons(w, job) : '';
       return `<button class="measure wide ${on ? 'on' : ''}" data-measure="${id}" data-on="${on ? 0 : 1}" ${!on && (w.measures.funds < start || short) ? 'disabled' : ''}>

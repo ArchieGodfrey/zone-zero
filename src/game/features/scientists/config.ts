@@ -12,4 +12,9 @@ export const SCIENTISTS = {
   maxSamples: 8,
   /** Testing one home's samples at the hospital; a hospital tests one home's at a time. */
   testSeconds: 10,
+  /** A scientist's health; a break-in on them takes this much (half with an escort), and they flee back. */
+  hp: 10,
+  breakInDamage: 6,
+  /** Seconds a wounded scientist rests at the hospital for each point of health lost before going out again. */
+  healSecondsPerHp: 4,
 } as const;

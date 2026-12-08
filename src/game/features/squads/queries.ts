@@ -1,5 +1,5 @@
 import type { World } from '../../core/world.ts';
-import { ARMY } from './config.ts';
+import { ARMY, SQUADS } from './config.ts';
 import type { UnlockId } from './types.ts';
 
 export const isUnlocked = (w: World, id: UnlockId) => w.squads.unlocked.includes(id);
@@ -14,7 +14,10 @@ export const maxSquads = (w: World) => armySize(w) - w.squads.lost;
 export const squadsInField = (w: World) => w.squads.list.filter((s) => !s.dead).length;
 
 /** Squads at the command post, ready to send. */
-export const squadsReady = (w: World) => Math.max(0, maxSquads(w) - squadsInField(w));
+export const squadsReady = (w: World) => Math.max(0, maxSquads(w) - squadsInField(w) - w.squads.recovering.length);
+
+/** Health a squad has when well, by what the army has unlocked. */
+export const fullHp = (w: World) => SQUADS.hp * (isUnlocked(w, 'armour') ? ARMY.armourHp : 1);
 
 /** Whether a squad can be sent; if not, says why. */
 export function squadToSend(w: World): boolean {

@@ -40,7 +40,7 @@ export interface Squad extends Body {
   ward: number | null;
   /** Its car or helicopter, left standing while the squad is out of it on foot. */
   parked: { x: number; y: number; heading: number } | null;
-  /** Sent somewhere on foot: it leaves its vehicle where it is, and patrols again once there. */
+  /** Directed to a spot: it patrols again once there. */
   walk: boolean;
   /** Sounding a siren where it stands, drawing the dead in to its guns. */
   siren: boolean;
@@ -72,4 +72,6 @@ export interface SquadsState {
   unlocked: UnlockId[];
   /** Squads lost in the field: the army never gets them back. */
   lost: number;
+  /** Wounded squads back at the command post, resting until they are well enough to send again. */
+  recovering: number[];
 }

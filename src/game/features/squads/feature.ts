@@ -12,18 +12,19 @@ import { driveTo } from '../transport/api.ts';
 import { admit, collect } from '../wards/api.ts';
 import { WARDS } from '../wards/config.ts';
 import { ARMY, SQUADS } from './config.ts';
-import { isUnlocked, tierOf, tierOpen, unlockCost } from './queries.ts';
+import { fullHp, isUnlocked, tierOf, tierOpen, unlockCost } from './queries.ts';
 import type { Behaviour, Squad, UnlockId } from './types.ts';
 
 /** Squads shoot the nearest zombie they can see; otherwise they hunt their district, or hold their post. */
 export const squads: Feature = {
   name: 'squads',
   init(w) {
-    w.squads = { list: [], shots: [], unlocked: [], lost: 0 };
+    w.squads = { list: [], shots: [], unlocked: [], lost: 0, recovering: [] };
   },
   tick(w, dt) {
     const st = w.squads;
     st.list = st.list.filter((s) => !s.dead);
+    st.recovering = st.recovering.filter((until) => w.t < until);
     st.shots = st.shots.filter((s) => w.t - s.t < SQUADS.shotSeconds);
     for (const s of st.list) {
       s.cooldown -= dt;
@@ -84,22 +85,23 @@ function travel(w: World, s: Squad, dt: number): void {
     s.transit = false;
     s.path = null;
     // Stood down: back at the command post, it leaves the field.
-    if (s.returning) s.dead = true;
+    if (s.returning) standDown(w, s);
     return;
   }
   const lights = s.collect !== null || s.ward !== null;
-  const step = (s.walk ? SQUADS.speed : lights ? WARDS.driveSpeed : MEASURES.teams[s.team].speed * (s.team === 'car' && isUnlocked(w, 'rapid') ? ARMY.rapidSpeed : 1)) * dt;
+  const onFoot = s.team === 'foot' || s.parked !== null;
+  const step = (onFoot ? SQUADS.speed : lights ? WARDS.driveSpeed : MEASURES.teams[s.team].speed * (s.team === 'car' && isUnlocked(w, 'rapid') ? ARMY.rapidSpeed : 1)) * dt;
   const x = s.x;
   const y = s.y;
-  if (s.team === 'heli' && !s.walk) {
+  if (s.team === 'heli' && !onFoot) {
     if (fly(s, goal, step)) s.transit = false;
     return;
-  } else if (s.team === 'car' && !s.walk && (s.route || (s.route = driveTo(w, s, goal)))) {
+  } else if (s.team === 'car' && !onFoot && (s.route || (s.route = driveTo(w, s, goal)))) {
     if (followRoute(s, step)) {
       s.transit = false;
       s.route = null;
       s.at = 1;
-      if (s.returning) s.dead = true;
+      if (s.returning) standDown(w, s);
     }
     return;
   } else {
@@ -115,6 +117,13 @@ function travel(w: World, s: Squad, dt: number): void {
     if (walkPath(w.grid, s, step)) s.transit = false;
   }
   if (s.x !== x || s.y !== y) s.heading = Math.atan2(s.y - y, s.x - x);
+}
+
+/** Back at the command post: it leaves the field, resting there first if it is hurt. */
+function standDown(w: World, s: Squad): void {
+  s.dead = true;
+  const lost = fullHp(w) - s.hp;
+  if (lost > 0.01) w.squads.recovering.push(w.t + lost * SQUADS.healSecondsPerHp);
 }
 
 /** In its car or helicopter, rather than out of it on foot. */
@@ -252,12 +261,11 @@ export function setBehaviour(w: World, id: number, mode: Behaviour): boolean {
   return true;
 }
 
-/** Sends squads on foot to a spot, leaving any vehicle where it stands: once there, they patrol the district they are in. */
+/** Sends squads to a spot as they are, in their vehicle or on foot: once there, they patrol the district they are in. */
 export function moveSquads(w: World, ids: number[], to: Point): number {
   let moved = 0;
   for (const s of w.squads.list) {
     if (!ids.includes(s.id) || s.dead) continue;
-    dismount(w, s);
     s.walk = true;
     s.siren = false;
     s.returning = false;

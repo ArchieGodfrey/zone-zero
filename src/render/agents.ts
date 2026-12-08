@@ -39,7 +39,6 @@ const HEALTHY_COLOR = new Color(COLOR.healthy);
 const UNWELL_COLOR = new Color(COLOR.unwell);
 const KNOWN_COLOR = new Color(COLOR.sick);
 const SCIENTIST_COLOR = new Color(COLOR.scientist);
-const SELECTED_COLOR = new Color(0xffffff);
 const ZOMBIE_COLOR = new Color(COLOR.zombie);
 /** Some of the dead are further gone than others. */
 const ROT_COLOR = new Color(0x6b7a4a);
@@ -50,7 +49,7 @@ const LUNGE_S = 0.35;
  * Below this zoom (pixels per metre) everyone is drawn as a counter on the map; above it, as a
  * figure, and the district signs give way to the card of the district in view.
  */
-export const CLOSE_ZOOM = 2.2;
+export const CLOSE_ZOOM = 1.8;
 const FIGURES_FROM_ZOOM = CLOSE_ZOOM;
 /** Counters' sizes on screen, in pixels across. */
 const COUNTER_PX = { healthy: 2.5, sick: 4, zombie: 3.5, squad: 11, scientist: 4.5 } as const;
@@ -178,13 +177,13 @@ export class Agents {
   /**
    * Zoomed out, everyone is a counter on the map: dots for people (the sick larger and pulsing) and
    * for the dead, darts for squads. Up close they are figures: the dead hunched and lurching, the
-   * sick slumped, squads in a wedge. `selected` squads are drawn in white.
+   * sick slumped, squads in a wedge.
    */
-  sync(w: World, zoom: number, animS: number, selected: ReadonlySet<number>): void {
+  sync(w: World, zoom: number, animS: number): void {
     if (zoom < FIGURES_FROM_ZOOM) {
       this.people.begin(0);
       this.zombies.begin(this.corpses.size);
-      this.syncCounters(w, zoom, animS, selected);
+      this.syncCounters(w, zoom, animS);
       this.ageCorpses(w, animS);
       this.people.end(false);
       this.zombies.end(false);
@@ -199,7 +198,8 @@ export class Agents {
     this.syncZombies(w, base * ZOMBIE_SCALE, animS);
     for (const s of w.squads.list) {
       if (s.dead || Vehicles.riding(s)) continue;
-      const colour = selected.has(s.id) ? SELECTED_COLOR : SQUAD_COLOR;
+      // Picked squads keep their colour: a ring on the ground marks them.
+      const colour = SQUAD_COLOR;
       // A wedge: the leader at the point, three behind.
       const ahead = { x: Math.cos(s.heading), y: Math.sin(s.heading) };
       const side = { x: -ahead.y, y: ahead.x };
@@ -239,7 +239,7 @@ export class Agents {
     crowd.push(this.m4.elements as unknown as Float32Array, colour);
   }
 
-  private syncCounters(w: World, zoom: number, animS: number, selected: ReadonlySet<number>): void {
+  private syncCounters(w: World, zoom: number, animS: number): void {
     const px = 1 / zoom;
     const { dots, darts } = this.counters;
     this.counters.begin(w.transport.walkers.length + w.testing.visitors.length + w.scientists.list.length + w.zombies.list.length, w.squads.list.length, w.transport.vehicles.length + w.testing.visitors.length + activeBooths(w).length);
@@ -258,7 +258,7 @@ export class Agents {
     }
     for (const s of w.scientists.list) if (!s.dead) dots.push(s.x, s.y, 0, COUNTER_PX.scientist * px, SCIENTIST_COLOR);
     for (const z of w.zombies.list) if (!z.dead) dots.push(z.x, z.y, 0, COUNTER_PX.zombie * px, ZOMBIE_COLOR);
-    for (const s of w.squads.list) if (!s.dead) darts.push(s.x, s.y, s.heading, COUNTER_PX.squad * px, selected.has(s.id) ? SELECTED_COLOR : SQUAD_COLOR);
+    for (const s of w.squads.list) if (!s.dead) darts.push(s.x, s.y, s.heading, COUNTER_PX.squad * px, SQUAD_COLOR);
     this.counters.end();
     const alive = new Set<number>();
     for (const z of w.zombies.list) {

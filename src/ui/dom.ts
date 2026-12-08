@@ -69,7 +69,8 @@ export function fact(value: number | string, label: string, tone: string, tip = 
   return `<div class="fact ${none ? 'none' : tone}" ${tip ? `data-tip="${esc(tip)}"` : ''}><b>${value}</b><span>${label}</span></div>`;
 }
 
-export const ICON: Record<'scientist' | 'squad' | 'team' | 'authority', string> = {
+export const ICON: Record<'scientist' | 'squad' | 'team' | 'authority' | 'infected', string> = {
+  infected: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="3.6"/><path d="M8 1.5v2.9M8 11.6v2.9M1.5 8h2.9M11.6 8h2.9M3.4 3.4l2 2M10.6 10.6l2 2M12.6 3.4l-2 2M5.4 10.6l-2 2"/></svg>',
   scientist: '<svg viewBox="0 0 16 16"><path d="M6 1.5h4M6.5 1.5v4.2L2.6 12.6a1.3 1.3 0 0 0 1.1 1.9h8.6a1.3 1.3 0 0 0 1.1-1.9L9.5 5.7V1.5M4.5 10h7"/></svg>',
   squad: '<svg viewBox="0 0 16 16"><path d="M8 1.5l5.5 2v4.2c0 3.3-2.3 5.6-5.5 6.8-3.2-1.2-5.5-3.5-5.5-6.8V3.5z"/></svg>',
   team: '<svg viewBox="0 0 16 16"><path d="M5.5 1.5h5M6.5 1.5v10a1.5 1.5 0 0 0 3 0v-10M6.5 7h3"/></svg>',

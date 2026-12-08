@@ -10,6 +10,8 @@ export const SQUADS = {
   fireSeconds: 0.5,
   /** How often a hunting squad looks again for the nearest zombie, in seconds. */
   replanSeconds: 2,
+  /** Seconds a squad back at the command post rests for each point of health it lost. */
+  healSecondsPerHp: 3,
   /** Metres a second a squad patrols at in its vehicle: slower than it races to a call. */
   patrolSpeed: { car: 6, heli: 9 },
   /** How long a shot stays drawn. */
@@ -33,13 +35,13 @@ export const ARMY = {
     armour: { name: 'Body armour', cost: 200, effect: 'New squads take twice the punishment' },
     extraSquad: { name: 'Another squad', cost: 150, effect: 'One more squad for the army; can be taken again', step: 100 },
     orders: { name: 'Standing orders', cost: 200, effect: 'Households confirmed or traced are taken into quarantine without being asked, while a squad is ready' },
-    rapid: { name: 'Rapid response', cost: 250, effect: 'Teams by car drive half as fast again' },
+    rapid: { name: 'Rapid response', cost: 250, effect: 'Teams by car drive there twice as quick' },
     heli: { name: 'Helicopters', cost: 350, effect: 'Teams can fly straight to a district, over the rooftops' },
     zoning: { name: 'Zoning', cost: 300, effect: 'Order testing, a curfew or a quarantine in every district with known cases at once' },
     marksmen: { name: 'Marksmen', cost: 350, effect: 'Squads hit almost every shot' },
     strike: { name: 'Air strike', cost: 450, effect: 'Call a strike on the biggest horde in a district' },
   },
   armourHp: 2,
-  rapidSpeed: 1.5,
+  rapidSpeed: 2,
   marksmanAccuracy: 0.95,
 } as const;

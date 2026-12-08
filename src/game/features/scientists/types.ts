@@ -27,6 +27,7 @@ export interface Scientist extends Body {
   escortCooldown: number;
   /** When they were sent on their rounds: re-routing takes the longest-busy first. */
   sentAt: number;
+  hp: number;
 }
 
 export interface Taken {
@@ -47,6 +48,8 @@ export interface Diagnosis extends Taken {
 
 export interface ScientistsState {
   list: Scientist[];
+  /** Wounded scientists resting at a hospital (or the command post, -1) until they are well again. */
+  recovering: { lab: number; until: number }[];
   /** Scientists in hand at each hospital (by shelter id; -1 for the command post), ready to send. */
   ready: Record<number, number>;
   /** Every scientist taken on so far, the lost included. */

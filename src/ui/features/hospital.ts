@@ -43,7 +43,7 @@ export class HospitalCard {
       this.refreshedAt = now;
       const cost = labCost(w);
       let body: string;
-      if (s.overrun) body = '<p class="danger"><b>Overrun.</b> Nothing more can be done here.</p>';
+      if (s.overrun) body = '<p class="danger"><b>Destroyed.</b> The dead overran it: no lab can work here again.</p>';
       else if (isLab(w, s)) {
         const stalled = labStatus(w, s);
         body = `<p class="${stalled ? 'danger' : 'good'}"><b>${stalled ? 'Lab stalled' : 'Lab working'}.</b> ${esc(stalled ?? 'Studying samples.')}</p>`;

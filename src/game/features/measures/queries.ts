@@ -2,6 +2,7 @@ import type { World } from '../../core/world.ts';
 import { peopleIn } from '../city/queries.ts';
 import type { District } from '../city/types.ts';
 import { MEASURES } from './config.ts';
+import { knownCases } from '../transport/queries.ts';
 import type { MeasureId } from './types.ts';
 
 export const measuresOf = (w: World, d: District) => w.measures.byDistrict[d.id];
@@ -155,6 +156,13 @@ export const patrolsIn = (w: World, d: District) => w.squads.list.filter((s) => 
 export function startCost(w: World, d: District, id: MeasureId): number {
   const spec = MEASURES.standing[id];
   return Math.round(spec.start + spec.distrust * (1 - w.measures.byDistrict[d.id].trust));
+}
+
+/** The districts zoning would order a measure in, and what it would cost there altogether, and singly. */
+export function zoningOrder(w: World, id: MeasureId): { districts: District[]; cost: number; full: number } {
+  const districts = w.city.districts.filter((x) => knownCases(w, x) && !w.measures.byDistrict[x.id][id] && !coveredByQuarantine(w, x, id));
+  const full = districts.reduce((n, x) => n + startCost(w, x, id), 0);
+  return { districts, cost: districts.reduce((n, x) => n + Math.round(startCost(w, x, id) * MEASURES.zoningShare), 0), full };
 }
 
 /** Test teams the city has. */

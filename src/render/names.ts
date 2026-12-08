@@ -3,8 +3,8 @@ import { CanvasTexture, LinearFilter, Sprite, SpriteMaterial, type Object3D, typ
 import type { World } from '../game/core/world.ts';
 
 const CANVAS_W = 512;
-const CANVAS_H = 204;
-/** The compact sign: the name alone over a thin authority line. */
+const CANVAS_H = 150;
+/** The compact sign: the name alone. */
 const CHIP_H = 92;
 const LIFT_M = 6;
 /** A full sign is this many pixels wide on screen, within the district's own width. */
@@ -21,14 +21,20 @@ const OVERLAP = 0.25;
 
 export interface NameSign {
   name: string;
-  detail: string;
   tone: 'quiet' | 'cases' | 'sealed' | 'cured';
   selected: boolean;
   /** Something is going on: cases, a measure in force, authority running low. Such signs show first. */
   active: boolean;
-  /** Authority in the district, 0 to 1, shown as a bar along the foot of the sign, and what is written on it. */
+  /** Authority in the district, 0 to 1: the name turns amber, then red, as panic comes nearer. */
   trust: number;
-  trustText: string;
+  /** What is known there, each shown as an icon and a count. */
+  sick: number;
+  unwell: number;
+  turned: number;
+  /** The tested share infected, if it has been tested. */
+  tested: number | null;
+  /** Quarantined, or quarantining, shown by a padlock. */
+  sealed: boolean;
 }
 
 /** Authority at or above `steady` reads as fine, below `low` as danger. */
@@ -126,7 +132,7 @@ export class DistrictNames {
   sync(signs: NameSign[]): void {
     this.signs = signs;
     signs.forEach((s, k) => {
-      const key = `${s.name}|${s.detail}|${s.tone}|${s.selected}|${Math.round(s.trust * 50)}|${s.trustText}`;
+      const key = `${s.name}|${s.tone}|${s.selected}|${nameColour(s.trust)}|${s.sick}|${s.unwell}|${s.turned}|${s.tested}|${s.sealed}`;
       if (key === this.keys[k]) return;
       this.keys[k] = key;
       draw(this.full[k].image as HTMLCanvasElement, s);
@@ -157,74 +163,125 @@ function texture(height: number): CanvasTexture {
   return t;
 }
 
-/** The compact sign: the name, edged in the district's state, over a thin authority line. */
+/** The name's colour: plain while authority holds, amber then red as panic comes nearer. */
+function nameColour(trust: number): string {
+  return trust >= TRUST.steady ? '#ecebe1' : trust >= TRUST.low ? TRUST.warn : TRUST.danger;
+}
+
+/** The compact sign: the name, edged in the district's state. */
 function drawChip(canvas: HTMLCanvasElement, s: NameSign): void {
   const g = canvas.getContext('2d') as CanvasRenderingContext2D;
   g.clearRect(0, 0, CANVAS_W, CHIP_H);
   g.font = '700 50px "Barlow Condensed", sans-serif';
   const w = Math.min(CANVAS_W - 8, g.measureText(s.name.toUpperCase()).width + 36);
   const x0 = (CANVAS_W - w) / 2;
-  g.fillStyle = s.selected ? 'rgba(14,16,15,0.92)' : 'rgba(14,16,15,0.68)';
+  g.fillStyle = 'rgba(14,16,15,0.7)';
   g.strokeStyle = s.tone === 'quiet' ? 'rgba(220,228,205,0.3)' : TONE[s.tone];
   g.lineWidth = s.tone === 'quiet' ? 2 : 4;
   g.beginPath();
-  g.roundRect(x0, 6, w, CHIP_H - 12, 10);
+  g.roundRect(x0, 10, w, CHIP_H - 20, 10);
   g.fill();
   g.stroke();
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillStyle = '#ecebe1';
-  g.fillText(s.name.toUpperCase(), CANVAS_W / 2, CHIP_H / 2 - 4, CANVAS_W - 24);
-  const barW = w - 28;
-  g.fillStyle = 'rgba(220,228,205,0.18)';
-  g.fillRect(x0 + 14, CHIP_H - 22, barW, 6);
-  g.fillStyle = s.trust >= TRUST.steady ? TRUST.good : s.trust >= TRUST.low ? TRUST.warn : TRUST.danger;
-  g.fillRect(x0 + 14, CHIP_H - 22, barW * Math.max(0.04, Math.min(1, s.trust)), 6);
+  g.fillStyle = nameColour(s.trust);
+  g.fillText(s.name.toUpperCase(), CANVAS_W / 2, CHIP_H / 2 + 1, CANVAS_W - 24);
 }
 
+type Icon = (g: CanvasRenderingContext2D, x: number, y: number) => void;
+
+/** A filled circle with a mark in it, like the bubbles over homes. */
+const badge =
+  (fill: string, mark: string, ink = '#0e100f'): Icon =>
+  (g, x, y) => {
+    g.fillStyle = fill;
+    g.beginPath();
+    g.arc(x, y, 15, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = ink;
+    g.font = '800 24px Barlow, sans-serif';
+    g.textAlign = 'center';
+    g.fillText(mark, x, y + 1);
+  };
+
+const ICONS: Record<'sick' | 'unwell' | 'turned' | 'tested' | 'sealed' | 'cured', Icon> = {
+  sick: badge(TONE.sealed, '!', '#ffffff'),
+  unwell: badge('#3dff4a', '?'),
+  cured: badge(TONE.cured, '✓'),
+  // A skull: the dead.
+  turned: (g, x, y) => {
+    g.fillStyle = '#d9d4c7';
+    g.beginPath();
+    g.arc(x, y - 3, 13, 0, Math.PI * 2);
+    g.fill();
+    g.fillRect(x - 8, y + 4, 16, 10);
+    g.fillStyle = '#0e100f';
+    g.beginPath();
+    g.arc(x - 5, y - 3, 3.5, 0, Math.PI * 2);
+    g.arc(x + 5, y - 3, 3.5, 0, Math.PI * 2);
+    g.fill();
+  },
+  // A test tube.
+  tested: (g, x, y) => {
+    g.strokeStyle = '#5fc8ff';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(x - 6, y - 14);
+    g.lineTo(x - 6, y + 8);
+    g.arc(x, y + 8, 6, Math.PI, 0, true);
+    g.lineTo(x + 6, y - 14);
+    g.stroke();
+  },
+  // A padlock: quarantined.
+  sealed: (g, x, y) => {
+    g.strokeStyle = TONE.sealed;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(x, y - 5, 8, Math.PI, 0);
+    g.stroke();
+    g.fillStyle = TONE.sealed;
+    g.fillRect(x - 12, y - 5, 24, 18);
+  },
+};
+
+/** The full sign: the name, coloured by authority, over what is known there as icons and counts. */
 function draw(canvas: HTMLCanvasElement, s: NameSign): void {
   const g = canvas.getContext('2d') as CanvasRenderingContext2D;
   g.clearRect(0, 0, CANVAS_W, CANVAS_H);
+  const items: [Icon, string][] = [];
+  if (s.sealed) items.push([ICONS.sealed, '']);
+  if (s.tone === 'cured') items.push([ICONS.cured, '']);
+  if (s.sick) items.push([ICONS.sick, String(s.sick)]);
+  if (s.unwell) items.push([ICONS.unwell, String(s.unwell)]);
+  if (s.turned) items.push([ICONS.turned, String(s.turned)]);
+  if (s.tested !== null) items.push([ICONS.tested, `${Math.round(s.tested * 100)}%`]);
+  g.font = '700 34px Barlow, sans-serif';
+  const widths = items.map(([, t]) => 34 + (t ? g.measureText(t).width + 8 : 0));
+  const rowW = widths.reduce((a, b) => a + b, 0) + Math.max(0, items.length - 1) * 18;
   g.font = '700 52px "Barlow Condensed", sans-serif';
   const nameW = g.measureText(s.name.toUpperCase()).width;
-  g.font = '500 34px Barlow, sans-serif';
-  const detailW = g.measureText(s.detail).width;
-  const w = Math.min(CANVAS_W - 8, Math.max(nameW, detailW) + 40);
+  const w = Math.min(CANVAS_W - 8, Math.max(nameW, rowW) + 40);
   const x0 = (CANVAS_W - w) / 2;
-  g.fillStyle = s.selected ? 'rgba(14,16,15,0.92)' : 'rgba(14,16,15,0.7)';
-  g.strokeStyle = s.selected ? '#e8de34' : s.tone === 'sealed' ? TONE.sealed : 'rgba(220,228,205,0.3)';
-  g.lineWidth = s.selected ? 4 : 2;
+  g.fillStyle = 'rgba(14,16,15,0.7)';
+  g.strokeStyle = s.tone === 'quiet' ? 'rgba(220,228,205,0.3)' : TONE[s.tone];
+  g.lineWidth = s.tone === 'quiet' ? 2 : 3;
   g.beginPath();
-  g.roundRect(x0, 10, w, CANVAS_H - 20, 10);
+  g.roundRect(x0, 10, w, items.length ? CANVAS_H - 20 : 86, 10);
   g.fill();
   g.stroke();
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillStyle = '#ecebe1';
-  g.font = '700 52px "Barlow Condensed", sans-serif';
+  g.fillStyle = nameColour(s.trust);
   g.fillText(s.name.toUpperCase(), CANVAS_W / 2, 52, CANVAS_W - 24);
-  g.fillStyle = TONE[s.tone];
-  g.font = '500 34px Barlow, sans-serif';
-  g.fillText(s.detail, CANVAS_W / 2, 100, CANVAS_W - 24);
-  // Authority as a bar, with its level and what the district earns written across it.
-  const barX = x0 + 18;
-  const barW = w - 36;
-  const barY = 128;
-  const barH = 46;
-  g.fillStyle = 'rgba(220,228,205,0.14)';
-  g.beginPath();
-  g.roundRect(barX, barY, barW, barH, 8);
-  g.fill();
-  g.fillStyle = s.trust >= TRUST.steady ? TRUST.good : s.trust >= TRUST.low ? TRUST.warn : TRUST.danger;
-  g.globalAlpha = 0.75;
-  g.beginPath();
-  g.roundRect(barX, barY, Math.max(16, barW * Math.max(0, Math.min(1, s.trust))), barH, 8);
-  g.fill();
-  g.globalAlpha = 1;
-  g.font = '700 36px Barlow, sans-serif';
-  g.lineWidth = 6;
-  g.strokeStyle = 'rgba(14,16,15,0.85)';
-  g.strokeText(s.trustText, CANVAS_W / 2, barY + barH / 2 + 1, barW - 12);
-  g.fillStyle = '#ffffff';
-  g.fillText(s.trustText, CANVAS_W / 2, barY + barH / 2 + 1, barW - 12);
+  let x = (CANVAS_W - rowW) / 2;
+  items.forEach(([icon, text], k) => {
+    icon(g, x + 17, 106);
+    if (text) {
+      g.font = '700 34px Barlow, sans-serif';
+      g.textAlign = 'left';
+      g.fillStyle = '#ecebe1';
+      g.fillText(text, x + 42, 108);
+    }
+    x += widths[k] + 18;
+  });
 }

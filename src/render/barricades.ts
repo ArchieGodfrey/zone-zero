@@ -4,9 +4,9 @@ import type { World } from '../game/core/world.ts';
 import { COLOR } from './palette.ts';
 
 /** A barricade plank is this wide along the perimeter and stands this tall: high enough to see from away. */
-const PLANK_W = CELL * 0.95;
-const PLANK_H = 2;
-const PLANK_T = 0.35;
+const PLANK_W = CELL * 1.05;
+const PLANK_H = 4.5;
+const PLANK_T = 0.9;
 const NDX = [1, -1, 0, 0];
 const NDY = [0, 0, 1, -1];
 

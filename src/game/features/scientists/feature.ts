@@ -24,7 +24,7 @@ import type { Diagnosis, Scientist } from './types.ts';
 export const scientists: Feature = {
   name: 'scientists',
   init(w) {
-    w.scientists = { list: [], ready: {}, hired: 0, delivered: 0, lost: 0, sampled: new Set(), testing: [] };
+    w.scientists = { list: [], recovering: [], ready: {}, hired: 0, delivered: 0, lost: 0, sampled: new Set(), testing: [] };
     hire(w);
   },
   tick(w, dt) {
@@ -45,9 +45,10 @@ export const scientists: Feature = {
       if (s.phase === 'sampling') {
         // Inside, they are safe from the street, but not from a break-in.
         if (w.city.homes[s.stops[s.stop]].breached) {
-          if (isUnlocked(w, 'escorts')) {
-            // The escort gets them out: back to the hospital with what they have.
-            w.say('scientist', 'warn', `The dead broke in on a scientist ${w.places.describe(s.x, s.y)}: their escort got them out`, s);
+          // Hurt, they get out and back to the hospital with what they have; hurt again before they heal, they die.
+          s.hp -= SCIENTISTS.breakInDamage * (escorted ? 0.5 : 1);
+          if (s.hp > 0) {
+            w.say('scientist', 'warn', `The dead broke in on a scientist ${w.places.describe(s.x, s.y)}: ${escorted ? 'their escort got them out' : 'they got out, hurt'}, back to the hospital`, s);
             s.stops = s.stops.slice(0, s.stop + 1);
             next(w, s);
             continue;
@@ -66,6 +67,9 @@ export const scientists: Feature = {
       else deliver(w, s);
     }
     st.list = st.list.filter((s) => !s.dead);
+    // Rested and well: ready to go out again from where they rested.
+    for (const r of st.recovering) if (w.t >= r.until) st.ready[r.lab] = (st.ready[r.lab] ?? 0) + 1;
+    st.recovering = st.recovering.filter((r) => w.t < r.until);
     if (Math.floor(w.t) !== Math.floor(w.t - dt)) fieldProtocol(w);
     for (const d of st.testing) if (w.t >= d.until) result(w, d);
     st.testing = st.testing.filter((d) => w.t < d.until);
@@ -122,7 +126,8 @@ function deliver(w: World, s: Scientist): void {
   s.dead = true;
   const st = w.scientists;
   const home = s.lab >= 0 && w.city.shelters[s.lab].overrun ? baseFor(w, s).lab : s.lab;
-  st.ready[home] = (st.ready[home] ?? 0) + 1;
+  if (s.hp < SCIENTISTS.hp) st.recovering.push({ lab: home, until: w.t + (SCIENTISTS.hp - s.hp) * SCIENTISTS.healSecondsPerHp });
+  else st.ready[home] = (st.ready[home] ?? 0) + 1;
   let free = Math.max(w.t, ...st.testing.filter((d) => d.lab === s.lab).map((d) => d.until));
   for (const t of s.taken) {
     const takes = SCIENTISTS.testSeconds * cureMod(w, 'diagnosis');
@@ -243,7 +248,7 @@ export function sendScientist(w: World, h: Home, using?: Scientist): boolean {
     return false;
   }
   const { at: base, lab } = baseFor(w, h, true);
-  const s: Scientist = { id: w.newId(), x: base.x, y: base.y, dead: false, stops: [h.id], stop: 0, base, route: null, at: 1, heading: 0, phase: 'out', from: 0, until: 0, samples: 0, lab, taken: [], escortCooldown: 0, sentAt: w.t };
+  const s: Scientist = { id: w.newId(), x: base.x, y: base.y, dead: false, stops: [h.id], stop: 0, base, route: null, at: 1, heading: 0, phase: 'out', from: 0, until: 0, samples: 0, lab, taken: [], escortCooldown: 0, sentAt: w.t, hp: SCIENTISTS.hp };
   if (!setOff(w, s, doorOf(w, h), 'out')) {
     w.note('scientist', 'No way through the streets to that home');
     return false;

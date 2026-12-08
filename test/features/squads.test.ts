@@ -1,3 +1,5 @@
+import { SQUADS } from '../../src/game/features/squads/config.ts';
+import { squadsReady } from '../../src/game/features/squads/queries.ts';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { damageSquad } from '../../src/game/features/squads/api.ts';
@@ -20,21 +22,31 @@ describe('squads', () => {
     assert.equal(w.zombies.killed, 1);
   });
 
-  it('walk where they are directed, leaving their car, then go back to it and patrol', () => {
+  it('go where they are directed as they are, in their car, then patrol from there', () => {
     const sim = newSim({ quiet: true });
     const w = sim.world;
     const s = createSquad(w, w.city.hq);
     run(sim, 1);
     const to = { x: w.city.hq.x + 90, y: w.city.hq.y };
     assert.ok(sim.apply({ kind: 'move', squads: [s.id], to }));
-    assert.ok(s.parked, 'the car is left standing');
+    assert.equal(s.parked, null, 'still in its car');
     let closest = Infinity;
     for (let t = 0; t < 60 && s.walk; t += 0.5) {
       run(sim, 0.5);
       closest = Math.min(closest, Math.hypot(s.x - to.x, s.y - to.y));
     }
-    assert.ok(closest < 6, `got there (${closest.toFixed(1)} m)`);
+    assert.ok(closest < 12, `got there (${closest.toFixed(1)} m)`);
     assert.notEqual(s.hunt, null, 'then patrols the district it is in');
+  });
+
+  it('patrol from a siren goes back to the vehicle first', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    const s = createSquad(w, w.city.hq);
+    run(sim, 1);
+    sim.apply({ kind: 'behaviour', squad: s.id, mode: 'siren' });
+    assert.ok(s.parked);
+    sim.apply({ kind: 'behaviour', squad: s.id, mode: 'hunt' });
     for (let t = 0; t < 120 && s.parked; t++) run(sim, 1);
     assert.equal(s.parked, null, 'back in its car');
   });
@@ -116,5 +128,20 @@ describe('squad behaviour', () => {
     for (let t = 0; t < 600 && !s.dead; t++) run(sim, 1);
     assert.ok(s.dead, 'it left the field');
     assert.ok(!w.events.entries.some((e) => e.text.includes('overrun')), 'without being overrun');
+  });
+
+  it('rests at the command post when it comes back hurt, before it can be sent again', () => {
+    const sim = newSim({ quiet: true });
+    const w = sim.world;
+    w.measures.funds = 1e6;
+    sim.apply({ kind: 'team', district: 0, team: 'car' });
+    const s = w.squads.list[0];
+    const ready = squadsReady(w);
+    s.hp = 6;
+    sim.apply({ kind: 'behaviour', squad: s.id, mode: 'return' });
+    for (let t = 0; t < 600 && !s.dead; t++) run(sim, 1);
+    assert.equal(squadsReady(w), ready, 'back, but resting');
+    run(sim, SQUADS.hp * SQUADS.healSecondsPerHp);
+    assert.equal(squadsReady(w), ready + 1, 'well again');
   });
 });
